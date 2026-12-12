@@ -2,7 +2,9 @@ package com.callisto.keys.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.callisto.keys.core.ai.repository.SuggestionRepository
 import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -17,6 +19,15 @@ import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.ResetCustomizationToDefaultsUseCase
+import com.callisto.keys.domain.usecase.SetAiAutocorrectionEnabledUseCase
+import com.callisto.keys.domain.usecase.SetAiSuggestionsEnabledUseCase
+import com.callisto.keys.domain.usecase.SetAllowRemoteAiProcessingUseCase
+import com.callisto.keys.domain.usecase.SetAutocorrectionLevelUseCase
+import com.callisto.keys.domain.usecase.SetDisableRemoteForSensitiveContextsUseCase
+import com.callisto.keys.domain.usecase.SetGrammarAssistanceEnabledUseCase
+import com.callisto.keys.domain.usecase.SetNextWordPredictionEnabledUseCase
+import com.callisto.keys.domain.usecase.SetSentenceImprovementEnabledUseCase
+import com.callisto.keys.domain.usecase.SetSuggestionCountUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -57,6 +68,7 @@ enum class SettingsCategory(val displayName: String) {
     ALL("All"),
     APPEARANCE("Appearance"),
     TYPING("Typing"),
+    AI("AI & Smart"),
     LANGUAGES("Languages"),
     PERSONALIZATION("Personal"),
 }
@@ -98,6 +110,16 @@ class SettingsViewModel @Inject constructor(
     private val updateSoundLevel: UpdateSoundLevelUseCase,
     private val updateCustomBackgroundImage: UpdateCustomBackgroundImageUseCase,
     private val resetCustomizationToDefaults: ResetCustomizationToDefaultsUseCase,
+    private val setAiSuggestionsEnabled: SetAiSuggestionsEnabledUseCase,
+    private val setNextWordPredictionEnabled: SetNextWordPredictionEnabledUseCase,
+    private val setGrammarAssistanceEnabled: SetGrammarAssistanceEnabledUseCase,
+    private val setSentenceImprovementEnabled: SetSentenceImprovementEnabledUseCase,
+    private val setAiAutocorrectionEnabled: SetAiAutocorrectionEnabledUseCase,
+    private val setAutocorrectionLevel: SetAutocorrectionLevelUseCase,
+    private val setSuggestionCount: SetSuggestionCountUseCase,
+    private val setAllowRemoteAiProcessing: SetAllowRemoteAiProcessingUseCase,
+    private val setDisableRemoteForSensitiveContexts: SetDisableRemoteForSensitiveContextsUseCase,
+    private val suggestionRepository: SuggestionRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -250,6 +272,47 @@ class SettingsViewModel @Inject constructor(
             updateCustomBackgroundImage(null, 0.55f)
             _uiState.update { it.copy(statusMessage = "Background image cleared", errorMessage = null) }
         }
+    }
+
+    fun onAiSuggestionsToggled(enabled: Boolean) = runMutation {
+        setAiSuggestionsEnabled(enabled)
+    }
+
+    fun onNextWordPredictionToggled(enabled: Boolean) = runMutation {
+        setNextWordPredictionEnabled(enabled)
+    }
+
+    fun onGrammarAssistanceToggled(enabled: Boolean) = runMutation {
+        setGrammarAssistanceEnabled(enabled)
+    }
+
+    fun onSentenceImprovementToggled(enabled: Boolean) = runMutation {
+        setSentenceImprovementEnabled(enabled)
+    }
+
+    fun onAiAutocorrectionToggled(enabled: Boolean) = runMutation {
+        setAiAutocorrectionEnabled(enabled)
+    }
+
+    fun onAutocorrectionLevelSelected(level: AutocorrectionLevel) = runMutation {
+        setAutocorrectionLevel(level)
+    }
+
+    fun onSuggestionCountChanged(count: Int) = runMutation {
+        setSuggestionCount(count)
+    }
+
+    fun onAllowRemoteAiProcessingToggled(allowed: Boolean) = runMutation {
+        setAllowRemoteAiProcessing(allowed)
+    }
+
+    fun onDisableRemoteForSensitiveContextsToggled(disabled: Boolean) = runMutation {
+        setDisableRemoteForSensitiveContexts(disabled)
+    }
+
+    fun onClearSuggestionCache() {
+        suggestionRepository.clearCache()
+        _uiState.update { it.copy(statusMessage = "Suggestion cache cleared", errorMessage = null) }
     }
 
     fun onRestoreAllDefaults() {

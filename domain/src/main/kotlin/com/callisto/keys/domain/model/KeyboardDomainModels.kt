@@ -207,6 +207,33 @@ enum class SoundLevel(val displayName: String, val volume: Float) {
 }
 
 /**
+ * Autocorrection aggressiveness level controlled by the user.
+ */
+enum class AutocorrectionLevel(
+    val displayName: String,
+    val description: String,
+) {
+    OFF(
+        displayName = "Off",
+        description = "Never rewrite typed words automatically.",
+    ),
+    CONSERVATIVE(
+        displayName = "Conservative",
+        description = "Highlight probable spelling fixes as selectable suggestions.",
+    ),
+    BALANCED(
+        displayName = "Balanced",
+        description = "Apply high-confidence spelling fixes on space with instant Backspace undo.",
+    ),
+    ;
+
+    companion object {
+        fun fromName(value: String?): AutocorrectionLevel =
+            entries.firstOrNull { it.name == value } ?: CONSERVATIVE
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -236,6 +263,15 @@ data class KeyboardPreferences(
     val soundLevel: SoundLevel = SoundLevel.OFF,
     val customBackgroundImagePath: String? = null,
     val customBackgroundOverlayAlpha: Float = 0.55f,
+    val aiSuggestionsEnabled: Boolean = true,
+    val nextWordPredictionEnabled: Boolean = true,
+    val grammarAssistanceEnabled: Boolean = true,
+    val sentenceImprovementEnabled: Boolean = true,
+    val aiAutocorrectionEnabled: Boolean = false,
+    val autocorrectionLevel: AutocorrectionLevel = AutocorrectionLevel.CONSERVATIVE,
+    val suggestionCount: Int = 3,
+    val allowRemoteAiProcessing: Boolean = false,
+    val disableRemoteForSensitiveContexts: Boolean = true,
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

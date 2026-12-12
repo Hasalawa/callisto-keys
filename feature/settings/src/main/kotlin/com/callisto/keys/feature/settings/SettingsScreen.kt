@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -54,6 +55,7 @@ import com.callisto.keys.core.designsystem.component.CallistoSegmentedControl
 import com.callisto.keys.core.designsystem.component.CallistoSettingsItem
 import com.callisto.keys.core.designsystem.component.CallistoSlider
 import com.callisto.keys.core.designsystem.component.CallistoSwitch
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -69,6 +71,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenThemeStore: () -> Unit = {},
     onOpenThemeStudio: () -> Unit = {},
+    onOpenPersonalDictionary: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -87,6 +90,7 @@ fun SettingsScreen(
         onBack = onBack,
         onOpenThemeStore = onOpenThemeStore,
         onOpenThemeStudio = onOpenThemeStudio,
+        onOpenPersonalDictionary = onOpenPersonalDictionary,
         onOpenAbout = onOpenAbout,
         onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
@@ -115,6 +119,16 @@ fun SettingsScreen(
         },
         onBackgroundOverlayAlphaChanged = viewModel::onBackgroundOverlayAlphaChanged,
         onClearBackgroundPhoto = viewModel::onClearGlobalBackgroundImage,
+        onAiSuggestionsToggled = viewModel::onAiSuggestionsToggled,
+        onNextWordPredictionToggled = viewModel::onNextWordPredictionToggled,
+        onGrammarAssistanceToggled = viewModel::onGrammarAssistanceToggled,
+        onSentenceImprovementToggled = viewModel::onSentenceImprovementToggled,
+        onAiAutocorrectionToggled = viewModel::onAiAutocorrectionToggled,
+        onAutocorrectionLevelSelected = viewModel::onAutocorrectionLevelSelected,
+        onSuggestionCountChanged = viewModel::onSuggestionCountChanged,
+        onAllowRemoteAiProcessingToggled = viewModel::onAllowRemoteAiProcessingToggled,
+        onDisableRemoteForSensitiveContextsToggled = viewModel::onDisableRemoteForSensitiveContextsToggled,
+        onClearSuggestionCache = viewModel::onClearSuggestionCache,
         onRestoreAllDefaults = viewModel::onRestoreAllDefaults,
         onDismissMessage = viewModel::clearError,
     )
@@ -126,6 +140,7 @@ internal fun SettingsContent(
     onBack: () -> Unit,
     onOpenThemeStore: () -> Unit,
     onOpenThemeStudio: () -> Unit,
+    onOpenPersonalDictionary: () -> Unit,
     onOpenAbout: () -> Unit,
     onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
@@ -150,6 +165,16 @@ internal fun SettingsContent(
     onPickBackgroundPhoto: () -> Unit,
     onBackgroundOverlayAlphaChanged: (Float) -> Unit,
     onClearBackgroundPhoto: () -> Unit,
+    onAiSuggestionsToggled: (Boolean) -> Unit,
+    onNextWordPredictionToggled: (Boolean) -> Unit,
+    onGrammarAssistanceToggled: (Boolean) -> Unit,
+    onSentenceImprovementToggled: (Boolean) -> Unit,
+    onAiAutocorrectionToggled: (Boolean) -> Unit,
+    onAutocorrectionLevelSelected: (AutocorrectionLevel) -> Unit,
+    onSuggestionCountChanged: (Int) -> Unit,
+    onAllowRemoteAiProcessingToggled: (Boolean) -> Unit,
+    onDisableRemoteForSensitiveContextsToggled: (Boolean) -> Unit,
+    onClearSuggestionCache: () -> Unit,
     onRestoreAllDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
@@ -161,6 +186,8 @@ internal fun SettingsContent(
         uiState.selectedCategory == SettingsCategory.APPEARANCE
     val showTyping = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.TYPING
+    val showAi = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.AI
     val showLanguages = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.LANGUAGES
     val showPersonalization = uiState.selectedCategory == SettingsCategory.ALL ||
@@ -431,10 +458,106 @@ internal fun SettingsContent(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 CallistoSwitch(
-                    title = "Offline word suggestions",
-                    subtitle = "Display ranked Sinhala candidates in the keyboard toolbar",
+                    title = "Show suggestion bar",
+                    subtitle = "Display ranked English, Sinhala & mixed-language candidates in the toolbar",
                     checked = uiState.preferences.suggestionsEnabled,
                     onCheckedChange = onSuggestionsToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "Autocorrection", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = AutocorrectionLevel.entries,
+                    selected = uiState.preferences.autocorrectionLevel,
+                    labelProvider = { it.displayName },
+                    onSelect = onAutocorrectionLevelSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSlider(
+                    title = "Suggestion count",
+                    valueLabel = "${uiState.preferences.suggestionCount}",
+                    value = uiState.preferences.suggestionCount.toFloat(),
+                    valueRange = 1f..5f,
+                    steps = 3,
+                    onValueChange = { onSuggestionCountChanged(it.toInt().coerceIn(1, 5)) },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoSettingsItem(
+                    title = "Personal Dictionary",
+                    subtitle = "Manage saved custom words, names, and technical terms",
+                    leadingIcon = Icons.Outlined.Book,
+                    onClick = onOpenPersonalDictionary,
+                )
+            }
+        }
+
+        if (showAi) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "AI ASSISTANCE",
+                    subtitle = "On-device smart predictions, grammar fixes, and optional cloud assist",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Enable AI suggestions",
+                    subtitle = "Combine local intelligence with an optional configured AI provider",
+                    checked = uiState.preferences.aiSuggestionsEnabled,
+                    onCheckedChange = onAiSuggestionsToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Next-word prediction",
+                    subtitle = "Predict likely next English, Sinhala, and mixed-language words",
+                    checked = uiState.preferences.nextWordPredictionEnabled,
+                    onCheckedChange = onNextWordPredictionToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Grammar assistance",
+                    subtitle = "Offer quick grammar and spelling fixes for selected or typed English text",
+                    checked = uiState.preferences.grammarAssistanceEnabled,
+                    onCheckedChange = onGrammarAssistanceToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Sentence improvement",
+                    subtitle = "Rewrite English sentences into shorter, professional, or friendly styles",
+                    checked = uiState.preferences.sentenceImprovementEnabled,
+                    onCheckedChange = onSentenceImprovementToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "AI-assisted autocorrection",
+                    subtitle = "Allow AI suggestions to refine typo corrections when enabled",
+                    checked = uiState.preferences.aiAutocorrectionEnabled,
+                    onCheckedChange = onAiAutocorrectionToggled,
+                )
+            }
+
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "AI PRIVACY & CACHE",
+                    subtitle = "Remote AI defaults to off; passwords and PIN fields are never processed remotely",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Allow remote AI processing",
+                    subtitle = "Opt-in only; disabled by default and inactive unless a backend endpoint is configured",
+                    checked = uiState.preferences.allowRemoteAiProcessing,
+                    onCheckedChange = onAllowRemoteAiProcessingToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Block remote AI in sensitive contexts",
+                    subtitle = "Never send passwords, PINs, payment fields, or incognito input off-device",
+                    checked = uiState.preferences.disableRemoteForSensitiveContexts,
+                    onCheckedChange = onDisableRemoteForSensitiveContextsToggled,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                CallistoButton(
+                    text = "Clear Suggestion Cache",
+                    onClick = onClearSuggestionCache,
+                    primary = false,
                 )
             }
         }

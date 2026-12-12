@@ -1,6 +1,7 @@
 package com.callisto.keys.domain.repository
 
 import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -47,4 +48,13 @@ interface KeyboardPreferencesRepository {
     suspend fun setSoundLevel(level: SoundLevel): AppResult<Unit>
     suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float): AppResult<Unit>
     suspend fun resetCustomizationToDefaults(): AppResult<Unit>
+    suspend fun setAiSuggestionsEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setNextWordPredictionEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setGrammarAssistanceEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setSentenceImprovementEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setAiAutocorrectionEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setAutocorrectionLevel(level: AutocorrectionLevel): AppResult<Unit>
+    suspend fun setSuggestionCount(count: Int): AppResult<Unit>
+    suspend fun setAllowRemoteAiProcessing(allowed: Boolean): AppResult<Unit>
+    suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean): AppResult<Unit>
 }

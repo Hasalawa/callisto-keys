@@ -1,9 +1,14 @@
 package com.callisto.keys.feature.settings
 
+import com.callisto.keys.core.ai.cache.SuggestionCache
+import com.callisto.keys.core.ai.privacy.AIPrivacyManager
+import com.callisto.keys.core.ai.provider.DisabledAIProvider
+import com.callisto.keys.core.ai.repository.DefaultSuggestionRepository
 import com.callisto.keys.core.testing.FakeBackgroundImageImporter
 import com.callisto.keys.core.testing.FakeKeyboardPreferencesRepository
 import com.callisto.keys.core.testing.FakeTimeProvider
 import com.callisto.keys.core.testing.MainDispatcherRule
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -16,6 +21,15 @@ import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.ResetCustomizationToDefaultsUseCase
+import com.callisto.keys.domain.usecase.SetAiAutocorrectionEnabledUseCase
+import com.callisto.keys.domain.usecase.SetAiSuggestionsEnabledUseCase
+import com.callisto.keys.domain.usecase.SetAllowRemoteAiProcessingUseCase
+import com.callisto.keys.domain.usecase.SetAutocorrectionLevelUseCase
+import com.callisto.keys.domain.usecase.SetDisableRemoteForSensitiveContextsUseCase
+import com.callisto.keys.domain.usecase.SetGrammarAssistanceEnabledUseCase
+import com.callisto.keys.domain.usecase.SetNextWordPredictionEnabledUseCase
+import com.callisto.keys.domain.usecase.SetSentenceImprovementEnabledUseCase
+import com.callisto.keys.domain.usecase.SetSuggestionCountUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -64,6 +78,12 @@ class SettingsViewModelTest {
         val themeManager = ThemeManager(themeRepo, FakeTimeProvider())
         val imageImporter = FakeBackgroundImageImporter()
 
+        val suggestionRepo = DefaultSuggestionRepository(
+            aiProvider = DisabledAIProvider(),
+            cache = SuggestionCache(),
+            privacyManager = AIPrivacyManager(),
+        )
+
         val viewModel = SettingsViewModel(
             observeKeyboardPreferences = ObserveKeyboardPreferencesUseCase(prefsRepo),
             themeManager = themeManager,
@@ -91,6 +111,16 @@ class SettingsViewModelTest {
             updateSoundLevel = UpdateSoundLevelUseCase(prefsRepo),
             updateCustomBackgroundImage = UpdateCustomBackgroundImageUseCase(prefsRepo),
             resetCustomizationToDefaults = ResetCustomizationToDefaultsUseCase(prefsRepo),
+            setAiSuggestionsEnabled = SetAiSuggestionsEnabledUseCase(prefsRepo),
+            setNextWordPredictionEnabled = SetNextWordPredictionEnabledUseCase(prefsRepo),
+            setGrammarAssistanceEnabled = SetGrammarAssistanceEnabledUseCase(prefsRepo),
+            setSentenceImprovementEnabled = SetSentenceImprovementEnabledUseCase(prefsRepo),
+            setAiAutocorrectionEnabled = SetAiAutocorrectionEnabledUseCase(prefsRepo),
+            setAutocorrectionLevel = SetAutocorrectionLevelUseCase(prefsRepo),
+            setSuggestionCount = SetSuggestionCountUseCase(prefsRepo),
+            setAllowRemoteAiProcessing = SetAllowRemoteAiProcessingUseCase(prefsRepo),
+            setDisableRemoteForSensitiveContexts = SetDisableRemoteForSensitiveContextsUseCase(prefsRepo),
+            suggestionRepository = suggestionRepo,
         )
 
         advanceUntilIdle()
@@ -113,9 +143,29 @@ class SettingsViewModelTest {
         viewModel.onPhoneticCommitTopSuggestionToggled(true)
         viewModel.onRememberSelectedThemeToggled(false)
         viewModel.onGlobalBackgroundImagePicked("content://picker/bg")
+        viewModel.onAiSuggestionsToggled(false)
+        viewModel.onNextWordPredictionToggled(false)
+        viewModel.onGrammarAssistanceToggled(false)
+        viewModel.onSentenceImprovementToggled(false)
+        viewModel.onAiAutocorrectionToggled(true)
+        viewModel.onAutocorrectionLevelSelected(AutocorrectionLevel.BALANCED)
+        viewModel.onSuggestionCountChanged(5)
+        viewModel.onAllowRemoteAiProcessingToggled(true)
+        viewModel.onDisableRemoteForSensitiveContextsToggled(false)
         advanceUntilIdle()
 
         val prefs = viewModel.uiState.value.preferences
+        assertFalse(prefs.aiSuggestionsEnabled)
+        assertFalse(prefs.nextWordPredictionEnabled)
+        assertFalse(prefs.grammarAssistanceEnabled)
+        assertFalse(prefs.sentenceImprovementEnabled)
+        assertTrue(prefs.aiAutocorrectionEnabled)
+        assertEquals(AutocorrectionLevel.BALANCED, prefs.autocorrectionLevel)
+        assertEquals(5, prefs.suggestionCount)
+        assertTrue(prefs.allowRemoteAiProcessing)
+        assertFalse(prefs.disableRemoteForSensitiveContexts)
+        viewModel.onClearSuggestionCache()
+        assertEquals("Suggestion cache cleared", viewModel.uiState.value.statusMessage)
         assertTrue(prefs.soundEnabled)
         assertEquals(SoundLevel.HIGH, prefs.soundLevel)
         assertEquals(HapticStrength.STRONG, prefs.hapticStrength)

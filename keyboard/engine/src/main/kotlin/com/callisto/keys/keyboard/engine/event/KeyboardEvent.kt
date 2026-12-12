@@ -1,5 +1,7 @@
 package com.callisto.keys.keyboard.engine.event
 
+import com.callisto.keys.core.ai.model.AISuggestion
+import com.callisto.keys.core.ai.model.RewriteStyle
 import com.callisto.keys.core.language.model.WordCandidate
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
@@ -33,6 +35,21 @@ sealed interface KeyboardEvent {
     data object CycleLanguageMode : KeyboardEvent
     data class SetLanguageMode(val languageMode: LanguageMode) : KeyboardEvent
     data class CandidateSelected(val candidate: WordCandidate) : KeyboardEvent
+    data class SuggestionSelected(val suggestion: AISuggestion) : KeyboardEvent
+    data class SmartSuggestionsUpdated(
+        val suggestions: List<AISuggestion>,
+        val isAiLoading: Boolean = false,
+        val currentWordSnapshot: String = "",
+    ) : KeyboardEvent
+    data object DismissSuggestions : KeyboardEvent
+    data class RequestSentenceAssist(val style: RewriteStyle = RewriteStyle.GRAMMAR_FIX) : KeyboardEvent
+    data class SentenceAssistUpdated(
+        val originalText: String,
+        val style: RewriteStyle,
+        val suggestions: List<AISuggestion>,
+    ) : KeyboardEvent
+    data class ApplySentenceAssist(val suggestion: AISuggestion) : KeyboardEvent
+    data object DismissSentenceAssist : KeyboardEvent
 
     data class SessionStarted(
         val editorConfiguration: EditorConfiguration,
@@ -40,7 +57,12 @@ sealed interface KeyboardEvent {
     ) : KeyboardEvent
     data object SessionVisible : KeyboardEvent
     data object SessionFinished : KeyboardEvent
-    data class SelectionChanged(val selectionStart: Int, val selectionEnd: Int) : KeyboardEvent
+    data class SelectionChanged(
+        val selectionStart: Int,
+        val selectionEnd: Int,
+        val selectedText: String = "",
+        val textBeforeCursor: String = "",
+    ) : KeyboardEvent
     data class ConfigurationUpdated(val configuration: KeyboardConfiguration) : KeyboardEvent
     data object CancelInteractions : KeyboardEvent
 }

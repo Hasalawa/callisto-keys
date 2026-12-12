@@ -4,6 +4,7 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -158,6 +159,35 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
     override suspend fun resetCustomizationToDefaults(): AppResult<Unit> =
         runSafe("reset_defaults") {
             dataSource.resetCustomizationToDefaults()
+        }
+
+    override suspend fun setAiSuggestionsEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("ai_suggestions_enabled") { dataSource.setAiSuggestionsEnabled(enabled) }
+
+    override suspend fun setNextWordPredictionEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("next_word_prediction_enabled") { dataSource.setNextWordPredictionEnabled(enabled) }
+
+    override suspend fun setGrammarAssistanceEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("grammar_assistance_enabled") { dataSource.setGrammarAssistanceEnabled(enabled) }
+
+    override suspend fun setSentenceImprovementEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("sentence_improvement_enabled") { dataSource.setSentenceImprovementEnabled(enabled) }
+
+    override suspend fun setAiAutocorrectionEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("ai_autocorrection_enabled") { dataSource.setAiAutocorrectionEnabled(enabled) }
+
+    override suspend fun setAutocorrectionLevel(level: AutocorrectionLevel): AppResult<Unit> =
+        runSafe("autocorrection_level") { dataSource.setAutocorrectionLevel(level) }
+
+    override suspend fun setSuggestionCount(count: Int): AppResult<Unit> =
+        runSafe("suggestion_count") { dataSource.setSuggestionCount(count) }
+
+    override suspend fun setAllowRemoteAiProcessing(allowed: Boolean): AppResult<Unit> =
+        runSafe("allow_remote_ai_processing") { dataSource.setAllowRemoteAiProcessing(allowed) }
+
+    override suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean): AppResult<Unit> =
+        runSafe("disable_remote_for_sensitive_contexts") {
+            dataSource.setDisableRemoteForSensitiveContexts(disabled)
         }
 
     private suspend inline fun runSafe(

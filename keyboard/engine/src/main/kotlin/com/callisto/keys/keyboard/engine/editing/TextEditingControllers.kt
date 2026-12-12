@@ -163,6 +163,13 @@ class TextEditingController(
 
     fun insertText(text: String): Boolean = bridge.commitText(text, 1)
 
+    fun replaceBeforeCursor(deleteChars: Int, replacement: String): Boolean {
+        if (deleteChars > 0) {
+            bridge.deleteSurroundingText(deleteChars, 0)
+        }
+        return bridge.commitText(replacement, 1)
+    }
+
     fun setComposingText(text: String): Boolean = bridge.setComposingText(text, 1)
 
     fun finishComposingText(): Boolean = bridge.finishComposingText()

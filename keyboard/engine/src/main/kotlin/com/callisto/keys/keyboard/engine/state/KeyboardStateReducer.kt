@@ -1,5 +1,11 @@
 package com.callisto.keys.keyboard.engine.state
 
+import com.callisto.keys.core.ai.engine.SuggestionEngine
+import com.callisto.keys.core.ai.model.AISuggestion
+import com.callisto.keys.core.ai.model.RewriteStyle
+import com.callisto.keys.core.ai.model.SuggestionType
+import com.callisto.keys.core.ai.model.UndoAutocorrectState
+import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
 import com.callisto.keys.core.language.dictionary.OfflineWordCandidateProvider
 import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEngine
@@ -31,6 +37,10 @@ class KeyboardLanguageServices @Inject constructor(
     val transliterationEngine: TransliterationEngine,
     val candidateProvider: WordCandidateProvider,
     val normalizationService: SinhalaNormalizationService,
+    val suggestionEngine: SuggestionEngine = SuggestionEngine.createOfflineDefault(
+        wordCandidateProvider = candidateProvider,
+        normalizationService = normalizationService,
+    ),
 ) {
     companion object {
         val Default: KeyboardLanguageServices by lazy {
@@ -38,10 +48,16 @@ class KeyboardLanguageServices @Inject constructor(
             val normalization = SinhalaNormalizationService()
             val engine = RuleBasedSinhalaTransliterationEngine(repository, normalization)
             val provider = OfflineWordCandidateProvider(engine, repository, normalization)
+            val suggestionEngine = SuggestionEngine.createOfflineDefault(
+                sinhalaDictionary = repository,
+                wordCandidateProvider = provider,
+                normalizationService = normalization,
+            )
             KeyboardLanguageServices(
                 transliterationEngine = engine,
                 candidateProvider = provider,
                 normalizationService = normalization,
+                suggestionEngine = suggestionEngine,
             )
         }
     }
@@ -243,12 +259,122 @@ object KeyboardStateReducer {
             )
 
             is KeyboardEvent.CandidateSelected -> {
-                val cleaned = clearPopup(state).copy(composingState = ComposingState())
+                val base = clearPopup(state)
+                val nextWindow = appendWindow(base.composingState.textBeforeCursorWindow, event.candidate.text)
+                val updatedComposing = ComposingState(
+                    textBeforeCursorWindow = nextWindow,
+                )
+                val withComposing = base.copy(composingState = updatedComposing)
+                val nextPredictions = refreshSmartSuggestions(withComposing, languageServices)
                 ReductionResult(
-                    state = cleaned,
+                    state = withComposing.copy(
+                        composingState = updatedComposing.copy(smartSuggestions = nextPredictions),
+                    ),
                     actions = listOf(KeyAction.CommitText(event.candidate.text)),
                 )
             }
+
+            is KeyboardEvent.SuggestionSelected -> reduceSuggestionSelected(
+                state = state,
+                suggestion = event.suggestion,
+                languageServices = languageServices,
+            )
+
+            is KeyboardEvent.SmartSuggestionsUpdated -> {
+                val currentWord = activeWordBuffer(state.composingState)
+                if (state.composingState.suggestionsDismissed ||
+                    (event.currentWordSnapshot.isNotEmpty() && event.currentWordSnapshot != currentWord)
+                ) {
+                    ReductionResult(state)
+                } else {
+                    ReductionResult(
+                        state = state.copy(
+                            composingState = state.composingState.copy(
+                                smartSuggestions = event.suggestions,
+                                isAiLoading = event.isAiLoading,
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            KeyboardEvent.DismissSuggestions -> ReductionResult(
+                state = state.copy(
+                    composingState = state.composingState.copy(
+                        smartSuggestions = emptyList(),
+                        isAiLoading = false,
+                        suggestionsDismissed = true,
+                    ),
+                ),
+            )
+
+            is KeyboardEvent.RequestSentenceAssist -> {
+                val selected = state.composingState.selectedTextPreview
+                val policy = buildPrivacyPolicy(state)
+                val localRewrites = if (selected.isNotEmpty() && state.configuration.sentenceImprovementEnabled) {
+                    languageServices.suggestionEngine.getLocalGrammarAssist(
+                        originalText = selected,
+                        style = event.style,
+                        languageMode = state.languageMode,
+                        policy = policy,
+                    )
+                } else {
+                    emptyList()
+                }
+                ReductionResult(
+                    state = state.copy(
+                        composingState = state.composingState.copy(
+                            sentenceAssistVisible = selected.isNotEmpty() && !state.editorConfiguration.isSensitive,
+                            sentenceAssistStyle = event.style,
+                            sentenceAssistSuggestions = localRewrites,
+                        ),
+                    ),
+                )
+            }
+
+            is KeyboardEvent.SentenceAssistUpdated -> {
+                if (!state.composingState.sentenceAssistVisible ||
+                    event.originalText != state.composingState.selectedTextPreview
+                ) {
+                    ReductionResult(state)
+                } else {
+                    ReductionResult(
+                        state = state.copy(
+                            composingState = state.composingState.copy(
+                                sentenceAssistStyle = event.style,
+                                sentenceAssistSuggestions = event.suggestions,
+                            ),
+                        ),
+                    )
+                }
+            }
+
+            is KeyboardEvent.ApplySentenceAssist -> {
+                val cleaned = clearPopup(state).copy(
+                    composingState = state.composingState.copy(
+                        selectedTextPreview = "",
+                        sentenceAssistVisible = false,
+                        sentenceAssistSuggestions = emptyList(),
+                        textBeforeCursorWindow = appendWindow(
+                            state.composingState.textBeforeCursorWindow,
+                            event.suggestion.text,
+                        ),
+                    ),
+                )
+                ReductionResult(
+                    state = cleaned,
+                    actions = listOf(KeyAction.CommitText(event.suggestion.text)),
+                )
+            }
+
+            KeyboardEvent.DismissSentenceAssist -> ReductionResult(
+                state = state.copy(
+                    composingState = state.composingState.copy(
+                        sentenceAssistVisible = false,
+                        sentenceAssistSuggestions = emptyList(),
+                    ),
+                ),
+            )
 
             is KeyboardEvent.SessionStarted -> reduceSessionStarted(
                 state = state,
@@ -285,21 +411,57 @@ object KeyboardStateReducer {
                 )
             }
 
-            is KeyboardEvent.SelectionChanged -> ReductionResult(
-                state = state.copy(
-                    cursorState = state.cursorState.copy(
-                        selectionStart = event.selectionStart,
-                        selectionEnd = event.selectionEnd,
+            is KeyboardEvent.SelectionChanged -> {
+                val hasSelection = event.selectionStart >= 0 && event.selectionEnd > event.selectionStart
+                val safeSelected = if (
+                    hasSelection &&
+                    !state.editorConfiguration.isSensitive &&
+                    !state.editorConfiguration.noPersonalizedLearning
+                ) {
+                    event.selectedText.trim().take(240)
+                } else {
+                    ""
+                }
+                val updatedWindow = if (
+                    event.textBeforeCursor.isNotEmpty() &&
+                    !state.editorConfiguration.isSensitive &&
+                    !state.composingState.isComposing &&
+                    state.composingState.englishBuffer.isEmpty()
+                ) {
+                    event.textBeforeCursor.takeLast(96)
+                } else {
+                    state.composingState.textBeforeCursorWindow
+                }
+                ReductionResult(
+                    state = state.copy(
+                        cursorState = state.cursorState.copy(
+                            selectionStart = event.selectionStart,
+                            selectionEnd = event.selectionEnd,
+                        ),
+                        composingState = state.composingState.copy(
+                            textBeforeCursorWindow = updatedWindow,
+                            selectedTextPreview = safeSelected,
+                            sentenceAssistVisible = if (safeSelected.isEmpty()) {
+                                false
+                            } else {
+                                state.composingState.sentenceAssistVisible
+                            },
+                            sentenceAssistSuggestions = if (safeSelected.isEmpty()) {
+                                emptyList()
+                            } else {
+                                state.composingState.sentenceAssistSuggestions
+                            },
+                        ),
                     ),
-                ),
-            )
+                )
+            }
 
             is KeyboardEvent.ConfigurationUpdated -> {
                 val validated = event.configuration.validate().getOrElse { KeyboardConfiguration() }
                 val updated = state.copy(
                     configuration = validated,
                     composingState = if (!validated.suggestionsEnabled) {
-                        state.composingState.copy(candidates = emptyList())
+                        state.composingState.copy(candidates = emptyList(), smartSuggestions = emptyList())
                     } else {
                         state.composingState
                     },
@@ -376,10 +538,11 @@ object KeyboardStateReducer {
             KeyAction.InsertSpace,
             KeyAction.InsertNewLine,
             KeyAction.PerformEditorAction,
-            -> reduceBoundaryAction(state, action)
+            -> reduceBoundaryAction(state, action, languageServices)
 
             is KeyAction.SetComposingText,
             KeyAction.FinishComposingText,
+            is KeyAction.ReplaceBeforeCursor,
             KeyAction.DeleteSelection,
             is KeyAction.MoveCursor,
             is KeyAction.ExtendSelection,
@@ -441,14 +604,25 @@ object KeyboardStateReducer {
 
         return when {
             isPunctuation -> {
+                val existingComposing = postShiftState.composingState
                 val actions = buildList {
-                    if (postShiftState.composingState.isComposing) {
-                        add(KeyAction.CommitText(postShiftState.composingState.activeComposingText))
+                    if (existingComposing.isComposing) {
+                        add(KeyAction.CommitText(existingComposing.activeComposingText))
                     }
                     add(KeyAction.CommitPunctuation(textToCommit))
                 }
+                val committedPart = if (existingComposing.isComposing) {
+                    existingComposing.activeComposingText + textToCommit
+                } else {
+                    textToCommit
+                }
+                val nextComposing = ComposingState(
+                    textBeforeCursorWindow = appendWindow(existingComposing.textBeforeCursorWindow, committedPart),
+                )
+                val nextState = postShiftState.copy(composingState = nextComposing)
+                val nextSmart = refreshSmartSuggestions(nextState, languageServices)
                 ReductionResult(
-                    state = postShiftState.copy(composingState = ComposingState()),
+                    state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
                     actions = actions,
                 )
             }
@@ -462,18 +636,25 @@ object KeyboardStateReducer {
                         suggestionsEnabled = postShiftState.configuration.suggestionsEnabled,
                     ),
                 )
-                val nextComposing = ComposingState(
+                val baseComposing = postShiftState.composingState.copy(
                     latinBuffer = nextLatin,
                     directBuffer = "",
                     activeComposingText = result.primaryOutput,
+                    englishBuffer = "",
+                    suggestionsDismissed = false,
+                    lastAutocorrectUndo = null,
                     candidates = if (postShiftState.configuration.suggestionsEnabled) {
                         result.candidates
                     } else {
                         emptyList()
                     },
                 )
+                val provisionalState = postShiftState.copy(composingState = baseComposing)
+                val smart = refreshSmartSuggestions(provisionalState, languageServices)
                 ReductionResult(
-                    state = postShiftState.copy(composingState = nextComposing),
+                    state = provisionalState.copy(
+                        composingState = baseComposing.copy(smartSuggestions = smart),
+                    ),
                     actions = listOf(KeyAction.SetComposingText(result.primaryOutput)),
                 )
             }
@@ -487,14 +668,21 @@ object KeyboardStateReducer {
                     languageMode = LanguageMode.SINHALA_DIRECT,
                     suggestionsEnabled = postShiftState.configuration.suggestionsEnabled,
                 )
-                val nextComposing = ComposingState(
+                val baseComposing = postShiftState.composingState.copy(
                     latinBuffer = "",
                     directBuffer = nextDirect,
                     activeComposingText = nextDirect,
+                    englishBuffer = "",
+                    suggestionsDismissed = false,
+                    lastAutocorrectUndo = null,
                     candidates = candidates,
                 )
+                val provisionalState = postShiftState.copy(composingState = baseComposing)
+                val smart = refreshSmartSuggestions(provisionalState, languageServices)
                 ReductionResult(
-                    state = postShiftState.copy(composingState = nextComposing),
+                    state = provisionalState.copy(
+                        composingState = baseComposing.copy(smartSuggestions = smart),
+                    ),
                     actions = listOf(KeyAction.SetComposingText(nextDirect)),
                 )
             }
@@ -506,8 +694,30 @@ object KeyboardStateReducer {
                     }
                     add(KeyAction.CommitText(textToCommit))
                 }
+                val isEnglishTokenChar = postShiftState.mode == KeyboardMode.ALPHABET &&
+                    postShiftState.languageMode == LanguageMode.ENGLISH &&
+                    !postShiftState.editorConfiguration.isSensitive &&
+                    !postShiftState.editorConfiguration.noSuggestions &&
+                    textToCommit.length == 1 &&
+                    (textToCommit[0].isLetter() || textToCommit[0] == '\'')
+                val nextEnglishBuffer = if (isEnglishTokenChar) {
+                    postShiftState.composingState.englishBuffer + textToCommit
+                } else {
+                    ""
+                }
+                val nextWindow = appendWindow(postShiftState.composingState.textBeforeCursorWindow, textToCommit)
+                val baseComposing = ComposingState(
+                    englishBuffer = nextEnglishBuffer,
+                    textBeforeCursorWindow = nextWindow,
+                    suggestionsDismissed = false,
+                    lastAutocorrectUndo = null,
+                )
+                val provisionalState = postShiftState.copy(composingState = baseComposing)
+                val smart = refreshSmartSuggestions(provisionalState, languageServices)
                 ReductionResult(
-                    state = postShiftState.copy(composingState = ComposingState()),
+                    state = provisionalState.copy(
+                        composingState = baseComposing.copy(smartSuggestions = smart),
+                    ),
                     actions = actions,
                 )
             }
@@ -524,8 +734,11 @@ object KeyboardStateReducer {
         if (composing.latinBuffer.isNotEmpty()) {
             val nextLatin = composing.latinBuffer.dropLast(1)
             return if (nextLatin.isEmpty()) {
+                val clearedComposing = ComposingState(textBeforeCursorWindow = composing.textBeforeCursorWindow)
+                val nextState = cleaned.copy(composingState = clearedComposing)
+                val nextSmart = refreshSmartSuggestions(nextState, languageServices)
                 ReductionResult(
-                    state = cleaned.copy(composingState = ComposingState()),
+                    state = nextState.copy(composingState = clearedComposing.copy(smartSuggestions = nextSmart)),
                     actions = listOf(KeyAction.SetComposingText(""), KeyAction.FinishComposingText),
                 )
             } else {
@@ -536,18 +749,19 @@ object KeyboardStateReducer {
                         suggestionsEnabled = cleaned.configuration.suggestionsEnabled,
                     ),
                 )
+                val nextComposing = composing.copy(
+                    latinBuffer = nextLatin,
+                    activeComposingText = result.primaryOutput,
+                    candidates = if (cleaned.configuration.suggestionsEnabled) {
+                        result.candidates
+                    } else {
+                        emptyList()
+                    },
+                )
+                val nextState = cleaned.copy(composingState = nextComposing)
+                val nextSmart = refreshSmartSuggestions(nextState, languageServices)
                 ReductionResult(
-                    state = cleaned.copy(
-                        composingState = ComposingState(
-                            latinBuffer = nextLatin,
-                            activeComposingText = result.primaryOutput,
-                            candidates = if (cleaned.configuration.suggestionsEnabled) {
-                                result.candidates
-                            } else {
-                                emptyList()
-                            },
-                        ),
-                    ),
+                    state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
                     actions = listOf(KeyAction.SetComposingText(result.primaryOutput)),
                 )
             }
@@ -560,8 +774,11 @@ object KeyboardStateReducer {
                 composing.directBuffer.length - Character.charCount(lastCp),
             )
             return if (nextDirect.isEmpty()) {
+                val clearedComposing = ComposingState(textBeforeCursorWindow = composing.textBeforeCursorWindow)
+                val nextState = cleaned.copy(composingState = clearedComposing)
+                val nextSmart = refreshSmartSuggestions(nextState, languageServices)
                 ReductionResult(
-                    state = cleaned.copy(composingState = ComposingState()),
+                    state = nextState.copy(composingState = clearedComposing.copy(smartSuggestions = nextSmart)),
                     actions = listOf(KeyAction.SetComposingText(""), KeyAction.FinishComposingText),
                 )
             } else {
@@ -570,21 +787,54 @@ object KeyboardStateReducer {
                     languageMode = LanguageMode.SINHALA_DIRECT,
                     suggestionsEnabled = cleaned.configuration.suggestionsEnabled,
                 )
+                val nextComposing = composing.copy(
+                    directBuffer = nextDirect,
+                    activeComposingText = nextDirect,
+                    candidates = candidates,
+                )
+                val nextState = cleaned.copy(composingState = nextComposing)
+                val nextSmart = refreshSmartSuggestions(nextState, languageServices)
                 ReductionResult(
-                    state = cleaned.copy(
-                        composingState = ComposingState(
-                            directBuffer = nextDirect,
-                            activeComposingText = nextDirect,
-                            candidates = candidates,
-                        ),
-                    ),
+                    state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
                     actions = listOf(KeyAction.SetComposingText(nextDirect)),
                 )
             }
         }
 
+        val pendingUndo = composing.lastAutocorrectUndo
+        if (pendingUndo != null && !cleaned.editorConfiguration.isSensitive) {
+            val removeCount = pendingUndo.correctedWord.length + pendingUndo.trailingText.length
+            val restoredWindow = trimTrailing(composing.textBeforeCursorWindow, removeCount) + pendingUndo.originalWord
+            val restoredComposing = composing.copy(
+                englishBuffer = pendingUndo.originalWord,
+                textBeforeCursorWindow = restoredWindow,
+                lastAutocorrectUndo = null,
+                suggestionsDismissed = false,
+            )
+            val restoredState = cleaned.copy(composingState = restoredComposing)
+            val restoredSmart = refreshSmartSuggestions(restoredState, languageServices)
+            return ReductionResult(
+                state = restoredState.copy(composingState = restoredComposing.copy(smartSuggestions = restoredSmart)),
+                actions = listOf(KeyAction.ReplaceBeforeCursor(removeCount, pendingUndo.originalWord)),
+            )
+        }
+
+        val nextEnglish = if (composing.englishBuffer.isNotEmpty()) {
+            composing.englishBuffer.dropLast(1)
+        } else {
+            ""
+        }
+        val nextWindow = trimTrailing(composing.textBeforeCursorWindow, 1)
+        val updatedComposing = composing.copy(
+            englishBuffer = nextEnglish,
+            textBeforeCursorWindow = nextWindow,
+            lastAutocorrectUndo = null,
+            suggestionsDismissed = false,
+        )
+        val nextState = cleaned.copy(composingState = updatedComposing)
+        val nextSmart = refreshSmartSuggestions(nextState, languageServices)
         return ReductionResult(
-            state = cleaned,
+            state = nextState.copy(composingState = updatedComposing.copy(smartSuggestions = nextSmart)),
             actions = listOf(KeyAction.DeleteBackward),
         )
     }
@@ -592,27 +842,193 @@ object KeyboardStateReducer {
     private fun reduceBoundaryAction(
         state: KeyboardState,
         action: KeyAction,
+        languageServices: KeyboardLanguageServices,
     ): ReductionResult {
         val cleaned = clearPopup(state)
-        if (!cleaned.composingState.isComposing) {
-            return ReductionResult(state = cleaned, actions = listOf(action))
+        val composing = cleaned.composingState
+        val trailing = when (action) {
+            KeyAction.InsertSpace -> " "
+            KeyAction.InsertNewLine -> "\n"
+            else -> ""
+        }
+
+        if (!composing.isComposing) {
+            val wordToCheck = composing.englishBuffer
+            if (
+                action == KeyAction.InsertSpace &&
+                wordToCheck.isNotEmpty() &&
+                cleaned.languageMode == LanguageMode.ENGLISH &&
+                !cleaned.editorConfiguration.isSensitive &&
+                !cleaned.editorConfiguration.noSuggestions
+            ) {
+                val policy = buildPrivacyPolicy(cleaned)
+                val ctx = languageServices.suggestionEngine.buildContext(
+                    textBeforeCursor = composing.textBeforeCursorWindow,
+                    currentWord = wordToCheck,
+                    languageMode = cleaned.languageMode,
+                )
+                val decision = languageServices.suggestionEngine.evaluateAutocorrectOnSpace(
+                    word = wordToCheck,
+                    context = ctx,
+                    preferences = cleaned.configuration.toPreferences(),
+                    policy = policy,
+                )
+                val replacement = decision.replacement
+                if (decision.shouldAutoApply && replacement != null) {
+                    val correctedWindow = trimTrailing(composing.textBeforeCursorWindow, wordToCheck.length) +
+                        replacement.text + trailing
+                    val nextComposing = ComposingState(
+                        textBeforeCursorWindow = correctedWindow.takeLast(96),
+                        lastAutocorrectUndo = UndoAutocorrectState(
+                            originalWord = wordToCheck,
+                            correctedWord = replacement.text,
+                            trailingText = trailing,
+                        ),
+                    )
+                    val nextState = cleaned.copy(composingState = nextComposing)
+                    val nextSmart = refreshSmartSuggestions(nextState, languageServices)
+                    return ReductionResult(
+                        state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
+                        actions = listOf(
+                            KeyAction.ReplaceBeforeCursor(wordToCheck.length, replacement.text),
+                            action,
+                        ),
+                    )
+                }
+            }
+
+            val nextWindow = appendWindow(composing.textBeforeCursorWindow, trailing)
+            val nextComposing = ComposingState(textBeforeCursorWindow = nextWindow)
+            val nextState = cleaned.copy(composingState = nextComposing)
+            val nextSmart = refreshSmartSuggestions(nextState, languageServices)
+            return ReductionResult(
+                state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
+                actions = listOf(action),
+            )
         }
 
         val finalText = if (
             action == KeyAction.InsertSpace &&
             cleaned.languageMode == LanguageMode.SINHALA_PHONETIC &&
             cleaned.configuration.phoneticCommitTopSuggestionOnSpace &&
-            cleaned.composingState.candidates.isNotEmpty()
+            composing.candidates.isNotEmpty()
         ) {
-            cleaned.composingState.candidates.first().text
+            composing.candidates.first().text
         } else {
-            cleaned.composingState.activeComposingText
+            composing.activeComposingText
         }
 
+        val nextWindow = appendWindow(composing.textBeforeCursorWindow, finalText + trailing)
+        val nextComposing = ComposingState(textBeforeCursorWindow = nextWindow)
+        val nextState = cleaned.copy(composingState = nextComposing)
+        val nextSmart = refreshSmartSuggestions(nextState, languageServices)
         return ReductionResult(
-            state = cleaned.copy(composingState = ComposingState()),
+            state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
             actions = listOf(KeyAction.CommitText(finalText), action),
         )
+    }
+
+    private fun reduceSuggestionSelected(
+        state: KeyboardState,
+        suggestion: AISuggestion,
+        languageServices: KeyboardLanguageServices,
+    ): ReductionResult {
+        val cleaned = clearPopup(state)
+        val composing = cleaned.composingState
+        val isNextWord = suggestion.suggestionType == SuggestionType.NEXT_WORD
+
+        val action: KeyAction
+        val nextWindow: String
+
+        when {
+            isNextWord -> {
+                val commitText = "${suggestion.text} "
+                action = KeyAction.CommitText(commitText)
+                nextWindow = appendWindow(composing.textBeforeCursorWindow, commitText)
+            }
+
+            composing.isComposing -> {
+                action = KeyAction.CommitText(suggestion.text)
+                nextWindow = appendWindow(composing.textBeforeCursorWindow, suggestion.text)
+            }
+
+            composing.englishBuffer.isNotEmpty() -> {
+                val deleteCount = composing.englishBuffer.length
+                action = KeyAction.ReplaceBeforeCursor(deleteCount, suggestion.text)
+                nextWindow = trimTrailing(composing.textBeforeCursorWindow, deleteCount) + suggestion.text
+            }
+
+            else -> {
+                action = KeyAction.CommitText(suggestion.text)
+                nextWindow = appendWindow(composing.textBeforeCursorWindow, suggestion.text)
+            }
+        }
+
+        val nextComposing = ComposingState(
+            textBeforeCursorWindow = nextWindow,
+            suggestionsDismissed = false,
+        )
+        val nextState = cleaned.copy(composingState = nextComposing)
+        val nextSmart = if (isNextWord) {
+            refreshSmartSuggestions(nextState, languageServices)
+        } else {
+            emptyList()
+        }
+        return ReductionResult(
+            state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
+            actions = listOf(action),
+        )
+    }
+
+    private fun refreshSmartSuggestions(
+        state: KeyboardState,
+        languageServices: KeyboardLanguageServices,
+    ): List<AISuggestion> {
+        if (state.composingState.suggestionsDismissed) return emptyList()
+        val policy = buildPrivacyPolicy(state)
+        val activeWord = activeWordBuffer(state.composingState)
+        val context = languageServices.suggestionEngine.buildContext(
+            textBeforeCursor = state.composingState.textBeforeCursorWindow,
+            currentWord = activeWord,
+            selectedText = state.composingState.selectedTextPreview,
+            languageMode = state.languageMode,
+        )
+        return languageServices.suggestionEngine.getLocalSuggestions(
+            context = context,
+            preferences = state.configuration.toPreferences(),
+            policy = policy,
+        )
+    }
+
+    private fun buildPrivacyPolicy(state: KeyboardState): AIPrivacyPolicy {
+        val editor = state.editorConfiguration
+        return AIPrivacyPolicy.from(
+            preferences = state.configuration.toPreferences(),
+            isSensitiveField = editor.isSensitive,
+            noPersonalizedLearning = editor.noPersonalizedLearning,
+            noSuggestions = editor.noSuggestions,
+            isPasswordOrPin = editor.isSensitive,
+            isPaymentField = false,
+            isEmailOrUri = editor.fieldType == EditorFieldType.EMAIL ||
+                editor.fieldType == EditorFieldType.URI,
+        )
+    }
+
+    private fun activeWordBuffer(composing: ComposingState): String = when {
+        composing.latinBuffer.isNotEmpty() -> composing.latinBuffer
+        composing.directBuffer.isNotEmpty() -> composing.directBuffer
+        else -> composing.englishBuffer
+    }
+
+    private fun appendWindow(existing: String, delta: String): String {
+        if (delta.isEmpty()) return existing
+        val combined = existing + delta
+        return if (combined.length > 96) combined.takeLast(96) else combined
+    }
+
+    private fun trimTrailing(existing: String, count: Int): String {
+        if (count <= 0 || existing.isEmpty()) return existing
+        return if (count >= existing.length) "" else existing.dropLast(count)
     }
 
     private fun nextCycleLanguage(state: KeyboardState): LanguageMode {

@@ -5,6 +5,10 @@ import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import com.callisto.keys.core.ai.engine.SuggestionEngine
+import com.callisto.keys.core.ai.engine.SuggestionTrigger
+import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
+import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
@@ -16,6 +20,7 @@ import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.UpdateLastUsedLanguageModeUseCase
+import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.editing.TextEditingController
 import com.callisto.keys.keyboard.engine.event.HardwareKeyHandler
@@ -35,6 +40,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -72,6 +79,12 @@ class CallistoKeyboardService : InputMethodService() {
     lateinit var themeRepository: ThemeRepository
 
     @Inject
+    lateinit var suggestionEngine: SuggestionEngine
+
+    @Inject
+    lateinit var personalDictionaryRepository: PersonalDictionaryRepository
+
+    @Inject
     lateinit var dispatcherProvider: DispatcherProvider
 
     @Inject
@@ -89,12 +102,18 @@ class CallistoKeyboardService : InputMethodService() {
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
     private var latestTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight
     private var lastObservedNonSensitiveLanguage: LanguageMode = LanguageMode.ENGLISH
+    private val aiTriggerFlow = MutableSharedFlow<SuggestionTrigger>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatcherProvider.main)
         serviceScope.launch(dispatcherProvider.io) {
             dictionaryRepository.ensureSeeded()
+            personalDictionaryRepository.warmSnapshot()
         }
 
         inputConnectionBridge = AndroidInputConnectionBridge(
@@ -111,8 +130,24 @@ class CallistoKeyboardService : InputMethodService() {
                 transliterationEngine = transliterationEngine,
                 candidateProvider = wordCandidateProvider,
                 normalizationService = normalizationService,
+                suggestionEngine = suggestionEngine,
             ),
         )
+
+        serviceScope.launch {
+            suggestionEngine.observeEnhancedSuggestions(aiTriggerFlow)
+                .collect { enhanced ->
+                    if (enhanced.isAiLoading || enhanced.suggestions.any { it.isAiGenerated }) {
+                        eventProcessor.process(
+                            KeyboardEvent.SmartSuggestionsUpdated(
+                                suggestions = enhanced.suggestions,
+                                isAiLoading = enhanced.isAiLoading,
+                                currentWordSnapshot = enhanced.requestId,
+                            ),
+                        )
+                    }
+                }
+        }
 
         serviceScope.launch {
             combine(
@@ -145,6 +180,15 @@ class CallistoKeyboardService : InputMethodService() {
                         keyPressPreviewEnabled = prefs.keyPressPreviewEnabled,
                         hapticStrength = prefs.hapticStrength,
                         soundLevel = prefs.soundLevel,
+                        aiSuggestionsEnabled = prefs.aiSuggestionsEnabled,
+                        nextWordPredictionEnabled = prefs.nextWordPredictionEnabled,
+                        grammarAssistanceEnabled = prefs.grammarAssistanceEnabled,
+                        sentenceImprovementEnabled = prefs.sentenceImprovementEnabled,
+                        aiAutocorrectionEnabled = prefs.aiAutocorrectionEnabled,
+                        autocorrectionLevel = prefs.autocorrectionLevel,
+                        suggestionCount = prefs.suggestionCount,
+                        allowRemoteAiProcessing = prefs.allowRemoteAiProcessing,
+                        disableRemoteForSensitiveContexts = prefs.disableRemoteForSensitiveContexts,
                     )
                     eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
                     keyboardView?.applyKeyboardTheme(theme, prefs)
@@ -165,6 +209,41 @@ class CallistoKeyboardService : InputMethodService() {
                         updateLastUsedLanguageMode(state.languageMode)
                     }
                 }
+                if (
+                    latestPreferences.allowRemoteAiProcessing &&
+                    state.interactionState.isVisible &&
+                    !state.editorConfiguration.isSensitive &&
+                    !state.editorConfiguration.noPersonalizedLearning &&
+                    !state.editorConfiguration.noSuggestions &&
+                    !state.composingState.suggestionsDismissed
+                ) {
+                    val activeWord = state.composingState.latinBuffer.ifEmpty {
+                        state.composingState.directBuffer.ifEmpty { state.composingState.englishBuffer }
+                    }
+                    val ctx = suggestionEngine.buildContext(
+                        textBeforeCursor = state.composingState.textBeforeCursorWindow,
+                        currentWord = activeWord,
+                        languageMode = state.languageMode,
+                    )
+                    val policy = AIPrivacyPolicy.from(
+                        preferences = latestPreferences,
+                        isSensitiveField = state.editorConfiguration.isSensitive,
+                        noPersonalizedLearning = state.editorConfiguration.noPersonalizedLearning,
+                        noSuggestions = state.editorConfiguration.noSuggestions,
+                        isPasswordOrPin = state.editorConfiguration.isSensitive,
+                        isEmailOrUri = state.editorConfiguration.fieldType == EditorFieldType.EMAIL ||
+                            state.editorConfiguration.fieldType == EditorFieldType.URI,
+                    )
+                    aiTriggerFlow.tryEmit(
+                        SuggestionTrigger(
+                            requestId = activeWord,
+                            context = ctx,
+                            preferences = latestPreferences,
+                            policy = policy,
+                            localBaseline = state.composingState.smartSuggestions,
+                        ),
+                    )
+                }
             }
         }
 
@@ -176,7 +255,38 @@ class CallistoKeyboardService : InputMethodService() {
             context = this,
             externalScope = serviceScope,
         ).apply {
-            onKeyboardEvent = { event -> eventProcessor.process(event) }
+            onKeyboardEvent = { event ->
+                eventProcessor.process(event)
+                if (event is KeyboardEvent.RequestSentenceAssist && latestPreferences.allowRemoteAiProcessing) {
+                    val curState = eventProcessor.state.value
+                    val selected = curState.composingState.selectedTextPreview
+                    if (selected.isNotEmpty()) {
+                        val policy = AIPrivacyPolicy.from(
+                            preferences = latestPreferences,
+                            isSensitiveField = curState.editorConfiguration.isSensitive,
+                            noPersonalizedLearning = curState.editorConfiguration.noPersonalizedLearning,
+                            noSuggestions = curState.editorConfiguration.noSuggestions,
+                        )
+                        serviceScope.launch {
+                            val enhanced = suggestionEngine.requestSentenceAssist(
+                                originalText = selected,
+                                style = event.style,
+                                languageMode = curState.languageMode,
+                                policy = policy,
+                            )
+                            if (enhanced.isNotEmpty()) {
+                                eventProcessor.process(
+                                    KeyboardEvent.SentenceAssistUpdated(
+                                        originalText = selected,
+                                        style = event.style,
+                                        suggestions = enhanced,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             applyKeyboardTheme(latestTheme, latestPreferences)
             renderState(eventProcessor.state.value)
         }
@@ -236,10 +346,37 @@ class CallistoKeyboardService : InputMethodService() {
             candidatesStart,
             candidatesEnd,
         )
+        val curState = eventProcessor.state.value
+        val editor = curState.editorConfiguration
+        val hasSelection = newSelStart >= 0 && newSelEnd > newSelStart
+        val safeSelected = if (
+            hasSelection &&
+            !editor.isSensitive &&
+            !editor.noPersonalizedLearning &&
+            !editor.noSuggestions &&
+            latestPreferences.sentenceImprovementEnabled
+        ) {
+            inputConnectionBridge.getSelectedText()?.toString().orEmpty().take(240)
+        } else {
+            ""
+        }
+        val safeContext = if (
+            !editor.isSensitive &&
+            !editor.noPersonalizedLearning &&
+            !editor.noSuggestions &&
+            !curState.composingState.isComposing &&
+            curState.composingState.englishBuffer.isEmpty()
+        ) {
+            inputConnectionBridge.getTextBeforeCursor(96)?.toString().orEmpty()
+        } else {
+            ""
+        }
         eventProcessor.process(
             KeyboardEvent.SelectionChanged(
                 selectionStart = newSelStart,
                 selectionEnd = newSelEnd,
+                selectedText = safeSelected,
+                textBeforeCursor = safeContext,
             ),
         )
     }

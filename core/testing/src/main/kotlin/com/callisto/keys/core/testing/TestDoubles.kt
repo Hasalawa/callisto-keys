@@ -3,6 +3,7 @@ package com.callisto.keys.core.testing
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -179,6 +180,33 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun resetCustomizationToDefaults(): AppResult<Unit> =
         mutate { prev -> KeyboardPreferences(onboardingCompleted = prev.onboardingCompleted) }
+
+    override suspend fun setAiSuggestionsEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(aiSuggestionsEnabled = enabled) }
+
+    override suspend fun setNextWordPredictionEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(nextWordPredictionEnabled = enabled) }
+
+    override suspend fun setGrammarAssistanceEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(grammarAssistanceEnabled = enabled) }
+
+    override suspend fun setSentenceImprovementEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(sentenceImprovementEnabled = enabled) }
+
+    override suspend fun setAiAutocorrectionEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(aiAutocorrectionEnabled = enabled) }
+
+    override suspend fun setAutocorrectionLevel(level: AutocorrectionLevel): AppResult<Unit> =
+        mutate { it.copy(autocorrectionLevel = level) }
+
+    override suspend fun setSuggestionCount(count: Int): AppResult<Unit> =
+        mutate { it.copy(suggestionCount = count.coerceIn(1, 5)) }
+
+    override suspend fun setAllowRemoteAiProcessing(allowed: Boolean): AppResult<Unit> =
+        mutate { it.copy(allowRemoteAiProcessing = allowed) }
+
+    override suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(disableRemoteForSensitiveContexts = disabled) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

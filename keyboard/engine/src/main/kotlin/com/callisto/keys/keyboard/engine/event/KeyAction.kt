@@ -13,6 +13,7 @@ sealed interface KeyAction {
     data class SetComposingText(val text: String) : KeyAction
     data object FinishComposingText : KeyAction
     data class CommitPunctuation(val text: String) : KeyAction
+    data class ReplaceBeforeCursor(val deleteChars: Int, val replacement: String) : KeyAction
     data object DeleteBackward : KeyAction
     data object DeleteSelection : KeyAction
     data object InsertSpace : KeyAction

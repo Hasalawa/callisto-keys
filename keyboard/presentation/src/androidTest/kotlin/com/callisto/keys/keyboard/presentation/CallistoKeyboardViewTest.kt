@@ -10,6 +10,10 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.callisto.keys.core.ai.model.AISuggestion
+import com.callisto.keys.core.ai.model.RewriteStyle
+import com.callisto.keys.core.ai.model.SuggestionSource
+import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.common.SystemTimeProvider
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -466,6 +470,114 @@ class CallistoKeyboardViewTest {
                 }
                 assertEquals(listOf("h", "e", "l", "l", "o"), bridge.committed.drop(startCommitCount))
                 assertFalse("Normal typing must not force keyboard relayout", keyboardView.isLayoutRequested)
+
+                keyboardView.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewRendersEnglishNextWordSuggestionsSentenceAssistAndKeepsZeroRelayout() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        val editableBridge = object : TextEditingBridge {
+            val buffer = StringBuilder()
+            var selected: String? = null
+
+            override fun commitText(text: String, newCursorPosition: Int): Boolean {
+                buffer.append(text)
+                selected = null
+                return true
+            }
+
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean = true
+            override fun finishComposingText(): Boolean = true
+
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val del = beforeLength.coerceAtMost(buffer.length)
+                if (del > 0) buffer.delete(buffer.length - del, buffer.length)
+                return true
+            }
+
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
+                deleteSurroundingText(beforeLength, afterLength)
+
+            override fun getTextBeforeCursor(maxChars: Int): CharSequence? = buffer.takeLast(maxChars)
+            override fun getTextAfterCursor(maxChars: Int): CharSequence? = ""
+            override fun getSelectedText(): CharSequence? = selected
+            override fun setSelection(start: Int, end: Int): Boolean = true
+            override fun sendKeyEvent(keyCode: BridgeKeyCode): Boolean = true
+            override fun performEditorAction(action: ImeActionType): Boolean = true
+        }
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(editableBridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertTrue("Expected compact keyboard height < 1200, was ${keyboardView.measuredHeight}", keyboardView.measuredHeight < 1200)
+
+                // Type "how are " via motion touches -> verifies live smart next-word suggestions without relayout
+                listOf("key_h", "key_o", "key_w", "key_space", "key_a", "key_r", "key_e", "key_space").forEach { id ->
+                    tapTile(keyboardView.gridView, findTileById(keyboardView, id))
+                }
+                val nextWords = processor.state.value.composingState.smartSuggestions
+                assertEquals(listOf("you", "we", "they"), nextWords.map { it.text })
+                assertFalse("Suggestion updates must not force relayout", keyboardView.isLayoutRequested)
+
+                // Tap top smart suggestion ("you") -> commits "you "
+                keyboardView.toolbarView.onSuggestionClick?.invoke(nextWords.first())
+                assertEquals("how are you ", editableBridge.buffer.toString())
+
+                // Dismiss suggestion strip cleanly
+                keyboardView.toolbarView.onDismissSuggestionsClick?.invoke()
+                assertTrue(processor.state.value.composingState.smartSuggestions.isEmpty())
+                assertFalse("Dismissing suggestions must not force relayout", keyboardView.isLayoutRequested)
+
+                // Activate Sentence Assist & apply a local grammar fix over selected text
+                editableBridge.selected = "i has teh book"
+                processor.process(KeyboardEvent.SelectionChanged(0, 14, selectedText = "i has teh book"))
+                keyboardView.renderState(processor.state.value)
+                keyboardView.toolbarView.onSentenceAssistClick?.invoke(RewriteStyle.GRAMMAR_FIX)
+                processor.process(
+                    KeyboardEvent.SentenceAssistUpdated(
+                        originalText = "i has teh book",
+                        style = RewriteStyle.GRAMMAR_FIX,
+                        suggestions = listOf(
+                            AISuggestion(
+                                text = "I have the book",
+                                originalInput = "i has teh book",
+                                suggestionType = SuggestionType.GRAMMAR_CORRECTION,
+                                confidenceScore = 0.92f,
+                                source = SuggestionSource.LOCAL_GRAMMAR_ENGINE,
+                            ),
+                        ),
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+                assertTrue(processor.state.value.composingState.sentenceAssistVisible)
+
+                val fixSuggestion = processor.state.value.composingState.sentenceAssistSuggestions.first()
+                keyboardView.toolbarView.onApplySentenceAssistClick?.invoke(fixSuggestion)
+                assertFalse(processor.state.value.composingState.sentenceAssistVisible)
+                assertTrue(editableBridge.buffer.toString().endsWith("I have the book"))
 
                 keyboardView.releaseCachedResources()
             }

@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.callisto.keys.core.common.CallistoLogger
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -70,6 +71,15 @@ object CallistoPreferenceKeys {
     val SOUND_LEVEL = stringPreferencesKey("sound_level")
     val CUSTOM_BACKGROUND_IMAGE_PATH = stringPreferencesKey("custom_background_image_path")
     val CUSTOM_BACKGROUND_OVERLAY_ALPHA = floatPreferencesKey("custom_background_overlay_alpha")
+    val AI_SUGGESTIONS_ENABLED = booleanPreferencesKey("ai_suggestions_enabled")
+    val NEXT_WORD_PREDICTION_ENABLED = booleanPreferencesKey("next_word_prediction_enabled")
+    val GRAMMAR_ASSISTANCE_ENABLED = booleanPreferencesKey("grammar_assistance_enabled")
+    val SENTENCE_IMPROVEMENT_ENABLED = booleanPreferencesKey("sentence_improvement_enabled")
+    val AI_AUTOCORRECTION_ENABLED = booleanPreferencesKey("ai_autocorrection_enabled")
+    val AUTOCORRECTION_LEVEL = stringPreferencesKey("autocorrection_level")
+    val SUGGESTION_COUNT = intPreferencesKey("suggestion_count")
+    val ALLOW_REMOTE_AI_PROCESSING = booleanPreferencesKey("allow_remote_ai_processing")
+    val DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS = booleanPreferencesKey("disable_remote_for_sensitive_contexts")
 }
 
 /**
@@ -138,6 +148,16 @@ class CallistoPreferencesDataSource @Inject constructor(
                 customBackgroundImagePath = prefs[CallistoPreferenceKeys.CUSTOM_BACKGROUND_IMAGE_PATH],
                 customBackgroundOverlayAlpha = (prefs[CallistoPreferenceKeys.CUSTOM_BACKGROUND_OVERLAY_ALPHA] ?: 0.55f)
                     .coerceIn(0.10f, 0.90f),
+                aiSuggestionsEnabled = prefs[CallistoPreferenceKeys.AI_SUGGESTIONS_ENABLED] ?: true,
+                nextWordPredictionEnabled = prefs[CallistoPreferenceKeys.NEXT_WORD_PREDICTION_ENABLED] ?: true,
+                grammarAssistanceEnabled = prefs[CallistoPreferenceKeys.GRAMMAR_ASSISTANCE_ENABLED] ?: true,
+                sentenceImprovementEnabled = prefs[CallistoPreferenceKeys.SENTENCE_IMPROVEMENT_ENABLED] ?: true,
+                aiAutocorrectionEnabled = prefs[CallistoPreferenceKeys.AI_AUTOCORRECTION_ENABLED] ?: false,
+                autocorrectionLevel = AutocorrectionLevel.fromName(prefs[CallistoPreferenceKeys.AUTOCORRECTION_LEVEL]),
+                suggestionCount = (prefs[CallistoPreferenceKeys.SUGGESTION_COUNT] ?: 3).coerceIn(1, 5),
+                allowRemoteAiProcessing = prefs[CallistoPreferenceKeys.ALLOW_REMOTE_AI_PROCESSING] ?: false,
+                disableRemoteForSensitiveContexts =
+                    prefs[CallistoPreferenceKeys.DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS] ?: true,
             )
         }
 
@@ -302,6 +322,42 @@ class CallistoPreferencesDataSource @Inject constructor(
             prefs.clear()
             prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] = onboardingDone
         }
+    }
+
+    suspend fun setAiSuggestionsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.AI_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setNextWordPredictionEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.NEXT_WORD_PREDICTION_ENABLED] = enabled }
+    }
+
+    suspend fun setGrammarAssistanceEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.GRAMMAR_ASSISTANCE_ENABLED] = enabled }
+    }
+
+    suspend fun setSentenceImprovementEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SENTENCE_IMPROVEMENT_ENABLED] = enabled }
+    }
+
+    suspend fun setAiAutocorrectionEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.AI_AUTOCORRECTION_ENABLED] = enabled }
+    }
+
+    suspend fun setAutocorrectionLevel(level: AutocorrectionLevel) {
+        dataStore.edit { it[CallistoPreferenceKeys.AUTOCORRECTION_LEVEL] = level.name }
+    }
+
+    suspend fun setSuggestionCount(count: Int) {
+        dataStore.edit { it[CallistoPreferenceKeys.SUGGESTION_COUNT] = count.coerceIn(1, 5) }
+    }
+
+    suspend fun setAllowRemoteAiProcessing(allowed: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.ALLOW_REMOTE_AI_PROCESSING] = allowed }
+    }
+
+    suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS] = disabled }
     }
 }
 

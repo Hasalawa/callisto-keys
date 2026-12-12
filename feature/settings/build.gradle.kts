@@ -30,6 +30,7 @@ android {
 
 dependencies {
     implementation(project(":core:common"))
+    implementation(project(":core:ai"))
     implementation(project(":core:designsystem"))
     implementation(project(":domain"))
     implementation(project(":keyboard:theme"))

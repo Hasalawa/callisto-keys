@@ -8,6 +8,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:common"))
+    implementation(project(":core:ai"))
     implementation(project(":core:language"))
     implementation(project(":domain"))
     implementation(libs.kotlinx.coroutines.core)

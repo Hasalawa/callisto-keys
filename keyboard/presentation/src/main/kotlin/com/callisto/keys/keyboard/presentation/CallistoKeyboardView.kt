@@ -47,6 +47,21 @@ class CallistoKeyboardView @JvmOverloads constructor(
             toolbarView.onCandidateClick = { candidate ->
                 value?.invoke(KeyboardEvent.CandidateSelected(candidate))
             }
+            toolbarView.onSuggestionClick = { suggestion ->
+                value?.invoke(KeyboardEvent.SuggestionSelected(suggestion))
+            }
+            toolbarView.onDismissSuggestionsClick = {
+                value?.invoke(KeyboardEvent.DismissSuggestions)
+            }
+            toolbarView.onSentenceAssistClick = { style ->
+                value?.invoke(KeyboardEvent.RequestSentenceAssist(style))
+            }
+            toolbarView.onApplySentenceAssistClick = { suggestion ->
+                value?.invoke(KeyboardEvent.ApplySentenceAssist(suggestion))
+            }
+            toolbarView.onDismissSentenceAssistClick = {
+                value?.invoke(KeyboardEvent.DismissSentenceAssist)
+            }
         }
 
     private var ownedScope: CoroutineScope? = null
@@ -196,6 +211,15 @@ class CallistoKeyboardView @JvmOverloads constructor(
             phoneticEnabled = state.configuration.sinhalaPhoneticEnabled,
             candidates = state.composingState.candidates,
             suggestionsEnabled = state.configuration.suggestionsEnabled,
+            smartSuggestions = state.composingState.smartSuggestions,
+            isAiLoading = state.composingState.isAiLoading,
+            hasSelection = state.composingState.selectedTextPreview.isNotEmpty(),
+            sentenceAssistEnabled = state.configuration.sentenceImprovementEnabled &&
+                !state.editorConfiguration.isSensitive &&
+                !state.editorConfiguration.noSuggestions,
+            sentenceAssistVisible = state.composingState.sentenceAssistVisible,
+            sentenceAssistStyle = state.composingState.sentenceAssistStyle,
+            sentenceAssistSuggestions = state.composingState.sentenceAssistSuggestions,
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)

@@ -2,7 +2,7 @@
 
 ## 1. Architectural Principles
 
-Callisto Keys follows **Clean Architecture** and **MVVM** across 16 Gradle modules with a strict directed acyclic dependency graph (`Presentation → Domain ← Data`).
+Callisto Keys follows **Clean Architecture** and **MVVM** across 17 Gradle modules with a strict directed acyclic dependency graph (`Presentation → Domain ← Data`).
 
 ```
                       +-------------------+
@@ -39,6 +39,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 16 Gradle modul
 
 ### Core Layer (`:core:*`)
 - **`:core:common`**: Pure-Kotlin primitives (`AppResult`, `DispatcherProvider`, `TimeProvider`, `CallistoLogger`).
+- **`:core:ai`**: Pure-Kotlin AI & suggestion intelligence module (`SuggestionEngine`, `EnglishSeedDictionary` / `EnglishPrefixTrie`, `AutocorrectionEngine`, `NextWordPredictor`, `GrammarCorrectionEngine`, `SuggestionRanker`, `SuggestionCache`, `ContextBuilder`, `AIPrivacyManager`, `PersonalDictionaryRepository`, `SuggestionRepository`, and provider-neutral `AIProvider` / `DisabledAIProvider` / `RemoteAIProvider`) — see [docs/AI_SYSTEM.md](AI_SYSTEM.md).
 - **`:core:designsystem`**: Centralized design tokens (`CallistoColorTokens`, `KeyboardVisualTokens`), dual light/dark `CallistoTheme`, `CallistoSpacing`, `CallistoShapes`, `CallistoMotion`, reusable Compose components (`CallistoButton`, `CallistoCard`, `CallistoSlider`, `CallistoColorPicker`, `CallistoSegmentedControl`, `CallistoBottomSheet`, `CallistoDialog`, `CallistoThemePreview`, `CallistoSettingsItem`), and `ImeSystemActions`.
 - **`:core:language`**: Pure-Kotlin Sinhala transliteration engine (`RuleBasedSinhalaTransliterationEngine`), rule definitions (`SinhalaTransliterationRules`), Unicode normalization (`SinhalaNormalizationService`), `SinhalaSeedDictionary`, in-memory `PrefixTrieDictionary`, and `WordCandidateProvider` (`OfflineWordCandidateProvider`).
 - **`:core:preferences`**: Singleton `DataStore<Preferences>` (`callisto_keys_preferences.preferences_pb`) with `ReplaceFileCorruptionHandler`, shared safely across `MainActivity` and `CallistoKeyboardService`.
@@ -49,8 +50,9 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 16 Gradle modul
 - Models, repository interfaces, and 8 use cases governing preferences and system IME activation status.
 
 ### Data Layer (`:data`)
-- **`KeyboardPreferencesRepositoryImpl`**: Wraps `CallistoPreferencesDataSource` on `dispatchers.io` and returns explicit `AppResult` outcomes.
-- **`RoomSinhalaDictionaryRepository`**: Wraps Room `CallistoDatabase` (v2 with `MIGRATION_1_2` preserving `sinhala_dictionary` and `dictionary_metadata`) and maintains an atomic `@Volatile PrefixTrieDictionary` cache for zero-blocking main-thread lookups.
+- **`KeyboardPreferencesRepositoryImpl`**: Wraps `CallistoPreferencesDataSource` on `dispatchers.io` (including Phase 5 AI, autocorrection level, suggestion count, and AI privacy preferences) and returns explicit `AppResult` outcomes.
+- **`RoomSinhalaDictionaryRepository`**: Wraps Room `CallistoDatabase` and maintains an atomic `@Volatile PrefixTrieDictionary` cache for zero-blocking main-thread lookups.
+- **`RoomPersonalDictionaryRepository`**: Wraps `CallistoDatabase` v3 (`personal_dictionary_entries`, `PersonalDictionaryEntity`, `MIGRATION_2_3`) and maintains a `@Volatile` in-memory snapshot (`warmSnapshot()`) for zero-latency keystroke checks.
 - **`RoomThemeRepository`**: Merges `BuiltInThemes` with Room `custom_themes` (`CustomThemeEntity`) and `selectedThemeId` in DataStore to emit the active `KeyboardTheme` reactively.
 - **`KeyboardBackgroundImageStorage`**: Implements `BackgroundImageImporter` using `ContentResolver` on `Dispatchers.IO` to downsample Photo Picker URIs cleanly into private `files/backgrounds/`.
 - **`AndroidImeStatusRepository`**: Queries `InputMethodManager.enabledInputMethodList` and `Settings.Secure.DEFAULT_INPUT_METHOD` (plus `currentInputMethodInfo` on API 34+) and observes `Intent.ACTION_INPUT_METHOD_CHANGED`.
@@ -65,7 +67,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 16 Gradle modul
 - **`:feature:onboarding`**: 2-step system activation guide + privacy summary.
 - **`:feature:dashboard`**: Live IME readiness status, system launcher buttons, ephemeral typing sandbox, live themed keyboard preview, and navigation hub.
 - **`:feature:themes`**: `ThemeStoreScreen` (10 built-in + custom themes grid, live preview bottom sheet, filter/search) and `CustomThemeStudioScreen` (color/background/shape studio + WCAG contrast check).
-- **`:feature:settings`**: Categorized Settings (Appearance, Typing, Languages, Personalization, custom height/width/size/spacing/shape/haptic/sound/Photo Picker wallpaper) and `AboutScreen`.
+- **`:feature:settings`**: Categorized Settings (`All`, `Appearance`, `Typing`, `AI & Smart`, `Languages`, `Personal`), `PersonalDictionaryScreen` / `PersonalDictionaryViewModel`, and `AboutScreen`.
 
 ## 3. Detailed Design Documents
 
@@ -75,6 +77,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 16 Gradle modul
 - [Dynamic Keyboard Layouts](KEYBOARD_LAYOUTS.md)
 - [Interactions, Gestures & Text Editing](KEYBOARD_INTERACTIONS.md)
 - [IME Service & InputConnection Strategy](IME_IMPLEMENTATION.md)
+- [AI & Smart Suggestion System](AI_SYSTEM.md)
 - [Sinhala Transliteration Engine](SINHALA_TRANSLITERATION.md)
 - [Offline Sinhala Dictionary](SINHALA_DICTIONARY.md)
 - [Privacy & Permission Audit](PRIVACY.md)

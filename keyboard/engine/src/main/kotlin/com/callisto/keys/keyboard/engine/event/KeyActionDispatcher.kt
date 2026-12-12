@@ -21,6 +21,8 @@ class KeyActionDispatcher(
                 is KeyAction.SetComposingText -> editingController.setComposingText(action.text)
                 KeyAction.FinishComposingText -> editingController.finishComposingText()
                 is KeyAction.CommitPunctuation -> editingController.insertPunctuation(action.text)
+                is KeyAction.ReplaceBeforeCursor ->
+                    editingController.replaceBeforeCursor(action.deleteChars, action.replacement)
                 KeyAction.DeleteBackward -> editingController.deleteBackward(editorConfiguration)
                 KeyAction.DeleteSelection -> editingController.deleteSelection()
                 KeyAction.InsertSpace -> editingController.insertSpace()

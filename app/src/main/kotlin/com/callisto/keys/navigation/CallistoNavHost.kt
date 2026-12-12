@@ -12,6 +12,7 @@ import com.callisto.keys.MainAppUiState
 import com.callisto.keys.feature.dashboard.DashboardScreen
 import com.callisto.keys.feature.onboarding.OnboardingScreen
 import com.callisto.keys.feature.settings.AboutScreen
+import com.callisto.keys.feature.settings.PersonalDictionaryScreen
 import com.callisto.keys.feature.settings.SettingsScreen
 import com.callisto.keys.feature.themes.CustomThemeStudioScreen
 import com.callisto.keys.feature.themes.ThemeStoreScreen
@@ -21,6 +22,7 @@ object CallistoRoutes {
     const val ONBOARDING = "onboarding"
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
+    const val PERSONAL_DICTIONARY = "personal_dictionary"
     const val THEME_STORE = "theme_store"
     const val THEME_STUDIO = "theme_studio"
     const val THEME_STUDIO_ROUTE = "theme_studio?themeId={themeId}&sourceId={sourceId}"
@@ -87,7 +89,14 @@ fun CallistoNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenThemeStore = { navController.navigate(CallistoRoutes.THEME_STORE) },
                 onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
+                onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
+            )
+        }
+
+        composable(CallistoRoutes.PERSONAL_DICTIONARY) {
+            PersonalDictionaryScreen(
+                onBack = { navController.popBackStack() },
             )
         }
 

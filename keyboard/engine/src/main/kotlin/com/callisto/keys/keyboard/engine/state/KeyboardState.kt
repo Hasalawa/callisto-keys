@@ -1,5 +1,8 @@
 package com.callisto.keys.keyboard.engine.state
 
+import com.callisto.keys.core.ai.model.AISuggestion
+import com.callisto.keys.core.ai.model.RewriteStyle
+import com.callisto.keys.core.ai.model.UndoAutocorrectState
 import com.callisto.keys.core.language.model.WordCandidate
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
@@ -16,6 +19,16 @@ data class ComposingState(
     val directBuffer: String = "",
     val activeComposingText: String = "",
     val candidates: List<WordCandidate> = emptyList(),
+    val englishBuffer: String = "",
+    val textBeforeCursorWindow: String = "",
+    val smartSuggestions: List<AISuggestion> = emptyList(),
+    val isAiLoading: Boolean = false,
+    val suggestionsDismissed: Boolean = false,
+    val lastAutocorrectUndo: UndoAutocorrectState? = null,
+    val selectedTextPreview: String = "",
+    val sentenceAssistVisible: Boolean = false,
+    val sentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX,
+    val sentenceAssistSuggestions: List<AISuggestion> = emptyList(),
 ) {
     val isComposing: Boolean
         get() = latinBuffer.isNotEmpty() || directBuffer.isNotEmpty() || activeComposingText.isNotEmpty()

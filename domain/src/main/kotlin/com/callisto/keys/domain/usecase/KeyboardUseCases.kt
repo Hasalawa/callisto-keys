@@ -1,6 +1,7 @@
 package com.callisto.keys.domain.usecase
 
 import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -212,4 +213,67 @@ class ResetCustomizationToDefaultsUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(): AppResult<Unit> =
         repository.resetCustomizationToDefaults()
+}
+
+class SetAiSuggestionsEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setAiSuggestionsEnabled(enabled)
+}
+
+class SetNextWordPredictionEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setNextWordPredictionEnabled(enabled)
+}
+
+class SetGrammarAssistanceEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setGrammarAssistanceEnabled(enabled)
+}
+
+class SetSentenceImprovementEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSentenceImprovementEnabled(enabled)
+}
+
+class SetAiAutocorrectionEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setAiAutocorrectionEnabled(enabled)
+}
+
+class SetAutocorrectionLevelUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(level: AutocorrectionLevel): AppResult<Unit> =
+        repository.setAutocorrectionLevel(level)
+}
+
+class SetSuggestionCountUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(count: Int): AppResult<Unit> =
+        repository.setSuggestionCount(count)
+}
+
+class SetAllowRemoteAiProcessingUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(allowed: Boolean): AppResult<Unit> =
+        repository.setAllowRemoteAiProcessing(allowed)
+}
+
+class SetDisableRemoteForSensitiveContextsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(disabled: Boolean): AppResult<Unit> =
+        repository.setDisableRemoteForSensitiveContexts(disabled)
 }

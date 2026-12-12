@@ -98,6 +98,23 @@ class CallistoAppInstrumentationTest {
         composeRule.onNodeWithText("Tall").performScrollTo().performClick()
         composeRule.onNodeWithText("Squared").performScrollTo().performClick()
         composeRule.onNodeWithText("Sound on keypress").performScrollTo().performClick()
+        composeRule.onNodeWithText("Balanced").performScrollTo().performClick()
+        composeRule.onNodeWithText("Enable AI suggestions").performScrollTo().assertIsDisplayed()
+
+        // Navigate to Personal Dictionary, add "CallistoCustom", search for it, then return to Settings
+        composeRule.onNodeWithText("Personal Dictionary").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Custom word or name").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Custom word or name").performTextReplacement("CallistoCustom")
+        composeRule.onNodeWithText("Add Word").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("CallistoCustom").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Keyboard Settings").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Navigate back to Dashboard and verify updated preview reflects active theme + Tall (284dp)
         composeRule.onNodeWithContentDescription("Back").performClick()

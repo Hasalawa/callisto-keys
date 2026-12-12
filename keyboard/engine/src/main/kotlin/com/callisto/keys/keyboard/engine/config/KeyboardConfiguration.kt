@@ -1,5 +1,6 @@
 package com.callisto.keys.keyboard.engine.config
 
+import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -7,6 +8,7 @@ import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
 import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
+import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
@@ -40,7 +42,47 @@ data class KeyboardConfiguration(
     val keyPressPreviewEnabled: Boolean = true,
     val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
     val soundLevel: SoundLevel = SoundLevel.OFF,
+    val aiSuggestionsEnabled: Boolean = true,
+    val nextWordPredictionEnabled: Boolean = true,
+    val grammarAssistanceEnabled: Boolean = true,
+    val sentenceImprovementEnabled: Boolean = true,
+    val aiAutocorrectionEnabled: Boolean = false,
+    val autocorrectionLevel: AutocorrectionLevel = AutocorrectionLevel.CONSERVATIVE,
+    val suggestionCount: Int = 3,
+    val allowRemoteAiProcessing: Boolean = false,
+    val disableRemoteForSensitiveContexts: Boolean = true,
 ) {
+    fun toPreferences(): KeyboardPreferences = KeyboardPreferences(
+        soundEnabled = soundEnabled,
+        hapticEnabled = hapticEnabled,
+        heightPreset = heightPreset,
+        defaultLayout = defaultLayout,
+        defaultLanguageMode = defaultLanguageMode,
+        defaultSinhalaInputMethod = defaultSinhalaInputMethod,
+        sinhalaPhoneticEnabled = sinhalaPhoneticEnabled,
+        suggestionsEnabled = suggestionsEnabled,
+        rememberLastLanguage = rememberLastLanguage,
+        lastUsedLanguageMode = lastUsedLanguageMode,
+        phoneticCommitTopSuggestionOnSpace = phoneticCommitTopSuggestionOnSpace,
+        customHeightDp = customHeightDp,
+        keySizePreset = keySizePreset,
+        keySpacingPreset = keySpacingPreset,
+        keyboardWidthPercent = keyboardWidthPercent,
+        keyShapePreset = keyShapePreset,
+        fontScalePreset = fontScalePreset,
+        keyPressPreviewEnabled = keyPressPreviewEnabled,
+        hapticStrength = hapticStrength,
+        soundLevel = soundLevel,
+        aiSuggestionsEnabled = aiSuggestionsEnabled,
+        nextWordPredictionEnabled = nextWordPredictionEnabled,
+        grammarAssistanceEnabled = grammarAssistanceEnabled,
+        sentenceImprovementEnabled = sentenceImprovementEnabled,
+        aiAutocorrectionEnabled = aiAutocorrectionEnabled,
+        autocorrectionLevel = autocorrectionLevel,
+        suggestionCount = suggestionCount.coerceIn(1, 5),
+        allowRemoteAiProcessing = allowRemoteAiProcessing,
+        disableRemoteForSensitiveContexts = disableRemoteForSensitiveContexts,
+    )
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)
 
@@ -79,6 +121,9 @@ data class KeyboardConfiguration(
         }
         require(cursorSwipeStepDp in 6f..48f) {
             "Cursor swipe step must be within 6dp..48dp"
+        }
+        require(suggestionCount in 1..5) {
+            "Suggestion count must be between 1 and 5"
         }
         this
     }

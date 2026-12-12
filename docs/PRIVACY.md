@@ -13,10 +13,17 @@ Callisto Keys treats every keystroke as strictly private user data:
 
 ## 2. Password & Sensitive Field Protection
 
-`InputTypeClassifier` flags all password variations (`TYPE_TEXT_VARIATION_PASSWORD`, `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`, `TYPE_TEXT_VARIATION_WEB_PASSWORD`, and `TYPE_NUMBER_VARIATION_PASSWORD`) with `EditorContext.isSensitive = true`:
-- Auto-capitalization flags are ignored (`ShiftState.UNSHIFTED`).
+`InputTypeClassifier` flags all password variations (`TYPE_TEXT_VARIATION_PASSWORD`, `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`, `TYPE_TEXT_VARIATION_WEB_PASSWORD`, and `TYPE_NUMBER_VARIATION_PASSWORD`), PIN inputs, `IME_FLAG_NO_PERSONALIZED_LEARNING`, and `TYPE_TEXT_FLAG_NO_SUGGESTIONS`:
+- Auto-capitalization flags are ignored (`ShiftState.OFF`).
 - The IME toolbar displays `CALLISTO · SECURE INPUT` with a dedicated indicator.
-- Learning, suggestion caches, and personalized state remain completely disabled.
+- Learning, autocorrection, next-word suggestions, Sentence Assist, suggestion caching, and personal dictionary recording are disabled in sensitive contexts.
+
+## 3. Phase 5 AI & Personal Dictionary Privacy
+
+1. **Opt-In Remote Processing (Off by Default)**: `allowRemoteAiProcessing` defaults to `false` (`DisabledAIProvider` bound by default in `DataModule`). Even if remote AI is toggled on in Settings, `AIPrivacyManager` blocks remote transmission unless `allowRemoteAiProcessing == true` AND the target editor is non-sensitive (`!isSensitive && !noPersonalizedLearning`).
+2. **Minimum Context & No Secret Keys**: `ContextBuilder` caps context windows cleanly (at most 40 characters / last few words for word/next-word calls, and selected text only on explicit Sentence Assist action). Zero API keys exist in source, `BuildConfig`, or APK resources.
+3. **Local-Only Personal Dictionary**: Custom words saved via `PersonalDictionaryScreen` remain strictly inside Room (`personal_dictionary_entries`) in app-private storage, with zero cloud sync or upload.
+4. **Logcat Verification**: Live Android 15 IME runtime inspection across `com.callisto.keys` log output recorded `TypedTextLeakMatches=0` and zero crashes.
 
 ## 3. Permission Audit
 

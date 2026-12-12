@@ -16,6 +16,9 @@ import android.widget.LinearLayout
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.callisto.keys.core.ai.model.AISuggestion
+import com.callisto.keys.core.ai.model.RewriteStyle
+import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
 import com.callisto.keys.core.language.model.WordCandidate
 import com.callisto.keys.domain.model.LanguageMode
@@ -32,6 +35,11 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     var onCycleLanguageClick: (() -> Unit)? = null
     var onLanguageModeClick: ((LanguageMode) -> Unit)? = null
     var onCandidateClick: ((WordCandidate) -> Unit)? = null
+    var onSuggestionClick: ((AISuggestion) -> Unit)? = null
+    var onDismissSuggestionsClick: (() -> Unit)? = null
+    var onSentenceAssistClick: ((RewriteStyle) -> Unit)? = null
+    var onApplySentenceAssistClick: ((AISuggestion) -> Unit)? = null
+    var onDismissSentenceAssistClick: (() -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val density = resources.displayMetrics.density
@@ -42,10 +50,17 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         triggerHaptic()
         onCycleLanguageClick?.invoke()
     }
-    private val centerSlot = FrameLayout(context)
+    private val centerSlot = FixedToolbarSlot(context)
     private val modeSwitcherContainer = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+    }
+    private val assistEntryPill = ToolbarPillView(context).apply {
+        visibility = GONE
+        setOnClickListener {
+            triggerHaptic()
+            onSentenceAssistClick?.invoke(RewriteStyle.GRAMMAR_FIX)
+        }
     }
     private val candidateScrollView by lazy(LazyThreadSafetyMode.NONE) {
         HorizontalScrollView(context).apply {
@@ -61,7 +76,27 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         }
     }
     private var candidateViews: List<ToolbarPillView>? = null
+    private var dismissSuggestionsPill: ToolbarPillView? = null
+    private var assistTriggerInStripPill: ToolbarPillView? = null
     private var candidateContainerAttached: Boolean = false
+
+    private val sentenceAssistScrollView by lazy(LazyThreadSafetyMode.NONE) {
+        HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            visibility = INVISIBLE
+        }
+    }
+    private val sentenceAssistContainer by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+    private var assistStylePills: Map<RewriteStyle, ToolbarPillView>? = null
+    private var assistResultPills: List<ToolbarPillView>? = null
+    private var assistClosePill: ToolbarPillView? = null
+    private var sentenceAssistAttached: Boolean = false
 
     private val cursorLeftButton = ToolbarCursorButton(
         context = context,
@@ -86,7 +121,14 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private var renderedLanguageMode: LanguageMode? = null
     private var renderedPhoneticEnabled: Boolean? = null
     private var renderedCandidates: List<WordCandidate> = emptyList()
+    private var renderedSmartSuggestions: List<AISuggestion> = emptyList()
     private var renderedSuggestionsEnabled: Boolean? = null
+    private var renderedAiLoading: Boolean = false
+    private var renderedHasSelection: Boolean = false
+    private var renderedSentenceAssistEnabled: Boolean = false
+    private var renderedSentenceAssistVisible: Boolean = false
+    private var renderedSentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX
+    private var renderedSentenceAssistSuggestions: List<AISuggestion> = emptyList()
 
     init {
         orientation = HORIZONTAL
@@ -110,6 +152,13 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 }
                 modeSwitcherContainer.addView(this)
             }
+        }
+        assistEntryPill.apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply {
+                marginEnd = pillMarginEnd
+            }
+            bind(text = "✦ Fix", active = false, accessibility = "Open grammar and rewrite assist")
+            modeSwitcherContainer.addView(this)
         }
 
         val globeWidth = (48f * density).toInt()
@@ -158,6 +207,35 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 candidateContainer.addView(this)
             }
         }
+        val assistPill = ToolbarPillView(context).apply {
+            visibility = GONE
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply {
+                marginEnd = (6f * density).toInt()
+            }
+            tokens?.let { applyTokens(it) }
+            bind(text = "✦ Fix", active = false, accessibility = "Improve selected text")
+            setOnClickListener {
+                triggerHaptic()
+                onSentenceAssistClick?.invoke(RewriteStyle.GRAMMAR_FIX)
+            }
+            candidateContainer.addView(this)
+        }
+        val dismissPill = ToolbarPillView(context).apply {
+            visibility = GONE
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply {
+                marginEnd = (4f * density).toInt()
+            }
+            tokens?.let { applyTokens(it) }
+            bind(text = "×", active = false, accessibility = "Dismiss suggestions")
+            setOnClickListener {
+                triggerHaptic()
+                onDismissSuggestionsClick?.invoke()
+            }
+            candidateContainer.addView(this)
+        }
+        assistTriggerInStripPill = assistPill
+        dismissSuggestionsPill = dismissPill
+
         candidateScrollView.addView(
             candidateContainer,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),
@@ -176,6 +254,69 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         return list
     }
 
+    private fun ensureSentenceAssistStrip() {
+        if (sentenceAssistAttached) return
+        val pillHeight = (28f * density).toInt()
+        val styles = listOf(
+            RewriteStyle.GRAMMAR_FIX to "Fix",
+            RewriteStyle.SHORTER to "Short",
+            RewriteStyle.PROFESSIONAL to "Pro",
+            RewriteStyle.FRIENDLY to "Friendly",
+        )
+        val styleMap = LinkedHashMap<RewriteStyle, ToolbarPillView>()
+        styles.forEach { (style, label) ->
+            val pill = ToolbarPillView(context).apply {
+                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply {
+                    marginEnd = (5f * density).toInt()
+                }
+                tokens?.let { applyTokens(it) }
+                bind(text = label, active = false, accessibility = "Rewrite style ${style.displayName}")
+                setOnClickListener {
+                    triggerHaptic()
+                    onSentenceAssistClick?.invoke(style)
+                }
+                sentenceAssistContainer.addView(this)
+            }
+            styleMap[style] = pill
+        }
+        val results = List(3) {
+            ToolbarPillView(context).apply {
+                visibility = GONE
+                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply {
+                    marginEnd = (6f * density).toInt()
+                }
+                tokens?.let { applyTokens(it) }
+                sentenceAssistContainer.addView(this)
+            }
+        }
+        val close = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight)
+            tokens?.let { applyTokens(it) }
+            bind(text = "×", active = false, accessibility = "Close sentence assist")
+            setOnClickListener {
+                triggerHaptic()
+                onDismissSentenceAssistClick?.invoke()
+            }
+            sentenceAssistContainer.addView(this)
+        }
+        assistStylePills = styleMap
+        assistResultPills = results
+        assistClosePill = close
+
+        sentenceAssistScrollView.addView(
+            sentenceAssistContainer,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        centerSlot.addView(
+            sentenceAssistScrollView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        sentenceAssistAttached = true
+    }
+
     fun setHapticEnabled(enabled: Boolean) {
         hapticEnabled = enabled
     }
@@ -192,7 +333,13 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             globeButton.applyTokens(visualTokens)
             statusLabelView.applyTokens(visualTokens)
             modeButtons.values.forEach { it.applyTokens(visualTokens) }
+            assistEntryPill.applyTokens(visualTokens)
             candidateViews?.forEach { it.applyTokens(visualTokens) }
+            dismissSuggestionsPill?.applyTokens(visualTokens)
+            assistTriggerInStripPill?.applyTokens(visualTokens)
+            assistStylePills?.values?.forEach { it.applyTokens(visualTokens) }
+            assistResultPills?.forEach { it.applyTokens(visualTokens) }
+            assistClosePill?.applyTokens(visualTokens)
             cursorLeftButton.applyTokens(visualTokens)
             cursorRightButton.applyTokens(visualTokens)
             invalidate()
@@ -206,12 +353,25 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         phoneticEnabled: Boolean = true,
         candidates: List<WordCandidate> = emptyList(),
         suggestionsEnabled: Boolean = true,
+        smartSuggestions: List<AISuggestion> = emptyList(),
+        isAiLoading: Boolean = false,
+        hasSelection: Boolean = false,
+        sentenceAssistEnabled: Boolean = false,
+        sentenceAssistVisible: Boolean = false,
+        sentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX,
+        sentenceAssistSuggestions: List<AISuggestion> = emptyList(),
     ) {
         val visibleCandidates = if (!sensitive && !cursorControlActive && suggestionsEnabled) {
             candidates.take(5)
         } else {
             emptyList()
         }
+        val visibleSmart = if (!sensitive && !cursorControlActive && suggestionsEnabled) {
+            smartSuggestions.take(5)
+        } else {
+            emptyList()
+        }
+        val showAssist = !sensitive && !cursorControlActive && sentenceAssistEnabled && sentenceAssistVisible
 
         if (
             renderedSensitive == sensitive &&
@@ -219,7 +379,14 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             renderedLanguageMode == languageMode &&
             renderedPhoneticEnabled == phoneticEnabled &&
             renderedCandidates == visibleCandidates &&
-            renderedSuggestionsEnabled == suggestionsEnabled
+            renderedSmartSuggestions == visibleSmart &&
+            renderedSuggestionsEnabled == suggestionsEnabled &&
+            renderedAiLoading == isAiLoading &&
+            renderedHasSelection == hasSelection &&
+            renderedSentenceAssistEnabled == sentenceAssistEnabled &&
+            renderedSentenceAssistVisible == showAssist &&
+            renderedSentenceAssistStyle == sentenceAssistStyle &&
+            renderedSentenceAssistSuggestions == sentenceAssistSuggestions
         ) {
             return
         }
@@ -229,7 +396,14 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         renderedLanguageMode = languageMode
         renderedPhoneticEnabled = phoneticEnabled
         renderedCandidates = visibleCandidates
+        renderedSmartSuggestions = visibleSmart
         renderedSuggestionsEnabled = suggestionsEnabled
+        renderedAiLoading = isAiLoading
+        renderedHasSelection = hasSelection
+        renderedSentenceAssistEnabled = sentenceAssistEnabled
+        renderedSentenceAssistVisible = showAssist
+        renderedSentenceAssistStyle = sentenceAssistStyle
+        renderedSentenceAssistSuggestions = sentenceAssistSuggestions
 
         when {
             cursorControlActive || sensitive -> {
@@ -238,36 +412,124 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (candidateContainerAttached) {
                     candidateScrollView.visibility = INVISIBLE
                 }
+                if (sentenceAssistAttached) {
+                    sentenceAssistScrollView.visibility = INVISIBLE
+                }
                 statusLabelView.visibility = VISIBLE
                 statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
             }
 
-            visibleCandidates.isNotEmpty() -> {
+            showAssist -> {
                 statusLabelView.visibility = INVISIBLE
                 modeSwitcherContainer.visibility = INVISIBLE
+                if (candidateContainerAttached) {
+                    candidateScrollView.visibility = INVISIBLE
+                }
                 globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(languageMode.compactLabel)
-                val chips = ensureCandidateStrip()
-                candidateScrollView.visibility = VISIBLE
+                globeButton.setBadgeLabel("✦")
+                ensureSentenceAssistStrip()
+                sentenceAssistScrollView.visibility = VISIBLE
 
-                chips.forEachIndexed { index, pill ->
-                    val candidate = visibleCandidates.getOrNull(index)
-                    if (candidate == null) {
+                assistStylePills?.forEach { (style, pill) ->
+                    val label = when (style) {
+                        RewriteStyle.GRAMMAR_FIX -> "Fix"
+                        RewriteStyle.SHORTER -> "Short"
+                        RewriteStyle.PROFESSIONAL -> "Pro"
+                        RewriteStyle.FRIENDLY -> "Friendly"
+                        else -> style.displayName
+                    }
+                    pill.bind(
+                        text = label,
+                        active = style == sentenceAssistStyle,
+                        accessibility = "Rewrite style ${style.displayName}",
+                    )
+                }
+
+                val results = assistResultPills.orEmpty()
+                results.forEachIndexed { idx, pill ->
+                    val sug = sentenceAssistSuggestions.getOrNull(idx)
+                    if (sug == null) {
                         pill.visibility = GONE
                         pill.setOnClickListener(null)
                     } else {
                         pill.visibility = VISIBLE
                         pill.bind(
-                            text = candidate.text,
-                            active = index == 0,
-                            accessibility = "Suggestion ${candidate.text}",
+                            text = "✓ ${sug.text}",
+                            active = idx == 0,
+                            accessibility = "Apply rewrite ${sug.text}",
                         )
                         pill.setOnClickListener {
                             triggerHaptic()
-                            onCandidateClick?.invoke(candidate)
+                            onApplySentenceAssistClick?.invoke(sug)
                         }
                     }
                 }
+                sentenceAssistScrollView.scrollTo(0, 0)
+            }
+
+            visibleSmart.isNotEmpty() || visibleCandidates.isNotEmpty() -> {
+                statusLabelView.visibility = INVISIBLE
+                modeSwitcherContainer.visibility = INVISIBLE
+                if (sentenceAssistAttached) {
+                    sentenceAssistScrollView.visibility = INVISIBLE
+                }
+                globeButton.visibility = VISIBLE
+                globeButton.setBadgeLabel(
+                    if (isAiLoading) "${languageMode.compactLabel}✦" else languageMode.compactLabel,
+                )
+                val chips = ensureCandidateStrip()
+                candidateScrollView.visibility = VISIBLE
+
+                if (visibleSmart.isNotEmpty()) {
+                    chips.forEachIndexed { index, pill ->
+                        val suggestion = visibleSmart.getOrNull(index)
+                        if (suggestion == null) {
+                            pill.visibility = GONE
+                            pill.setOnClickListener(null)
+                        } else {
+                            pill.visibility = VISIBLE
+                            val displayText = if (suggestion.isAiGenerated ||
+                                suggestion.suggestionType == SuggestionType.AUTOCORRECTION ||
+                                suggestion.suggestionType == SuggestionType.GRAMMAR_CORRECTION
+                            ) {
+                                "✦ ${suggestion.text}"
+                            } else {
+                                suggestion.text
+                            }
+                            pill.bind(
+                                text = displayText,
+                                active = index == 0,
+                                accessibility = "Suggestion ${suggestion.text}",
+                            )
+                            pill.setOnClickListener {
+                                triggerHaptic()
+                                onSuggestionClick?.invoke(suggestion)
+                            }
+                        }
+                    }
+                } else {
+                    chips.forEachIndexed { index, pill ->
+                        val candidate = visibleCandidates.getOrNull(index)
+                        if (candidate == null) {
+                            pill.visibility = GONE
+                            pill.setOnClickListener(null)
+                        } else {
+                            pill.visibility = VISIBLE
+                            pill.bind(
+                                text = candidate.text,
+                                active = index == 0,
+                                accessibility = "Suggestion ${candidate.text}",
+                            )
+                            pill.setOnClickListener {
+                                triggerHaptic()
+                                onCandidateClick?.invoke(candidate)
+                            }
+                        }
+                    }
+                }
+                assistTriggerInStripPill?.visibility =
+                    if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
+                dismissSuggestionsPill?.visibility = VISIBLE
                 candidateScrollView.scrollTo(0, 0)
             }
 
@@ -276,9 +538,14 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (candidateContainerAttached) {
                     candidateScrollView.visibility = INVISIBLE
                 }
+                if (sentenceAssistAttached) {
+                    sentenceAssistScrollView.visibility = INVISIBLE
+                }
                 globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(null)
+                globeButton.setBadgeLabel(if (isAiLoading) "✦" else null)
                 modeSwitcherContainer.visibility = VISIBLE
+                assistEntryPill.visibility =
+                    if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
 
                 modeButtons.forEach { (mode, pill) ->
                     val available = mode != LanguageMode.SINHALA_PHONETIC || phoneticEnabled
@@ -297,11 +564,17 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         val desc = when {
             cursorControlActive -> "Cursor control mode active"
             sensitive -> "Secure password input mode"
+            showAssist -> "Sentence assistant open"
             else -> "Callisto Keys toolbar · ${languageMode.displayName}"
         }
         if (contentDescription != desc) {
             contentDescription = desc
         }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        centerSlot.enableInPlaceRelayout()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -323,6 +596,34 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private fun triggerHaptic() {
         if (hapticEnabled) {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+
+    private class FixedToolbarSlot(context: Context) : FrameLayout(context) {
+        private var lockBounds: Boolean = false
+        private var relayoutingInPlace: Boolean = false
+
+        fun enableInPlaceRelayout() {
+            lockBounds = true
+        }
+
+        override fun requestLayout() {
+            if (lockBounds && !relayoutingInPlace && !isInLayout && width > 0 && height > 0) {
+                relayoutingInPlace = true
+                try {
+                    forceLayout()
+                    measure(
+                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+                    )
+                    layout(left, top, right, bottom)
+                    invalidate()
+                } finally {
+                    relayoutingInPlace = false
+                }
+                return
+            }
+            super.requestLayout()
         }
     }
 

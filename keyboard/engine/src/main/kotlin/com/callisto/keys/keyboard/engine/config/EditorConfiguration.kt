@@ -49,6 +49,8 @@ data class EditorConfiguration(
     val imeAction: ImeActionType = ImeActionType.NEWLINE,
     val autoCapMode: AutoCapMode = AutoCapMode.NONE,
     val isSensitive: Boolean = false,
+    val noPersonalizedLearning: Boolean = false,
+    val noSuggestions: Boolean = false,
     val isMultiLine: Boolean = false,
     val initialShiftState: ShiftState = ShiftState.OFF,
     val inputType: Int = AndroidInputTypeConstants.TYPE_CLASS_TEXT,
@@ -100,6 +102,7 @@ object AndroidInputTypeConstants {
     const val IME_ACTION_DONE = 0x00000006
     const val IME_ACTION_PREVIOUS = 0x00000007
     const val IME_FLAG_NO_ENTER_ACTION = 0x40000000
+    const val IME_FLAG_NO_PERSONALIZED_LEARNING = 0x01000000
 }
 
 /**
@@ -161,6 +164,13 @@ object InputTypeClassifier {
             fieldType == EditorFieldType.PASSWORD ||
             fieldType == EditorFieldType.VISIBLE_PASSWORD
 
+        val noPersonalizedLearning =
+            (imeOptions and AndroidInputTypeConstants.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+        val noSuggestions = isSensitive ||
+            (inputClass == AndroidInputTypeConstants.TYPE_CLASS_TEXT &&
+                (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0)
+
         val autoCapMode = when {
             isSensitive -> AutoCapMode.NONE
             inputClass != AndroidInputTypeConstants.TYPE_CLASS_TEXT -> AutoCapMode.NONE
@@ -186,6 +196,8 @@ object InputTypeClassifier {
             imeAction = imeAction,
             autoCapMode = autoCapMode,
             isSensitive = isSensitive,
+            noPersonalizedLearning = noPersonalizedLearning,
+            noSuggestions = noSuggestions,
             isMultiLine = isMultiLine,
             initialShiftState = initialShiftState,
             inputType = inputType,

@@ -10,13 +10,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SinhalaDictionaryEntity::class,
         DictionaryMetadataEntity::class,
         CustomThemeEntity::class,
+        PersonalDictionaryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class CallistoDatabase : RoomDatabase() {
     abstract fun sinhalaDictionaryDao(): SinhalaDictionaryDao
     abstract fun customThemeDao(): CustomThemeDao
+    abstract fun personalDictionaryDao(): PersonalDictionaryDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -52,6 +54,27 @@ abstract class CallistoDatabase : RoomDatabase() {
                         PRIMARY KEY(`id`)
                     )
                     """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personal_dictionary` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `word` TEXT NOT NULL,
+                        `language` TEXT NOT NULL,
+                        `normalizedWord` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `usageCount` INTEGER NOT NULL,
+                        `isUserApproved` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_personal_dictionary_normalizedWord_language` ON `personal_dictionary` (`normalizedWord`, `language`)",
                 )
             }
         }

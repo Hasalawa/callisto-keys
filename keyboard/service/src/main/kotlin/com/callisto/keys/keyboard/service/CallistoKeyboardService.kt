@@ -2,6 +2,7 @@ package com.callisto.keys.keyboard.service
 
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import com.callisto.keys.core.common.CallistoLogger
@@ -9,9 +10,14 @@ import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
-import com.callisto.keys.keyboard.engine.EditorFieldType
-import com.callisto.keys.keyboard.engine.KeyboardConfiguration
-import com.callisto.keys.keyboard.engine.KeyboardEventProcessor
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.editing.TextEditingController
+import com.callisto.keys.keyboard.engine.event.HardwareKeyHandler
+import com.callisto.keys.keyboard.engine.event.HardwareKeyInput
+import com.callisto.keys.keyboard.engine.event.HardwareKeyResult
+import com.callisto.keys.keyboard.engine.event.KeyActionDispatcher
+import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
+import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.presentation.CallistoKeyboardView
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -25,7 +31,7 @@ private const val TAG = "CallistoKeyboardService"
 
 /**
  * Genuine Android Input Method Editor service for Callisto Keys.
- * Manages IME lifecycle, editor classification, preference synchronization,
+ * Orchestrates lifecycle, editor awareness, preference synchronization, hardware key routing,
  * and low-latency custom View rendering.
  */
 @AndroidEntryPoint
@@ -44,8 +50,9 @@ class CallistoKeyboardService : InputMethodService() {
     lateinit var logger: CallistoLogger
 
     private lateinit var serviceScope: CoroutineScope
-    private lateinit var inputConnectionHandler: AndroidInputConnectionHandler
-    private lateinit var eventProcessor: KeyboardEventProcessor
+    private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
+    private lateinit var eventProcessor: KeyEventProcessor
+    private val hardwareKeyHandler = HardwareKeyHandler()
 
     private var keyboardView: CallistoKeyboardView? = null
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
@@ -53,15 +60,14 @@ class CallistoKeyboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatcherProvider.main)
-        inputConnectionHandler = AndroidInputConnectionHandler(
+        inputConnectionBridge = AndroidInputConnectionBridge(
             inputConnectionProvider = { currentInputConnection },
-            isRawKeyModeProvider = {
-                eventProcessor.state.value.editorContext.fieldType == EditorFieldType.RAW_KEY_INPUT
-            },
             logger = logger,
         )
-        eventProcessor = KeyboardEventProcessor(
-            inputConnectionHandler = inputConnectionHandler,
+        val editingController = TextEditingController(inputConnectionBridge)
+        val actionDispatcher = KeyActionDispatcher(editingController)
+        eventProcessor = KeyEventProcessor(
+            dispatcher = actionDispatcher,
             timeProvider = timeProvider,
         )
 
@@ -74,7 +80,7 @@ class CallistoKeyboardService : InputMethodService() {
                     soundEnabled = prefs.soundEnabled,
                     hapticEnabled = prefs.hapticEnabled,
                 )
-                eventProcessor.updateConfiguration(config)
+                eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
                 keyboardView?.applyTheme(prefs.themeMode)
                 keyboardView?.updateConfiguration(config)
             }
@@ -90,12 +96,11 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val view = CallistoKeyboardView(this).apply {
-            setCallbacks(
-                onKeyAction = { action -> eventProcessor.onKeyPress(action) },
-                onKeyLongPress = { key -> eventProcessor.onKeyLongPress(key) },
-                onKeyRepeat = { key -> eventProcessor.onKeyRepeat(key) },
-            )
+        val view = CallistoKeyboardView(
+            context = this,
+            externalScope = serviceScope,
+        ).apply {
+            onKeyboardEvent = { event -> eventProcessor.process(event) }
             applyTheme(latestPreferences.themeMode)
             renderState(eventProcessor.state.value)
         }
@@ -105,24 +110,37 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        val context = EditorInfoMapper.map(attribute)
-        eventProcessor.onStartInput(editorContext = context, restarting = restarting)
+        keyboardView?.cancelActiveTouches()
+        val editorConfig = EditorInfoMapper.map(attribute)
+        eventProcessor.process(
+            KeyboardEvent.SessionStarted(
+                editorConfiguration = editorConfig,
+                restarting = restarting,
+            ),
+        )
         logger.debug(
             TAG,
-            "onStartInput field=${context.fieldType} action=${context.imeAction} sensitive=${context.isSensitive} restarting=$restarting",
+            "onStartInput field=${editorConfig.fieldType} action=${editorConfig.imeAction} sensitive=${editorConfig.isSensitive} restarting=$restarting",
         )
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        val context = EditorInfoMapper.map(info)
-        eventProcessor.onStartInput(editorContext = context, restarting = restarting)
+        val editorConfig = EditorInfoMapper.map(info)
+        eventProcessor.process(
+            KeyboardEvent.SessionStarted(
+                editorConfiguration = editorConfig,
+                restarting = restarting,
+            ),
+        )
+        eventProcessor.process(KeyboardEvent.SessionVisible)
         keyboardView?.applyTheme(latestPreferences.themeMode)
         keyboardView?.renderState(eventProcessor.state.value)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         keyboardView?.cancelActiveTouches()
+        eventProcessor.process(KeyboardEvent.SessionFinished)
         super.onFinishInputView(finishingInput)
     }
 
@@ -142,8 +160,31 @@ class CallistoKeyboardService : InputMethodService() {
             candidatesStart,
             candidatesEnd,
         )
-        // Phase 1 keeps zero text extraction/learning; selection indices are observed only for
-        // safe session lifecycle compliance.
+        eventProcessor.process(
+            KeyboardEvent.SelectionChanged(
+                selectionStart = newSelStart,
+                selectionEnd = newSelEnd,
+            ),
+        )
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val result = hardwareKeyHandler.handle(event.toHardwareKeyInput(isDown = true))
+        if (result is HardwareKeyResult.Consumed) {
+            keyboardView?.cancelActiveTouches()
+            result.events.forEach { eventProcessor.process(it) }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val result = hardwareKeyHandler.handle(event.toHardwareKeyInput(isDown = false))
+        if (result is HardwareKeyResult.Consumed) {
+            result.events.forEach { eventProcessor.process(it) }
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -160,5 +201,19 @@ class CallistoKeyboardService : InputMethodService() {
         }
         logger.debug(TAG, "IME service destroyed")
         super.onDestroy()
+    }
+
+    private fun KeyEvent.toHardwareKeyInput(isDown: Boolean): HardwareKeyInput {
+        val isSoft = (flags and KeyEvent.FLAG_SOFT_KEYBOARD) != 0
+        return HardwareKeyInput(
+            keyCode = keyCode,
+            isDown = isDown,
+            unicodeChar = unicodeChar,
+            isShiftPressed = isShiftPressed,
+            isCapsLockOn = isCapsLockOn,
+            isCtrlOrMetaPressed = isCtrlPressed || isMetaPressed || isAltPressed,
+            isSoftKeyboardFlag = isSoft,
+            interceptPrintableKeys = false,
+        )
     }
 }

@@ -1,27 +1,27 @@
 # Callisto Keys
 
-**Callisto Keys** (`com.callisto.keys`) is a privacy-first, modular, native Android Input Method Editor (IME) built with Kotlin, Jetpack Compose, Clean Architecture, Hilt, DataStore, and a zero-allocation custom Android View keyboard surface.
+**Callisto Keys** (`com.callisto.keys`) is a privacy-first, modular, native Android Input Method Editor (IME) built with Kotlin, Jetpack Compose, Clean Architecture, Hilt, DataStore, and a low-latency custom Android View keyboard surface.
 
-## Phase 1 Scope
+## Phase 1 & Phase 2 Capabilities
 
-Phase 1 delivers the production-ready foundation of Callisto Keys:
+Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and an advanced core keyboard engine & interaction system (Phase 2):
 
-- **Genuine Android IME (`InputMethodService`)** registered with `BIND_INPUT_METHOD`, `res/xml/method.xml`, and full input session lifecycle management (`onCreate`, `onCreateInputView`, `onStartInput`, `onStartInputView`, `onFinishInputView`, `onUpdateSelection`, `onDestroy`).
-- **Real Text Insertion Across External Apps**: Safe `InputConnection` commits, UTF-16 surrogate-pair-aware Backspace, selection deletion, Space, Enter/action dispatch, and raw key event fallbacks.
-- **Complete Phase 1 Layouts**:
-  - QWERTY Alphabet layout (26 letters, long-press digits `1`–`0` on row 1, long-press `?` on `.`, context-aware `@` for email fields and `/` for URI fields).
-  - Number layout (`0`–`9` + common punctuation).
-  - Symbol layout (extended symbols and currency/punctuation).
-  - Dedicated 4×4 `NUMBER_PAD` and `PHONE_PAD` layouts for numeric and phone editors.
-- **Shift & Caps Lock**: Single-tap Shift (auto-reverts after committing a letter), double-tap Shift within 350ms for Caps Lock, and long-press Shift to toggle Caps Lock.
-- **Responsive Keyboard Height & Multi-Pointer Touch**: Portrait height presets (`Compact` 200dp, `Normal` 228dp, `Comfortable` 256dp, `Tall` 284dp), automatic landscape height capping, overlapping two-thumb touch coordination, and Backspace key repeat.
-- **Editor Compatibility & Sensitive Field Handling**: Classifies `TYPE_CLASS_TEXT`, `TYPE_CLASS_NUMBER`, `TYPE_CLASS_PHONE`, email, URI, password, visible password, web password, and multi-line fields. Disables auto-caps and marks the toolbar as `CALLISTO · SECURE INPUT` on password fields.
-- **Companion Application (Jetpack Compose + Material 3)**:
-  - Animated Splash screen routing based on onboarding state.
-  - Step-by-step Onboarding with live enabled/selected status tracking.
-  - Dashboard with live IME status, system settings/picker launchers, ephemeral Typing Sandbox, and live interactive keyboard preview.
-  - Settings screen backed by local Jetpack DataStore (sound, haptics, height, default layout, theme).
-  - About & Privacy screen.
+- **Genuine Android IME (`InputMethodService`)** registered with `BIND_INPUT_METHOD`, `res/xml/method.xml`, and full lifecycle management (`onCreate`, `onCreateInputView`, `onStartInput`, `onStartInputView`, `onFinishInputView`, `onUpdateSelection`, `onKeyDown`/`onKeyUp`, `onConfigurationChanged`, `onDestroy`).
+- **Predictable State Machine (`KeyboardStateReducer`)**: Immutable `KeyboardState` (`mode`, `shiftState`, `languageTag`, `editorConfiguration`, `cursorState`, `interactionState`, `layout`, `configuration`) with layout reference-identity preservation across transient popup/cursor/visibility events.
+- **Dynamic Layout Engine (`KeyboardLayoutEngine`)**:
+  - `AlphabetLayout`: QWERTY rows, top-row long-press digits `1`–`0`, Shift/Caps Lock styling, Spacebar cursor-drag key, context-aware `,`/`@`/`/` and `.` long-press punctuation popups.
+  - `NumberLayout`: Digits `0`–`9`, arithmetic operators, punctuation, and `=\<` symbol toggle.
+  - `SymbolLayout`: Brackets, currency symbols (`$ € £ ¥ ₹`), math/special symbols (`± × ÷ √ π`), and mode switches.
+  - `NumericPadLayout`: Clean 4×4 `NUMBER_PAD` and `PHONE_PAD` (long-press `0` → `+`) without inappropriate text punctuation.
+- **Advanced Shift & Caps Lock**: Single tap → `ONESHOT` (auto-resets after normal character commit), double-tap within 350ms or long-press Shift → `CAPS_LOCK`, and Shift state preservation across layout switches.
+- **Coroutine Long-Press & Backspace Repeat (`KeyGestureHandler`)**: Lifecycle-safe `LongPressHandler` and `RepeatHandler` bound to the IME/View `CoroutineScope` with immediate cancellation on release, input finish, or destruction.
+- **Unicode-Safe Editing & Cursor Navigation**:
+  - `UnicodeGraphemeAnalyzer` preserves UTF-16 surrogate pairs, combining marks, variation selectors, keycaps, skin-tone modifiers, ZWJ emoji sequences, and flag pairs during deletion and cursor movement.
+  - `DeleteController`, `CursorController`, `SelectionController`, and `TextEditingController` manage selection replacement, grapheme-safe Backspace, `setSelection` cursor movement with `DPAD_LEFT`/`DPAD_RIGHT` fallbacks, and safe multiline/action handling.
+  - Dedicated accessible toolbar cursor buttons (`←` / `→`) plus Spacebar long-press/horizontal drag cursor navigation.
+- **Hardware Keyboard Support (`HardwareKeyHandler`)**: Syncs physical Caps Lock and avoids duplicate character commits on pass-through physical typing.
+- **Responsive UI, Safe Areas & Accessibility**: Portrait height presets (`200dp`–`284dp`), landscape height capping, Android 15 edge-to-edge bottom navigation-bar inset padding, cached `Typeface` instances (`CallistoTypefaces`), `KeyPopupOverlayView`, and `AccessibilityNodeInfoCompat` `Button` roles + `stateDescription`.
+- **Companion Application (Jetpack Compose + Material 3)**: Animated Splash, 2-step Onboarding, Dashboard with live readiness + ephemeral Typing Sandbox + live interactive keyboard preview, Settings (DataStore), and About/Privacy.
 
 ## Technology Stack
 
@@ -45,30 +45,24 @@ Phase 1 delivers the production-ready foundation of Callisto Keys:
 | `:core:testing` | Android Library | `MainDispatcherRule`, `FakeTimeProvider`, fake repositories for tests |
 | `:domain` | Kotlin JVM | Pure domain models, repository interfaces, and use cases (zero Android imports) |
 | `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `AndroidImeStatusRepository`, Hilt `DataModule` |
-| `:keyboard:engine` | Kotlin JVM | Pure-Kotlin IME state machine, `InputTypeClassifier`, `InputActionMapper`, `KeyboardLayoutFactory`, `KeyboardEventProcessor` |
-| `:keyboard:presentation` | Android Library | `CallistoKeyboardView`, `KeyboardGridView`, `KeyTileView`, `KeyboardToolbarView`, `KeyboardTouchCoordinator`, `KeyboardFeedbackController`, `CallistoKeyboardPreview` |
-| `:keyboard:service` | Android Library | `CallistoKeyboardService`, `AndroidInputConnectionHandler`, `EditorInfoMapper`, IME manifest & `method.xml` |
+| `:keyboard:engine` | Kotlin JVM | Modular engine (`config/`, `state/`, `layout/`, `editing/`, `event/`, `gesture/`) |
+| `:keyboard:presentation` | Android Library | `CallistoKeyboardView`, `KeyboardToolbarView`, `KeyboardGridView`, `KeyTileView`, `KeyPopupOverlayView`, `KeyboardTouchCoordinator`, `CallistoKeyboardPreview` |
+| `:keyboard:service` | Android Library | `CallistoKeyboardService`, `AndroidInputConnectionBridge`, `EditorInfoMapper`, IME manifest & `method.xml` |
 | `:feature:onboarding` | Android Library | `OnboardingScreen`, `OnboardingViewModel` |
 | `:feature:dashboard` | Android Library | `DashboardScreen`, `DashboardViewModel` |
 | `:feature:settings` | Android Library | `SettingsScreen`, `AboutScreen`, `SettingsViewModel` |
 
 ## Development Setup & Build Instructions
 
-### Prerequisites
-- JDK 17 (`JAVA_HOME` configured)
-- Android SDK with Platform 35 and Build-Tools 35.0.0 (`local.properties` pointing to your SDK)
-
-### Build & Test Commands (Windows)
-
 ```powershell
-# Run all unit tests
-.\gradlew.bat test
+# Clean and run all unit tests
+.\gradlew.bat clean testDebugUnitTest :keyboard:engine:test :domain:test :core:common:test --console=plain
 
-# Run Android lint
-.\gradlew.bat lintDebug
+# Run Android lint across all modules
+.\gradlew.bat lintDebug --console=plain
 
 # Build debug APK
-.\gradlew.bat assembleDebug
+.\gradlew.bat assembleDebug --console=plain
 
 # Run instrumentation tests on connected emulator or device
 .\gradlew.bat connectedDebugAndroidTest
@@ -76,38 +70,26 @@ Phase 1 delivers the production-ready foundation of Callisto Keys:
 
 ### Installing, Enabling, and Selecting Callisto Keys
 
-1. **Install APK**:
-   ```powershell
-   adb install -r app\build\outputs\apk\debug\app-debug.apk
-   ```
-2. **Open Callisto Keys** from your app drawer and follow the Onboarding steps:
-   - Tap **Enable in Android Settings** (`Settings.ACTION_INPUT_METHOD_SETTINGS`) and toggle **Callisto Keys** on.
-   - Return to Callisto Keys and tap **Select Callisto Keys** (`InputMethodManager.showInputMethodPicker()`), then pick **Callisto Keys**.
-3. **Verify in any app**: Tap the in-app **Typing Sandbox** or open any external Android app (Messages, Browser, Notes, Search) to type with Callisto Keys.
+1. Install `app\build\outputs\apk\debug\app-debug.apk`.
+2. Open **Callisto Keys**, tap **Enable in Android Settings** (`Settings.ACTION_INPUT_METHOD_SETTINGS`), toggle **Callisto Keys** on, return, and tap **Select Callisto Keys** (`showInputMethodPicker()`).
+3. Test in the Dashboard **Typing Sandbox** or any external Android app.
 
-*(Via ADB for QA automation only)*:
-```powershell
-adb shell ime enable com.callisto.keys/.keyboard.service.CallistoKeyboardService
-adb shell ime set com.callisto.keys/.keyboard.service.CallistoKeyboardService
-```
+## Documentation
 
-## Privacy Principles
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [IME Implementation Guide](docs/IME_IMPLEMENTATION.md)
+- [Keyboard Engine Design](docs/KEYBOARD_ENGINE.md)
+- [Dynamic Keyboard Layouts](docs/KEYBOARD_LAYOUTS.md)
+- [Keyboard Interactions & Editing](docs/KEYBOARD_INTERACTIONS.md)
+- [Privacy Architecture](docs/PRIVACY.md)
+- [Testing & Verification Report](docs/TESTING.md)
 
-- **Zero `<uses-permission>` declarations** in `app/src/main/AndroidManifest.xml` (no `INTERNET`, no `ACCESS_NETWORK_STATE`, no `BIND_ACCESSIBILITY_SERVICE`, no `SYSTEM_ALERT_WINDOW`).
-- **No keystroke logging or telemetry**: `CallistoLogger` and `AndroidInputConnectionHandler` never log typed characters or editor contents.
-- **No network transmission or cloud sync**.
-- **Password & sensitive field protection**: Disables auto-capitalization and suppresses any learning or personalized state.
+## Current Scope & Phase 3 Roadmap
 
-See [docs/PRIVACY.md](docs/PRIVACY.md) for the full privacy architecture.
+Phase 2 deliberately excludes language-specific transliteration and predictive AI features:
+- No Sinhala phonetic / Wijesekara conversion or Sinhala predictive dictionary yet (Phase 3).
+- No English autocorrect, next-word suggestions, clipboard history, voice typing, swipe/glide typing, or GIF/emoji search yet.
 
-## Current Phase 1 Limitations & Roadmap
-
-Phase 1 intentionally excludes predictive/AI features to keep the core engine rock-solid:
-- No Sinhala phonetic conversion or transliteration yet (planned for Phase 2).
-- No autocorrect, spellcheck, or next-word prediction dictionary yet.
-- No swipe/glide typing, clipboard history, voice input, or emoji/GIF picker yet.
-
-**Phase 2 Roadmap**:
-- Modular `TextInputMiddleware` / phonetic composer pipeline inside `:keyboard:engine` for Sinhala & multilingual transliteration.
-- On-device dictionary suggestions rendered inside `KeyboardToolbarView`.
-- Emoji panel and expanded long-press accented character popups.
+**Phase 3 Roadmap**:
+- `PhoneticComposerMiddleware` inside `:keyboard:engine` for Sinhala phonetic + Wijesekara input (bypassed on sensitive fields).
+- Suggestion candidate bar inside `KeyboardToolbarView` and offline dictionary lookup.

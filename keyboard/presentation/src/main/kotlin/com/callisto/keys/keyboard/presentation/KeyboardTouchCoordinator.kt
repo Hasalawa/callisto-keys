@@ -1,34 +1,49 @@
 package com.callisto.keys.keyboard.presentation
 
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
-import com.callisto.keys.keyboard.engine.KeyAction
-import com.callisto.keys.keyboard.engine.KeyDefinition
-import com.callisto.keys.keyboard.engine.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.editing.CursorDirection
+import com.callisto.keys.keyboard.engine.event.KeyAction
+import com.callisto.keys.keyboard.engine.event.KeyboardEvent
+import com.callisto.keys.keyboard.engine.gesture.KeyGestureHandler
+import com.callisto.keys.keyboard.engine.layout.KeyDefinition
+import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
 
 /**
- * Coordinates multi-pointer touch tracking, long-press detection, and key repeat
- * across a [KeyboardGridView]. Overlapping two-thumb taps immediately commit the
- * previously held non-repeatable key when a second finger lands.
+ * Coordinates multi-pointer touch tracking, coroutine-managed long-press/repeat timers,
+ * popup drag selection, and Spacebar cursor control across [KeyboardGridView].
  */
 class KeyboardTouchCoordinator(
+    scope: CoroutineScope,
+    private val density: Float,
+    private val gridWidthProvider: () -> Int,
+    private val gridHeightProvider: () -> Int,
     private val findTileAt: (x: Float, y: Float) -> KeyTileView?,
-    private val onKeyCommit: (KeyTileView, KeyAction) -> Unit,
-    private val onKeyLongPress: (KeyTileView, KeyDefinition) -> Boolean,
-    private val onKeyRepeat: (KeyTileView, KeyDefinition) -> Boolean,
+    private val popupIndexAt: (x: Float) -> Int,
+    private val onFeedback: (KeyTileView, KeyAction) -> Unit,
+    private val onEvent: (KeyboardEvent) -> Unit,
 ) {
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private var gestureHandler = KeyGestureHandler(scope)
     private val activePointers = LinkedHashMap<Int, ActivePointer>()
 
     private var config: KeyboardConfiguration = KeyboardConfiguration()
+    private var popupPointerId: Int? = null
+    private var popupSelectedIndex: Int = 0
+    private var cursorControlPointerId: Int? = null
 
     private class ActivePointer(
         var tile: KeyTileView,
+        var downX: Float,
+        var lastX: Float,
         var longPressTriggered: Boolean = false,
-        var longPressRunnable: Runnable? = null,
-        var repeatRunnable: Runnable? = null,
+        var cursorDragActive: Boolean = false,
     )
+
+    fun attachScope(newScope: CoroutineScope) {
+        gestureHandler.cancelAll()
+        gestureHandler = KeyGestureHandler(newScope)
+    }
 
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         config = configuration
@@ -58,58 +73,118 @@ class KeyboardTouchCoordinator(
     private fun handlePointerDown(event: MotionEvent): Boolean {
         val index = event.actionIndex
         val pointerId = event.getPointerId(index)
-        val tile = findTileAt(event.getX(index), event.getY(index)) ?: return true
+        val x = event.getX(index)
+        val y = event.getY(index)
+        val tile = findTileAt(x, y) ?: return true
 
-        // Flush any earlier non-repeatable pointer so fast two-thumb typing never drops or reorders keys.
+        // Flush any earlier non-repeatable pointer so fast two-thumb typing never drops keys.
         if (activePointers.isNotEmpty()) {
             val existingIds = activePointers.keys.toList()
             for (existingId in existingIds) {
                 val existing = activePointers[existingId] ?: continue
                 val existingKey = existing.tile.keyDefinition ?: continue
-                if (!existingKey.isRepeatable) {
+                if (!existingKey.isRepeatable && !existing.cursorDragActive && popupPointerId != existingId) {
                     finalizePointerCommit(existingId)
                 }
             }
         }
 
         tile.setKeyPressedState(true)
-        val pointer = ActivePointer(tile = tile)
+        val pointer = ActivePointer(tile = tile, downX = x, lastX = x)
         activePointers[pointerId] = pointer
 
-        val key = tile.keyDefinition
-        if (key != null) {
-            if (key.isRepeatable) {
-                onKeyCommit(tile, key.primaryAction)
-                scheduleRepeat(pointerId, pointer, key)
-            } else if (key.longPressAction != null) {
-                scheduleLongPress(pointerId, pointer, key)
+        val key = tile.keyDefinition ?: return true
+        when {
+            key.isRepeatable -> {
+                onFeedback(tile, key.primaryAction)
+                onEvent(KeyboardEvent.KeyPress(key.primaryAction))
+                gestureHandler.startRepeat(
+                    initialDelayMs = config.repeatInitialDelayMs,
+                    repeatIntervalMs = config.repeatIntervalMs,
+                ) {
+                    val active = activePointers[pointerId] ?: return@startRepeat false
+                    if (active.tile.keyDefinition != key) return@startRepeat false
+                    onFeedback(active.tile, key.primaryAction)
+                    onEvent(KeyboardEvent.KeyRepeat(key))
+                    true
+                }
+            }
+
+            key.supportsCursorDrag || key.longPressOptions.isNotEmpty() || key.longPressAction != null -> {
+                scheduleLongPressForPointer(pointerId, key)
             }
         }
         return true
     }
 
     private fun handlePointerMove(event: MotionEvent): Boolean {
+        val cursorStepPx = (config.cursorSwipeStepDp * density).coerceAtLeast(10f)
+        val dragActivationSlopPx = 18f * density
+
         for (i in 0 until event.pointerCount) {
             val pointerId = event.getPointerId(i)
             val pointer = activePointers[pointerId] ?: continue
-            if (pointer.longPressTriggered) continue
+            val x = event.getX(i)
+            val y = event.getY(i)
 
-            val newTile = findTileAt(event.getX(i), event.getY(i))
-            if (newTile != null && newTile !== pointer.tile) {
-                val oldKey = pointer.tile.keyDefinition
-                if (oldKey?.isRepeatable == true) {
-                    // Do not slide out of an active repeating backspace into another letter.
+            if (popupPointerId == pointerId) {
+                val optionIdx = popupIndexAt(x)
+                if (optionIdx != popupSelectedIndex) {
+                    popupSelectedIndex = optionIdx
+                    onEvent(KeyboardEvent.PopupOptionHover(optionIdx))
+                }
+                pointer.lastX = x
+                continue
+            }
+
+            val key = pointer.tile.keyDefinition
+            if (key?.supportsCursorDrag == true) {
+                val totalDelta = abs(x - pointer.downX)
+                if (!pointer.cursorDragActive && totalDelta >= dragActivationSlopPx) {
+                    gestureHandler.cancelLongPress()
+                    gestureHandler.resetCursorDrag()
+                    pointer.cursorDragActive = true
+                    cursorControlPointerId = pointerId
+                    onEvent(KeyboardEvent.SpacebarCursorStart)
+                }
+                if (pointer.cursorDragActive) {
+                    val delta = x - pointer.lastX
+                    val steps = gestureHandler.accumulateCursorDrag(delta, cursorStepPx)
+                    if (steps != 0) {
+                        val direction = if (steps < 0) CursorDirection.LEFT else CursorDirection.RIGHT
+                        onFeedback(pointer.tile, KeyAction.MoveCursor(direction))
+                        onEvent(KeyboardEvent.SpacebarCursorMove(direction, abs(steps)))
+                    }
+                    pointer.lastX = x
                     continue
                 }
-                cancelPointerTimers(pointer)
+            }
+
+            if (pointer.longPressTriggered) {
+                pointer.lastX = x
+                continue
+            }
+
+            val newTile = findTileAt(x, y)
+            if (newTile != null && newTile !== pointer.tile) {
+                if (key?.isRepeatable == true) {
+                    pointer.lastX = x
+                    continue
+                }
+                gestureHandler.cancelLongPress()
                 pointer.tile.setKeyPressedState(false)
                 pointer.tile = newTile
+                pointer.downX = x
+                pointer.lastX = x
                 newTile.setKeyPressedState(true)
                 val newKey = newTile.keyDefinition
-                if (newKey != null && !newKey.isRepeatable && newKey.longPressAction != null) {
-                    scheduleLongPress(pointerId, pointer, newKey)
+                if (newKey != null && !newKey.isRepeatable &&
+                    (newKey.supportsCursorDrag || newKey.longPressOptions.isNotEmpty() || newKey.longPressAction != null)
+                ) {
+                    scheduleLongPressForPointer(pointerId, newKey)
                 }
             }
+            pointer.lastX = x
         }
         return true
     }
@@ -123,64 +198,91 @@ class KeyboardTouchCoordinator(
 
     private fun finalizePointerCommit(pointerId: Int) {
         val pointer = activePointers.remove(pointerId) ?: return
-        cancelPointerTimers(pointer)
         pointer.tile.setKeyPressedState(false)
 
-        val key = pointer.tile.keyDefinition ?: return
-        if (!pointer.longPressTriggered && !key.isRepeatable) {
-            onKeyCommit(pointer.tile, key.primaryAction)
+        val key = pointer.tile.keyDefinition
+        if (key?.isRepeatable == true) {
+            gestureHandler.cancelRepeat()
+            onEvent(KeyboardEvent.CancelInteractions)
+            return
+        }
+
+        gestureHandler.cancelLongPress()
+
+        if (popupPointerId == pointerId) {
+            popupPointerId = null
+            onFeedback(pointer.tile, KeyAction.CommitPunctuation("."))
+            onEvent(KeyboardEvent.PopupOptionCommit(popupSelectedIndex))
+            return
+        }
+
+        if (cursorControlPointerId == pointerId || pointer.cursorDragActive) {
+            cursorControlPointerId = null
+            gestureHandler.resetCursorDrag()
+            onEvent(KeyboardEvent.SpacebarCursorEnd)
+            return
+        }
+
+        if (!pointer.longPressTriggered && key != null) {
+            onFeedback(pointer.tile, key.primaryAction)
+            onEvent(KeyboardEvent.KeyPress(key.primaryAction))
         }
     }
 
-    private fun scheduleLongPress(
-        pointerId: Int,
-        pointer: ActivePointer,
-        key: KeyDefinition,
-    ) {
-        val runnable = Runnable {
-            val current = activePointers[pointerId] ?: return@Runnable
-            if (current.tile.keyDefinition == key) {
-                val consumed = onKeyLongPress(current.tile, key)
-                if (consumed) {
+    private fun scheduleLongPressForPointer(pointerId: Int, key: KeyDefinition) {
+        gestureHandler.startLongPress(config.longPressDelayMs) {
+            val current = activePointers[pointerId] ?: return@startLongPress
+            if (current.tile.keyDefinition != key) return@startLongPress
+
+            when {
+                key.supportsCursorDrag -> {
+                    current.cursorDragActive = true
+                    current.longPressTriggered = true
+                    cursorControlPointerId = pointerId
+                    gestureHandler.resetCursorDrag()
+                    onFeedback(current.tile, KeyAction.InsertSpace)
+                    onEvent(KeyboardEvent.SpacebarCursorStart)
+                }
+
+                key.longPressOptions.isNotEmpty() -> {
+                    val gw = gridWidthProvider().toFloat().coerceAtLeast(1f)
+                    val gh = gridHeightProvider().toFloat().coerceAtLeast(1f)
+                    val centerXNorm = ((current.tile.left + current.tile.right) * 0.5f) / gw
+                    val topNorm = current.tile.top.toFloat() / gh
+                    current.longPressTriggered = true
+                    popupPointerId = pointerId
+                    popupSelectedIndex = 0
+                    onFeedback(current.tile, key.primaryAction)
+                    onEvent(
+                        KeyboardEvent.KeyLongPress(
+                            key = key,
+                            anchorCenterXNorm = centerXNorm,
+                            anchorTopNorm = topNorm,
+                        ),
+                    )
+                }
+
+                key.longPressAction != null -> {
+                    val longPressAction = key.longPressAction ?: return@startLongPress
                     current.longPressTriggered = true
                     current.tile.setKeyPressedState(false)
+                    onFeedback(current.tile, longPressAction)
+                    onEvent(KeyboardEvent.KeyLongPress(key = key))
                 }
             }
         }
-        pointer.longPressRunnable = runnable
-        mainHandler.postDelayed(runnable, config.longPressDelayMs)
-    }
-
-    private fun scheduleRepeat(
-        pointerId: Int,
-        pointer: ActivePointer,
-        key: KeyDefinition,
-    ) {
-        val repeatTask = object : Runnable {
-            override fun run() {
-                val current = activePointers[pointerId] ?: return
-                if (onKeyRepeat(current.tile, key)) {
-                    mainHandler.postDelayed(this, config.repeatIntervalMs)
-                }
-            }
-        }
-        pointer.repeatRunnable = repeatTask
-        mainHandler.postDelayed(repeatTask, config.repeatInitialDelayMs)
-    }
-
-    private fun cancelPointerTimers(pointer: ActivePointer) {
-        pointer.longPressRunnable?.let { mainHandler.removeCallbacks(it) }
-        pointer.repeatRunnable?.let { mainHandler.removeCallbacks(it) }
-        pointer.longPressRunnable = null
-        pointer.repeatRunnable = null
     }
 
     fun cancelAllTouches() {
+        gestureHandler.cancelAll()
+        popupPointerId = null
+        cursorControlPointerId = null
+        popupSelectedIndex = 0
         val values = activePointers.values.toList()
         activePointers.clear()
         for (pointer in values) {
-            cancelPointerTimers(pointer)
             pointer.tile.setKeyPressedState(false)
         }
+        onEvent(KeyboardEvent.CancelInteractions)
     }
 }

@@ -3,10 +3,10 @@ package com.callisto.keys.keyboard.presentation
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import com.callisto.keys.keyboard.engine.KeyIcon
+import com.callisto.keys.keyboard.engine.layout.KeyIcon
 
 /**
- * Renders crisp geometric vector icons for special keyboard keys without allocating
+ * Renders crisp geometric vector icons for special keyboard and toolbar keys without allocating
  * objects during [android.view.View.onDraw].
  */
 class KeyboardIconRenderer {
@@ -38,9 +38,9 @@ class KeyboardIconRenderer {
 
         val half = iconSize * 0.5f
         when (icon) {
-            KeyIcon.SHIFT_OFF -> drawShiftArrow(canvas, centerX, centerY, half, filled = false, underline = false)
-            KeyIcon.SHIFT_ON -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = false)
-            KeyIcon.CAPS_LOCK -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = true)
+            KeyIcon.SHIFT_OFF -> drawShiftArrow(canvas, centerX, centerY, half, filled = false, underline = false, dot = false)
+            KeyIcon.SHIFT_ON -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = false, dot = true)
+            KeyIcon.CAPS_LOCK -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = true, dot = false)
             KeyIcon.BACKSPACE -> drawBackspace(canvas, centerX, centerY, half)
             KeyIcon.ENTER_NEWLINE -> drawEnterNewline(canvas, centerX, centerY, half)
             KeyIcon.ENTER_SEARCH -> drawSearch(canvas, centerX, centerY, half)
@@ -49,6 +49,8 @@ class KeyboardIconRenderer {
             KeyIcon.ENTER_GO,
             KeyIcon.ENTER_NEXT,
             -> drawForwardArrow(canvas, centerX, centerY, half)
+            KeyIcon.CURSOR_LEFT -> drawChevron(canvas, centerX, centerY, half, left = true)
+            KeyIcon.CURSOR_RIGHT -> drawChevron(canvas, centerX, centerY, half, left = false)
         }
     }
 
@@ -59,10 +61,11 @@ class KeyboardIconRenderer {
         h: Float,
         filled: Boolean,
         underline: Boolean,
+        dot: Boolean,
     ) {
         val topY = cy - h * 0.85f
         val midY = cy + h * 0.02f
-        val bottomY = if (underline) cy + h * 0.56f else cy + h * 0.72f
+        val bottomY = if (underline || dot) cy + h * 0.54f else cy + h * 0.72f
         val outerW = h * 0.86f
         val stemW = h * 0.38f
 
@@ -80,7 +83,9 @@ class KeyboardIconRenderer {
 
         if (underline) {
             val lineY = cy + h * 0.86f
-            canvas.drawLine(cx - stemW * 1.35f, lineY, cx + stemW * 1.35f, lineY, strokePaint)
+            canvas.drawLine(cx - stemW * 1.45f, lineY, cx + stemW * 1.45f, lineY, strokePaint)
+        } else if (dot) {
+            canvas.drawCircle(cx, cy + h * 0.84f, h * 0.13f, fillPaint)
         }
     }
 
@@ -167,6 +172,22 @@ class KeyboardIconRenderer {
         path.moveTo(right - head, cy - head)
         path.lineTo(right, cy)
         path.lineTo(right - head, cy + head)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawChevron(canvas: Canvas, cx: Float, cy: Float, h: Float, left: Boolean) {
+        val dx = h * 0.42f
+        val dy = h * 0.68f
+        path.reset()
+        if (left) {
+            path.moveTo(cx + dx, cy - dy)
+            path.lineTo(cx - dx, cy)
+            path.lineTo(cx + dx, cy + dy)
+        } else {
+            path.moveTo(cx - dx, cy - dy)
+            path.lineTo(cx + dx, cy)
+            path.lineTo(cx - dx, cy + dy)
+        }
         canvas.drawPath(path, strokePaint)
     }
 }

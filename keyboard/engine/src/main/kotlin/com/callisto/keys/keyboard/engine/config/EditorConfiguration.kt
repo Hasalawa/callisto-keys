@@ -1,4 +1,63 @@
-package com.callisto.keys.keyboard.engine
+package com.callisto.keys.keyboard.engine.config
+
+import com.callisto.keys.keyboard.engine.state.ShiftState
+
+/**
+ * Normalized editor action extracted from Android EditorInfo.imeOptions.
+ */
+enum class ImeActionType {
+    NONE,
+    GO,
+    SEARCH,
+    SEND,
+    NEXT,
+    DONE,
+    PREVIOUS,
+    NEWLINE,
+}
+
+/**
+ * Normalized target field classification extracted from Android EditorInfo.inputType.
+ */
+enum class EditorFieldType {
+    TEXT,
+    EMAIL,
+    URI,
+    NUMBER,
+    PHONE,
+    PASSWORD,
+    VISIBLE_PASSWORD,
+    MULTILINE_TEXT,
+    RAW_KEY_INPUT,
+}
+
+/**
+ * Auto-capitalization mode requested by the target editor.
+ */
+enum class AutoCapMode {
+    NONE,
+    SENTENCES,
+    WORDS,
+    CHARACTERS,
+}
+
+/**
+ * Immutable editor session metadata derived from Android EditorInfo.
+ */
+data class EditorConfiguration(
+    val fieldType: EditorFieldType = EditorFieldType.TEXT,
+    val imeAction: ImeActionType = ImeActionType.NEWLINE,
+    val autoCapMode: AutoCapMode = AutoCapMode.NONE,
+    val isSensitive: Boolean = false,
+    val isMultiLine: Boolean = false,
+    val initialShiftState: ShiftState = ShiftState.OFF,
+    val inputType: Int = AndroidInputTypeConstants.TYPE_CLASS_TEXT,
+    val imeOptions: Int = AndroidInputTypeConstants.IME_ACTION_UNSPECIFIED,
+) {
+    companion object {
+        val Default = EditorConfiguration()
+    }
+}
 
 /**
  * Standard Android InputType and EditorInfo bitmask constants mirrored here so `:keyboard:engine`
@@ -44,18 +103,21 @@ object AndroidInputTypeConstants {
 }
 
 /**
- * Classifies Android EditorInfo `inputType` and `imeOptions` into a normalized [EditorContext].
+ * Classifies Android EditorInfo `inputType` and `imeOptions` into a normalized [EditorConfiguration].
  */
 object InputTypeClassifier {
 
-    fun classify(inputType: Int, imeOptions: Int): EditorContext {
+    fun classify(inputType: Int, imeOptions: Int): EditorConfiguration {
         if (inputType == AndroidInputTypeConstants.TYPE_NULL) {
-            return EditorContext(
+            return EditorConfiguration(
                 fieldType = EditorFieldType.RAW_KEY_INPUT,
                 imeAction = InputActionMapper.mapImeAction(imeOptions, isMultiLine = false),
+                autoCapMode = AutoCapMode.NONE,
                 isSensitive = false,
                 isMultiLine = false,
-                initialShiftState = ShiftState.UNSHIFTED,
+                initialShiftState = ShiftState.OFF,
+                inputType = inputType,
+                imeOptions = imeOptions,
             )
         }
 
@@ -99,24 +161,35 @@ object InputTypeClassifier {
             fieldType == EditorFieldType.PASSWORD ||
             fieldType == EditorFieldType.VISIBLE_PASSWORD
 
-        val initialShiftState = when {
-            isSensitive -> ShiftState.UNSHIFTED
-            inputClass != AndroidInputTypeConstants.TYPE_CLASS_TEXT -> ShiftState.UNSHIFTED
-            fieldType == EditorFieldType.EMAIL || fieldType == EditorFieldType.URI -> ShiftState.UNSHIFTED
-            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0 -> ShiftState.CAPS_LOCK
-            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_WORDS) != 0 -> ShiftState.SHIFTED
-            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0 -> ShiftState.SHIFTED
-            else -> ShiftState.UNSHIFTED
+        val autoCapMode = when {
+            isSensitive -> AutoCapMode.NONE
+            inputClass != AndroidInputTypeConstants.TYPE_CLASS_TEXT -> AutoCapMode.NONE
+            fieldType == EditorFieldType.EMAIL || fieldType == EditorFieldType.URI -> AutoCapMode.NONE
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0 -> AutoCapMode.CHARACTERS
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_WORDS) != 0 -> AutoCapMode.WORDS
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0 -> AutoCapMode.SENTENCES
+            else -> AutoCapMode.NONE
+        }
+
+        val initialShiftState = when (autoCapMode) {
+            AutoCapMode.CHARACTERS -> ShiftState.CAPS_LOCK
+            AutoCapMode.WORDS,
+            AutoCapMode.SENTENCES,
+            -> ShiftState.ONESHOT
+            AutoCapMode.NONE -> ShiftState.OFF
         }
 
         val imeAction = InputActionMapper.mapImeAction(imeOptions = imeOptions, isMultiLine = isMultiLine)
 
-        return EditorContext(
+        return EditorConfiguration(
             fieldType = fieldType,
             imeAction = imeAction,
+            autoCapMode = autoCapMode,
             isSensitive = isSensitive,
             isMultiLine = isMultiLine,
             initialShiftState = initialShiftState,
+            inputType = inputType,
+            imeOptions = imeOptions,
         )
     }
 }

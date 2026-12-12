@@ -4,12 +4,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
+import android.widget.Button
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
-import com.callisto.keys.keyboard.engine.KeyDefinition
-import com.callisto.keys.keyboard.engine.KeyVisualStyle
+import com.callisto.keys.keyboard.engine.layout.KeyDefinition
+import com.callisto.keys.keyboard.engine.layout.KeyVisualStyle
 
 /**
  * Lightweight custom [View] representing a single virtual keycap.
@@ -24,6 +27,7 @@ class KeyTileView(
         private set
 
     var onAccessibilityClickListener: ((KeyDefinition) -> Unit)? = null
+    var onAccessibilityLongClickListener: ((KeyDefinition) -> Boolean)? = null
 
     private var tokens: KeyboardVisualTokens? = null
     private var isKeyPressed: Boolean = false
@@ -42,22 +46,50 @@ class KeyTileView(
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
+    private val accentBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val primaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = CallistoTypefaces.primaryMedium
     }
     private val secondaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = CallistoTypefaces.secondaryRegular
     }
 
     init {
         isClickable = true
+        isLongClickable = true
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         setOnClickListener {
             keyDefinition?.let { key -> onAccessibilityClickListener?.invoke(key) }
         }
+        setOnLongClickListener {
+            keyDefinition?.let { key -> onAccessibilityLongClickListener?.invoke(key) } ?: false
+        }
+
+        ViewCompat.setAccessibilityDelegate(
+            this,
+            object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfoCompat,
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                    val stateDesc = keyDefinition?.accessibilityStateDescription
+                    if (stateDesc != null) {
+                        info.stateDescription = stateDesc
+                    }
+                    val key = keyDefinition
+                    if (key != null && (key.longPressAction != null || key.longPressOptions.isNotEmpty())) {
+                        info.isLongClickable = true
+                    }
+                }
+            },
+        )
     }
 
     fun bind(key: KeyDefinition, visualTokens: KeyboardVisualTokens) {
@@ -108,9 +140,10 @@ class KeyTileView(
 
         val cornerRadius = visualTokens.keyCornerRadiusDp * density
         val shadowDepth = visualTokens.keyShadowDepthDp * density
+        val pressInsetY = if (isKeyPressed) 1.0f * density else 0f
 
         shadowRect.set(0f, shadowDepth, w, h)
-        faceRect.set(0f, 0f, w, (h - shadowDepth).coerceAtLeast(1f))
+        faceRect.set(0f, pressInsetY, w, (h - shadowDepth + pressInsetY * 0.5f).coerceAtLeast(1f))
 
         shadowPaint.color = visualTokens.keyShadowArgb
         canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, shadowPaint)
@@ -118,8 +151,23 @@ class KeyTileView(
         facePaint.color = resolveFaceColor(key.visualStyle, visualTokens, isKeyPressed)
         canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, facePaint)
 
-        strokePaint.color = visualTokens.keyStrokeArgb
+        strokePaint.color = if (isKeyPressed) visualTokens.accentArgb else visualTokens.keyStrokeArgb
         canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, strokePaint)
+
+        if (isKeyPressed && key.visualStyle != KeyVisualStyle.ACCENT_ACTION) {
+            accentBarPaint.color = visualTokens.accentArgb
+            val barH = 2.2f * density
+            val barMargin = cornerRadius * 0.7f
+            canvas.drawRoundRect(
+                faceRect.left + barMargin,
+                faceRect.top + 1.5f * density,
+                faceRect.right - barMargin,
+                faceRect.top + 1.5f * density + barH,
+                barH * 0.5f,
+                barH * 0.5f,
+                accentBarPaint,
+            )
+        }
 
         val centerX = faceRect.centerX()
         val centerY = faceRect.centerY()
@@ -129,7 +177,7 @@ class KeyTileView(
         if (!secondary.isNullOrEmpty()) {
             secondaryTextPaint.color = visualTokens.secondaryTextArgb
             val marginEnd = 6f * density
-            val marginTop = 4f * density - secondaryTextPaint.fontMetrics.ascent
+            val marginTop = faceRect.top + 4f * density - secondaryTextPaint.fontMetrics.ascent
             canvas.drawText(secondary, faceRect.right - marginEnd, marginTop, secondaryTextPaint)
         }
 

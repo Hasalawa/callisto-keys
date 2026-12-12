@@ -1,0 +1,40 @@
+package com.callisto.keys.keyboard.engine.event
+
+import com.callisto.keys.keyboard.engine.config.EditorConfiguration
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.editing.CursorDirection
+import com.callisto.keys.keyboard.engine.layout.KeyDefinition
+
+/**
+ * Input events consumed by [com.callisto.keys.keyboard.engine.state.KeyboardStateReducer]
+ * and [KeyEventProcessor].
+ */
+sealed interface KeyboardEvent {
+    data class KeyPress(val action: KeyAction) : KeyboardEvent
+    data class KeyLongPress(
+        val key: KeyDefinition,
+        val anchorCenterXNorm: Float = 0.5f,
+        val anchorTopNorm: Float = 0.5f,
+    ) : KeyboardEvent
+    data class KeyRepeat(val key: KeyDefinition) : KeyboardEvent
+    data class PopupOptionHover(val index: Int) : KeyboardEvent
+    data class PopupOptionCommit(val index: Int) : KeyboardEvent
+    data object PopupDismiss : KeyboardEvent
+
+    data object SpacebarCursorStart : KeyboardEvent
+    data class SpacebarCursorMove(val direction: CursorDirection, val steps: Int = 1) : KeyboardEvent
+    data object SpacebarCursorEnd : KeyboardEvent
+
+    data class CursorMove(val direction: CursorDirection) : KeyboardEvent
+    data class SelectText(val direction: CursorDirection) : KeyboardEvent
+
+    data class SessionStarted(
+        val editorConfiguration: EditorConfiguration,
+        val restarting: Boolean = false,
+    ) : KeyboardEvent
+    data object SessionVisible : KeyboardEvent
+    data object SessionFinished : KeyboardEvent
+    data class SelectionChanged(val selectionStart: Int, val selectionEnd: Int) : KeyboardEvent
+    data class ConfigurationUpdated(val configuration: KeyboardConfiguration) : KeyboardEvent
+    data object CancelInteractions : KeyboardEvent
+}

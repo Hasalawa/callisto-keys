@@ -1,5 +1,11 @@
 package com.callisto.keys.keyboard.engine
 
+import com.callisto.keys.keyboard.engine.config.AndroidInputTypeConstants
+import com.callisto.keys.keyboard.engine.config.AutoCapMode
+import com.callisto.keys.keyboard.engine.config.EditorFieldType
+import com.callisto.keys.keyboard.engine.config.ImeActionType
+import com.callisto.keys.keyboard.engine.config.InputTypeClassifier
+import com.callisto.keys.keyboard.engine.state.ShiftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,13 +19,14 @@ class InputClassificationTest {
             AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES
         val imeOptions = AndroidInputTypeConstants.IME_ACTION_SEARCH
 
-        val context = InputTypeClassifier.classify(inputType, imeOptions)
+        val config = InputTypeClassifier.classify(inputType, imeOptions)
 
-        assertEquals(EditorFieldType.TEXT, context.fieldType)
-        assertEquals(ImeActionType.SEARCH, context.imeAction)
-        assertEquals(ShiftState.SHIFTED, context.initialShiftState)
-        assertFalse(context.isSensitive)
-        assertFalse(context.isMultiLine)
+        assertEquals(EditorFieldType.TEXT, config.fieldType)
+        assertEquals(ImeActionType.SEARCH, config.imeAction)
+        assertEquals(AutoCapMode.SENTENCES, config.autoCapMode)
+        assertEquals(ShiftState.ONESHOT, config.initialShiftState)
+        assertFalse(config.isSensitive)
+        assertFalse(config.isMultiLine)
     }
 
     @Test
@@ -32,24 +39,25 @@ class InputClassificationTest {
         )
 
         passwordTypes.forEach { inputType ->
-            val context = InputTypeClassifier.classify(
+            val config = InputTypeClassifier.classify(
                 inputType = inputType or AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES,
                 imeOptions = AndroidInputTypeConstants.IME_ACTION_DONE,
             )
-            assertTrue("Expected sensitive for $inputType", context.isSensitive)
-            assertEquals(ShiftState.UNSHIFTED, context.initialShiftState)
+            assertTrue("Expected sensitive for $inputType", config.isSensitive)
+            assertEquals(AutoCapMode.NONE, config.autoCapMode)
+            assertEquals(ShiftState.OFF, config.initialShiftState)
         }
     }
 
     @Test
-    fun `classifies email uri number phone and multiline correctly`() {
+    fun `classifies email uri number phone and cap flags correctly`() {
         val email = InputTypeClassifier.classify(
             AndroidInputTypeConstants.TYPE_CLASS_TEXT or AndroidInputTypeConstants.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             AndroidInputTypeConstants.IME_ACTION_NEXT,
         )
         assertEquals(EditorFieldType.EMAIL, email.fieldType)
         assertEquals(ImeActionType.NEXT, email.imeAction)
-        assertEquals(ShiftState.UNSHIFTED, email.initialShiftState)
+        assertEquals(ShiftState.OFF, email.initialShiftState)
 
         val uri = InputTypeClassifier.classify(
             AndroidInputTypeConstants.TYPE_CLASS_TEXT or AndroidInputTypeConstants.TYPE_TEXT_VARIATION_URI,
@@ -57,6 +65,13 @@ class InputClassificationTest {
         )
         assertEquals(EditorFieldType.URI, uri.fieldType)
         assertEquals(ImeActionType.GO, uri.imeAction)
+
+        val capChars = InputTypeClassifier.classify(
+            AndroidInputTypeConstants.TYPE_CLASS_TEXT or AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_CHARACTERS,
+            AndroidInputTypeConstants.IME_ACTION_DONE,
+        )
+        assertEquals(AutoCapMode.CHARACTERS, capChars.autoCapMode)
+        assertEquals(ShiftState.CAPS_LOCK, capChars.initialShiftState)
 
         val number = InputTypeClassifier.classify(
             AndroidInputTypeConstants.TYPE_CLASS_NUMBER,
@@ -79,20 +94,20 @@ class InputClassificationTest {
         val imeOptions = AndroidInputTypeConstants.IME_ACTION_SEND or
             AndroidInputTypeConstants.IME_FLAG_NO_ENTER_ACTION
 
-        val context = InputTypeClassifier.classify(inputType, imeOptions)
+        val config = InputTypeClassifier.classify(inputType, imeOptions)
 
-        assertTrue(context.isMultiLine)
-        assertEquals(EditorFieldType.MULTILINE_TEXT, context.fieldType)
-        assertEquals(ImeActionType.NEWLINE, context.imeAction)
+        assertTrue(config.isMultiLine)
+        assertEquals(EditorFieldType.MULTILINE_TEXT, config.fieldType)
+        assertEquals(ImeActionType.NEWLINE, config.imeAction)
     }
 
     @Test
     fun `null input type maps to raw key input`() {
-        val context = InputTypeClassifier.classify(
+        val config = InputTypeClassifier.classify(
             AndroidInputTypeConstants.TYPE_NULL,
             AndroidInputTypeConstants.IME_ACTION_UNSPECIFIED,
         )
-        assertEquals(EditorFieldType.RAW_KEY_INPUT, context.fieldType)
-        assertEquals(ImeActionType.NEWLINE, context.imeAction)
+        assertEquals(EditorFieldType.RAW_KEY_INPUT, config.fieldType)
+        assertEquals(ImeActionType.NEWLINE, config.imeAction)
     }
 }

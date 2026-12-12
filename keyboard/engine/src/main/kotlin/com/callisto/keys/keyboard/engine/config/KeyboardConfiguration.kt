@@ -1,71 +1,7 @@
-package com.callisto.keys.keyboard.engine
+package com.callisto.keys.keyboard.engine.config
 
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.KeyboardHeightPreset
-
-/**
- * Active logical keyboard mode.
- */
-enum class KeyboardMode {
-    ALPHABET,
-    NUMBER,
-    SYMBOL,
-    NUMBER_PAD,
-    PHONE_PAD,
-}
-
-/**
- * Capitalization state for alphabet mode.
- */
-enum class ShiftState {
-    UNSHIFTED,
-    SHIFTED,
-    CAPS_LOCK,
-}
-
-/**
- * Normalized editor action extracted from Android EditorInfo.imeOptions.
- */
-enum class ImeActionType {
-    NONE,
-    GO,
-    SEARCH,
-    SEND,
-    NEXT,
-    DONE,
-    PREVIOUS,
-    NEWLINE,
-}
-
-/**
- * Normalized target field classification extracted from Android EditorInfo.inputType.
- */
-enum class EditorFieldType {
-    TEXT,
-    EMAIL,
-    URI,
-    NUMBER,
-    PHONE,
-    PASSWORD,
-    VISIBLE_PASSWORD,
-    MULTILINE_TEXT,
-    RAW_KEY_INPUT,
-}
-
-/**
- * Immutable context describing the currently focused editor field.
- */
-data class EditorContext(
-    val fieldType: EditorFieldType = EditorFieldType.TEXT,
-    val imeAction: ImeActionType = ImeActionType.NEWLINE,
-    val isSensitive: Boolean = false,
-    val isMultiLine: Boolean = false,
-    val initialShiftState: ShiftState = ShiftState.UNSHIFTED,
-) {
-    companion object {
-        val Default = EditorContext()
-    }
-}
 
 /**
  * Engine configuration derived from user preferences and validated explicitly before use.
@@ -79,6 +15,7 @@ data class KeyboardConfiguration(
     val longPressDelayMs: Long = 400L,
     val repeatInitialDelayMs: Long = 400L,
     val repeatIntervalMs: Long = 55L,
+    val cursorSwipeStepDp: Float = 16f,
 ) {
     /**
      * Validates configuration bounds to protect rendering and touch timing invariants.
@@ -95,6 +32,9 @@ data class KeyboardConfiguration(
         }
         require(repeatInitialDelayMs >= 150L && repeatIntervalMs in 20L..250L) {
             "Invalid key repeat timing configuration"
+        }
+        require(cursorSwipeStepDp in 6f..48f) {
+            "Cursor swipe step must be within 6dp..48dp"
         }
         this
     }

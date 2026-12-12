@@ -5,45 +5,36 @@ import android.content.res.Configuration
 import android.view.MotionEvent
 import android.view.ViewGroup
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
-import com.callisto.keys.keyboard.engine.KeyAction
-import com.callisto.keys.keyboard.engine.KeyDefinition
-import com.callisto.keys.keyboard.engine.KeyboardConfiguration
-import com.callisto.keys.keyboard.engine.KeyboardLayout
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.event.KeyboardEvent
+import com.callisto.keys.keyboard.engine.layout.KeyboardLayout
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Responsive [ViewGroup] laying out [KeyTileView] rows proportional to key weights,
- * respecting user height presets in portrait and capping height in landscape.
+ * adapting to portrait height presets, landscape caps, and screen densities.
  */
 class KeyboardGridView(
     context: Context,
+    coroutineScope: CoroutineScope,
+    popupIndexAt: (x: Float) -> Int,
 ) : ViewGroup(context) {
 
-    var onKeyAction: ((KeyAction) -> Unit)? = null
-    var onKeyLongPress: ((KeyDefinition) -> Boolean)? = null
-    var onKeyRepeat: ((KeyDefinition) -> Boolean)? = null
+    var onKeyboardEvent: ((KeyboardEvent) -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val feedbackController = KeyboardFeedbackController(context)
+    private val density = resources.displayMetrics.density
+
     private val touchCoordinator = KeyboardTouchCoordinator(
+        scope = coroutineScope,
+        density = density,
+        gridWidthProvider = { width },
+        gridHeightProvider = { height },
         findTileAt = ::findTileAt,
-        onKeyCommit = { tile, action ->
-            feedbackController.performFeedback(tile, action)
-            onKeyAction?.invoke(action)
-        },
-        onKeyLongPress = { tile, key ->
-            val consumed = onKeyLongPress?.invoke(key) == true
-            if (consumed) {
-                feedbackController.performFeedback(tile, key.longPressAction ?: key.primaryAction)
-            }
-            consumed
-        },
-        onKeyRepeat = { tile, key ->
-            val repeated = onKeyRepeat?.invoke(key) == true
-            if (repeated) {
-                feedbackController.performFeedback(tile, key.primaryAction)
-            }
-            repeated
-        },
+        popupIndexAt = popupIndexAt,
+        onFeedback = { tile, action -> feedbackController.performFeedback(tile, action) },
+        onEvent = { event -> onKeyboardEvent?.invoke(event) },
     )
 
     private var layoutModel: KeyboardLayout? = null
@@ -51,8 +42,11 @@ class KeyboardGridView(
     private var configuration: KeyboardConfiguration = KeyboardConfiguration()
     private val rowTiles = mutableListOf<List<KeyTileView>>()
     private val tilePool = mutableListOf<KeyTileView>()
+    private val cachedRowWidths = mutableListOf<List<Int>>()
 
-    private val density = resources.displayMetrics.density
+    fun attachScope(scope: CoroutineScope) {
+        touchCoordinator.attachScope(scope)
+    }
 
     fun updateConfiguration(newConfig: KeyboardConfiguration) {
         if (configuration != newConfig) {
@@ -76,6 +70,7 @@ class KeyboardGridView(
     }
 
     fun renderLayout(newLayout: KeyboardLayout) {
+        if (layoutModel === newLayout) return
         val structureChanged = hasStructureChanged(layoutModel, newLayout)
         layoutModel = newLayout
         if (structureChanged) {
@@ -110,6 +105,9 @@ class KeyboardGridView(
             val newRow = next.rows[i]
             if (oldRow.keys.size != newRow.keys.size) return true
             if (oldRow.horizontalInsetRatio != newRow.horizontalInsetRatio) return true
+            for (k in oldRow.keys.indices) {
+                if (oldRow.keys[k].weight != newRow.keys[k].weight) return true
+            }
         }
         return false
     }
@@ -135,7 +133,23 @@ class KeyboardGridView(
                 }
                 tile.onAccessibilityClickListener = { clickedKey ->
                     feedbackController.performFeedback(tile, clickedKey.primaryAction)
-                    onKeyAction?.invoke(clickedKey.primaryAction)
+                    onKeyboardEvent?.invoke(KeyboardEvent.KeyPress(clickedKey.primaryAction))
+                }
+                tile.onAccessibilityLongClickListener = { clickedKey ->
+                    val handled = clickedKey.longPressAction != null || clickedKey.longPressOptions.isNotEmpty()
+                    if (handled) {
+                        feedbackController.performFeedback(tile, clickedKey.longPressAction ?: clickedKey.primaryAction)
+                        val gw = width.toFloat().coerceAtLeast(1f)
+                        val gh = height.toFloat().coerceAtLeast(1f)
+                        onKeyboardEvent?.invoke(
+                            KeyboardEvent.KeyLongPress(
+                                key = clickedKey,
+                                anchorCenterXNorm = ((tile.left + tile.right) * 0.5f) / gw,
+                                anchorTopNorm = tile.top.toFloat() / gh,
+                            ),
+                        )
+                    }
+                    handled
                 }
                 if (visualTokens != null) {
                     tile.bind(key, visualTokens)
@@ -189,21 +203,21 @@ class KeyboardGridView(
         val availableHeight = (measuredHeight - topPaddingPx - bottomPaddingPx - vGapPx * (rowCount - 1)).coerceAtLeast(rowCount)
         val rowHeight = availableHeight / rowCount
 
+        cachedRowWidths.clear()
         for (r in layout.rows.indices) {
             val row = layout.rows[r]
             val tiles = rowTiles.getOrNull(r) ?: continue
-            val insetPx = (width * row.horizontalInsetRatio).toInt()
-            val rowWidth = (width - sidePaddingPx * 2 - insetPx * 2).coerceAtLeast(1)
-            val totalGap = hGapPx * (row.keys.size - 1).coerceAtLeast(0)
-            val usableRowWidth = (rowWidth - totalGap).coerceAtLeast(row.keys.size)
-            val totalWeight = row.keys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
+            val widths = row.computeKeyWidthsPx(
+                containerWidthPx = width,
+                sidePaddingPx = sidePaddingPx,
+                horizontalGapPx = hGapPx,
+            )
+            cachedRowWidths.add(widths)
 
-            for (c in row.keys.indices) {
+            for (c in widths.indices) {
                 val tile = tiles.getOrNull(c) ?: continue
-                val keyWeight = row.keys[c].weight
-                val tileWidth = ((usableRowWidth * (keyWeight / totalWeight))).toInt().coerceAtLeast(1)
                 tile.measure(
-                    MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(widths[c], MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY),
                 )
             }

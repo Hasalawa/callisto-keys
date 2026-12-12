@@ -5,29 +5,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.callisto.keys.core.common.SystemTimeProvider
 import com.callisto.keys.core.designsystem.LocalCallistoPalette
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
-import com.callisto.keys.keyboard.engine.EditorContext
-import com.callisto.keys.keyboard.engine.KeyAction
-import com.callisto.keys.keyboard.engine.KeyboardConfiguration
-import com.callisto.keys.keyboard.engine.KeyboardLayoutFactory
-import com.callisto.keys.keyboard.engine.KeyboardMode
-import com.callisto.keys.keyboard.engine.KeyboardState
-import com.callisto.keys.keyboard.engine.ShiftState
+import com.callisto.keys.keyboard.engine.config.ImeActionType
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.editing.BridgeKeyCode
+import com.callisto.keys.keyboard.engine.editing.TextEditingBridge
+import com.callisto.keys.keyboard.engine.editing.TextEditingController
+import com.callisto.keys.keyboard.engine.event.KeyActionDispatcher
+import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
+import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 
 /**
  * Interactive preview of [CallistoKeyboardView] rendered inside the Dashboard Compose screen.
- * Allows users to preview layout switching, Shift/Caps Lock, and their selected height/theme
- * before or after enabling the system IME.
+ * Driven by the real [KeyEventProcessor] so layout switches, Shift/Caps Lock, and long-press
+ * popups behave identically to the system IME.
  */
 @Composable
 fun CallistoKeyboardPreview(
@@ -38,32 +41,39 @@ fun CallistoKeyboardPreview(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalCallistoPalette.current
-    var previewMode by remember { mutableStateOf(KeyboardMode.ALPHABET) }
-    var previewShift by remember { mutableStateOf(ShiftState.UNSHIFTED) }
+    val scope = rememberCoroutineScope()
 
-    val previewState = remember(
-        previewMode,
-        previewShift,
-        heightPreset,
-        soundEnabled,
-        hapticEnabled,
-    ) {
-        KeyboardState(
-            mode = previewMode,
-            shiftState = previewShift,
-            editorContext = EditorContext.Default,
-            layout = KeyboardLayoutFactory.buildLayout(
-                mode = previewMode,
-                shiftState = previewShift,
-                editorContext = EditorContext.Default,
-            ),
-            configuration = KeyboardConfiguration(
-                heightPreset = heightPreset,
-                soundEnabled = soundEnabled,
-                hapticEnabled = hapticEnabled,
+    val processor = remember {
+        val noopBridge = object : TextEditingBridge {
+            override fun commitText(text: String, newCursorPosition: Int) = true
+            override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = true
+            override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = true
+            override fun getTextBeforeCursor(maxChars: Int): CharSequence? = null
+            override fun getTextAfterCursor(maxChars: Int): CharSequence? = null
+            override fun getSelectedText(): CharSequence? = null
+            override fun setSelection(start: Int, end: Int) = true
+            override fun sendKeyEvent(keyCode: BridgeKeyCode) = true
+            override fun performEditorAction(action: ImeActionType) = true
+        }
+        KeyEventProcessor(
+            dispatcher = KeyActionDispatcher(TextEditingController(noopBridge)),
+            timeProvider = SystemTimeProvider(),
+        )
+    }
+
+    LaunchedEffect(heightPreset, soundEnabled, hapticEnabled) {
+        processor.process(
+            KeyboardEvent.ConfigurationUpdated(
+                KeyboardConfiguration(
+                    heightPreset = heightPreset,
+                    soundEnabled = soundEnabled,
+                    hapticEnabled = hapticEnabled,
+                ),
             ),
         )
     }
+
+    val previewState by processor.state.collectAsStateWithLifecycle()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -75,47 +85,8 @@ fun CallistoKeyboardPreview(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp)),
             factory = { context ->
-                CallistoKeyboardView(context).apply {
-                    setCallbacks(
-                        onKeyAction = { action ->
-                            when (action) {
-                                is KeyAction.SwitchMode -> previewMode = action.targetMode
-                                KeyAction.Shift -> {
-                                    previewShift = when (previewShift) {
-                                        ShiftState.UNSHIFTED -> ShiftState.SHIFTED
-                                        ShiftState.SHIFTED -> ShiftState.CAPS_LOCK
-                                        ShiftState.CAPS_LOCK -> ShiftState.UNSHIFTED
-                                    }
-                                }
-                                KeyAction.CapsLockToggle -> {
-                                    previewShift = if (previewShift == ShiftState.CAPS_LOCK) {
-                                        ShiftState.UNSHIFTED
-                                    } else {
-                                        ShiftState.CAPS_LOCK
-                                    }
-                                }
-                                is KeyAction.CommitText -> {
-                                    if (previewShift == ShiftState.SHIFTED) {
-                                        previewShift = ShiftState.UNSHIFTED
-                                    }
-                                }
-                                else -> Unit
-                            }
-                        },
-                        onKeyLongPress = { key ->
-                            if (key.longPressAction == KeyAction.CapsLockToggle) {
-                                previewShift = if (previewShift == ShiftState.CAPS_LOCK) {
-                                    ShiftState.UNSHIFTED
-                                } else {
-                                    ShiftState.CAPS_LOCK
-                                }
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                        onKeyRepeat = { false },
-                    )
+                CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event -> processor.process(event) }
                 }
             },
             update = { view ->

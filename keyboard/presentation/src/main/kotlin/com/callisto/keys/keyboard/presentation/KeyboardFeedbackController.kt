@@ -4,8 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import android.view.View
-import com.callisto.keys.keyboard.engine.KeyAction
-import com.callisto.keys.keyboard.engine.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.event.KeyAction
 
 /**
  * Executes low-latency haptic and system click feedback for key interactions
@@ -28,9 +28,13 @@ class KeyboardFeedbackController(context: Context) {
         }
         if (config.soundEnabled && audioManager != null) {
             val effect = when (action) {
-                KeyAction.Backspace -> AudioManager.FX_KEYPRESS_DELETE
-                KeyAction.Space -> AudioManager.FX_KEYPRESS_SPACEBAR
-                KeyAction.Enter -> AudioManager.FX_KEYPRESS_RETURN
+                KeyAction.DeleteBackward,
+                KeyAction.DeleteSelection,
+                -> AudioManager.FX_KEYPRESS_DELETE
+                KeyAction.InsertSpace -> AudioManager.FX_KEYPRESS_SPACEBAR
+                KeyAction.InsertNewLine,
+                KeyAction.PerformEditorAction,
+                -> AudioManager.FX_KEYPRESS_RETURN
                 else -> AudioManager.FX_KEYPRESS_STANDARD
             }
             audioManager.playSoundEffect(effect, -1f)

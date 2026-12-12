@@ -3,36 +3,30 @@
 ## 1. Input View Rendering Strategy Decision
 
 ### Options Evaluated
-1. **`ComposeView` inside `InputMethodService`**: Requires manually attaching `ViewTreeLifecycleOwner`, `ViewTreeViewModelStoreOwner`, and `ViewTreeSavedStateRegistryOwner` to the IME `Dialog` decor view, managing `WindowRecomposer` disposal across `onFinishInputView`/`onDestroy`, and paying Compose runtime slot-table overhead for ~35 rapidly invalidating key tiles during Shift and touch-press transitions.
-2. **Modular Custom Android View Architecture (Selected)**: Composes focused single-responsibility Views (`CallistoKeyboardView` → `KeyboardToolbarView` + `KeyboardGridView` → recycled `KeyTileView`s + `KeyboardIconRenderer` + `KeyboardTouchCoordinator` + `KeyboardFeedbackController`).
+1. **`ComposeView` inside `InputMethodService`**: Requires manually attaching `ViewTreeLifecycleOwner`, `ViewTreeViewModelStoreOwner`, and `ViewTreeSavedStateRegistryOwner` to the IME `Dialog` decor view, managing `WindowRecomposer` disposal across `onFinishInputView`/`onDestroy`, and incurring Compose slot-table overhead for ~35 rapidly invalidating key tiles.
+2. **Modular Custom Android View Architecture (Selected)**: Composes focused single-responsibility Views inside a `FrameLayout` root (`CallistoKeyboardView` → `KeyboardToolbarView` + `KeyboardGridView` → recycled `KeyTileView`s + `KeyPopupOverlayView` + `KeyboardIconRenderer` + `KeyboardTouchCoordinator` + `KeyboardFeedbackController`).
 
 ### Why Custom Views Were Selected for the IME Surface
-- **Fast Cold Startup**: Direct constructor inflation without Compose `WindowRecomposer` initialization keeps `onCreateInputView()` lightweight.
-- **Zero Allocation Rendering**: `KeyTileView` pre-allocates `Paint`, `RectF`, and `Path` instances; key press highlights and Shift casing transitions invalidate only dirty tiles.
-- **Deterministic Multi-Pointer Input**: `KeyboardTouchCoordinator` intercepts motion events at the grid level so overlapping two-thumb taps commit the earlier non-repeating key immediately when a second finger lands.
-- **OEM IME Window Stability**: Avoids `ViewTreeLifecycleOwner` crashes across diverse OEM `InputMethodService` window configurations.
-- **Accessibility**: Every `KeyTileView` sets `importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES`, `isClickable = true`, and an explicit `contentDescription` for TalkBack and UI automation.
-
-Meanwhile, the companion application (`:app`, `:feature:*`) uses **Jetpack Compose + Material 3**, and the Dashboard embeds `CallistoKeyboardView` via `AndroidView` (`CallistoKeyboardPreview`) so the preview matches the real IME pixel-for-pixel.
+- **Zero-Allocation Drawing**: `KeyTileView`, `KeyboardToolbarView`, `KeyPopupOverlayView`, and `KeyboardIconRenderer` pre-allocate `Paint`, `RectF`, `Path`, and share process-wide cached `Typeface` instances (`CallistoTypefaces`).
+- **Layout Identity Fast-Path**: `KeyboardGridView.renderLayout` checks reference equality (`if (layoutModel === newLayout) return`) so transient popup hovers, cursor updates, and visibility transitions skip tile rebinding completely.
+- **Deterministic Multi-Pointer & Gesture Routing**: `KeyboardTouchCoordinator` delegates timing to coroutine-based `KeyGestureHandler` (`LongPressHandler` + `RepeatHandler`), handles overlapping two-thumb taps, slide-to-select popups, and Spacebar horizontal cursor dragging.
+- **Edge-to-Edge Safe Insets & Accessibility**: `CallistoKeyboardView` applies bottom `WindowInsetsCompat.Type.navigationBars()` padding, while `KeyTileView` and `KeyboardToolbarView` configure `AccessibilityDelegateCompat` `Button` roles, `stateDescription`, and `ACTION_LONG_CLICK` support.
 
 ## 2. IME Lifecycle (`CallistoKeyboardService`)
 
-1. `onCreate()`: Initializes `SupervisorJob` service scope, `AndroidInputConnectionHandler`, and `KeyboardEventProcessor`; subscribes to `ObserveKeyboardPreferencesUseCase` and `eventProcessor.state`.
-2. `onCreateInputView()`: Instantiates `CallistoKeyboardView`, attaches key/long-press/repeat callbacks, applies current theme & configuration.
-3. `onStartInput(attribute, restarting)`: Classifies `EditorInfo` via `EditorInfoMapper` → `InputTypeClassifier`, updates `KeyboardEventProcessor` mode (`ALPHABET`, `NUMBER_PAD`, or `PHONE_PAD`) and `ShiftState`.
-4. `onStartInputView(info, restarting)`: Refreshes editor context, theme tokens, and rendered layout before the IME window becomes visible.
-5. `onFinishInputView(finishingInput)`: Cancels all active touch timers, repeat loops, and pressed visuals via `cancelActiveTouches()`.
-6. `onUpdateSelection(...)`: Lifecycle-compliant override; Phase 1 performs zero text capture or learning.
-7. `onConfigurationChanged(newConfig)`: Cancels active touches and triggers re-layout for portrait/landscape adaptation.
-8. `onDestroy()`: Cancels active touches, nulls view reference, and cancels `serviceScope`.
+1. `onCreate()`: Initializes `SupervisorJob` `serviceScope`, `AndroidInputConnectionBridge`, `TextEditingController`, `KeyActionDispatcher`, `KeyEventProcessor`, and `HardwareKeyHandler`; observes `ObserveKeyboardPreferencesUseCase` and `eventProcessor.state`.
+2. `onCreateInputView()`: Instantiates `CallistoKeyboardView(this, externalScope = serviceScope)` and connects `onKeyboardEvent = { eventProcessor.process(it) }`.
+3. `onStartInput(attribute, restarting)`: Cancels active touches and dispatches `KeyboardEvent.SessionStarted(EditorInfoMapper.map(attribute), restarting)`.
+4. `onStartInputView(info, restarting)`: Dispatches `SessionStarted` + `SessionVisible` and refreshes theme/layout before display.
+5. `onFinishInputView(finishingInput)`: Calls `cancelActiveTouches()` (cancelling all coroutine repeat/long-press jobs) and dispatches `KeyboardEvent.SessionFinished`.
+6. `onUpdateSelection(...)`: Dispatches `KeyboardEvent.SelectionChanged(newSelStart, newSelEnd)` so `CursorController` and `SelectionController` track live cursor positions without extracting or logging text.
+7. `onKeyDown` / `onKeyUp`: Filters out soft-keyboard synthetic events (`FLAG_SOFT_KEYBOARD`) and routes physical keyboard events to `HardwareKeyHandler` without duplicating printable text commits.
+8. `onConfigurationChanged(newConfig)`: Cancels active touches and triggers re-layout for orientation/density changes.
+9. `onDestroy()`: Cancels active touches, nulls `keyboardView`, and cancels `serviceScope`.
 
-## 3. InputConnection Safety & Editor Compatibility
+## 3. InputConnection Safety (`AndroidInputConnectionBridge`)
 
-`AndroidInputConnectionHandler` wraps all `InputConnection` calls in null-safe `runCatching` guards:
-- **Selection deletion**: Backspace checks `getSelectedText(0)`; if non-empty, replaces selection with `commitText("", 1)` instead of deleting surrounding characters.
-- **Surrogate-pair deletion**: Reads at most 2 UTF-16 code units via `getTextBeforeCursor(2, 0)` strictly in-memory (never logged or stored) and deletes 2 code units when `Character.isSurrogatePair` is true.
-- **Raw key fallback**: When `EditorInfo.inputType == TYPE_NULL` (`RAW_KEY_INPUT`) or `deleteSurroundingText` returns `false`, dispatches `KEYCODE_DEL` / `KEYCODE_ENTER` via `sendKeyEvent` (`ACTION_DOWN` + `ACTION_UP`).
-- **IME Actions**: Maps `IME_ACTION_GO/SEARCH/SEND/NEXT/DONE/PREVIOUS` to `performEditorAction`; respects `IME_FLAG_NO_ENTER_ACTION` and multi-line editors by inserting `\n` instead of submitting prematurely.
+`AndroidInputConnectionBridge` wraps every `InputConnection` call (`commitText`, `deleteSurroundingText`, `deleteSurroundingTextInCodePoints`, `getTextBeforeCursor`, `getTextAfterCursor`, `getSelectedText`, `setSelection`, `sendKeyEvent`, `performEditorAction`) in null-safe `runCatching` guards and never logs user text or retrieved surrounding characters.
 
 ## 4. Manifest & Subtype Registration
 

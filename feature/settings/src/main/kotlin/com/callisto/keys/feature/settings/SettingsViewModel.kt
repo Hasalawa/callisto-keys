@@ -4,41 +4,77 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.domain.usecase.ResetCustomizationToDefaultsUseCase
+import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
+import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
+import com.callisto.keys.domain.usecase.UpdateFontScalePresetUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
+import com.callisto.keys.domain.usecase.UpdateHapticStrengthUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyPressPreviewEnabledUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyShapePresetUseCase
+import com.callisto.keys.domain.usecase.UpdateKeySizePresetUseCase
+import com.callisto.keys.domain.usecase.UpdateKeySpacingPresetUseCase
 import com.callisto.keys.domain.usecase.UpdateKeyboardHeightUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyboardWidthPercentUseCase
 import com.callisto.keys.domain.usecase.UpdatePhoneticCommitTopSuggestionOnSpaceUseCase
 import com.callisto.keys.domain.usecase.UpdateRememberLastLanguageUseCase
+import com.callisto.keys.domain.usecase.UpdateRememberSelectedThemeUseCase
 import com.callisto.keys.domain.usecase.UpdateSinhalaPhoneticEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateSoundFeedbackUseCase
+import com.callisto.keys.domain.usecase.UpdateSoundLevelUseCase
 import com.callisto.keys.domain.usecase.UpdateSuggestionsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateThemeModeUseCase
+import com.callisto.keys.keyboard.theme.manager.ThemeManager
+import com.callisto.keys.keyboard.theme.model.BuiltInThemes
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
+import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class SettingsCategory(val displayName: String) {
+    ALL("All"),
+    APPEARANCE("Appearance"),
+    TYPING("Typing"),
+    LANGUAGES("Languages"),
+    PERSONALIZATION("Personal"),
+}
+
 data class SettingsUiState(
     val isLoading: Boolean = true,
+    val selectedCategory: SettingsCategory = SettingsCategory.ALL,
     val preferences: KeyboardPreferences = KeyboardPreferences(),
+    val activeTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight,
+    val statusMessage: String? = null,
     val errorMessage: String? = null,
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     observeKeyboardPreferences: ObserveKeyboardPreferencesUseCase,
+    private val themeManager: ThemeManager,
+    private val backgroundImageImporter: BackgroundImageImporter,
     private val updateSoundFeedback: UpdateSoundFeedbackUseCase,
     private val updateHapticFeedback: UpdateHapticFeedbackUseCase,
     private val updateKeyboardHeight: UpdateKeyboardHeightUseCase,
@@ -50,6 +86,18 @@ class SettingsViewModel @Inject constructor(
     private val updateSuggestionsEnabled: UpdateSuggestionsEnabledUseCase,
     private val updateRememberLastLanguage: UpdateRememberLastLanguageUseCase,
     private val updatePhoneticCommitTopSuggestionOnSpace: UpdatePhoneticCommitTopSuggestionOnSpaceUseCase,
+    private val updateRememberSelectedTheme: UpdateRememberSelectedThemeUseCase,
+    private val updateCustomHeightDp: UpdateCustomHeightDpUseCase,
+    private val updateKeySizePreset: UpdateKeySizePresetUseCase,
+    private val updateKeySpacingPreset: UpdateKeySpacingPresetUseCase,
+    private val updateKeyboardWidthPercent: UpdateKeyboardWidthPercentUseCase,
+    private val updateKeyShapePreset: UpdateKeyShapePresetUseCase,
+    private val updateFontScalePreset: UpdateFontScalePresetUseCase,
+    private val updateKeyPressPreviewEnabled: UpdateKeyPressPreviewEnabledUseCase,
+    private val updateHapticStrength: UpdateHapticStrengthUseCase,
+    private val updateSoundLevel: UpdateSoundLevelUseCase,
+    private val updateCustomBackgroundImage: UpdateCustomBackgroundImageUseCase,
+    private val resetCustomizationToDefaults: ResetCustomizationToDefaultsUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -57,7 +105,10 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            observeKeyboardPreferences()
+            combine(
+                observeKeyboardPreferences(),
+                themeManager.activeTheme,
+            ) { prefs, theme -> prefs to theme }
                 .catch { error ->
                     _uiState.update {
                         it.copy(
@@ -66,12 +117,20 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { prefs ->
+                .collect { (prefs, theme) ->
                     _uiState.update {
-                        it.copy(isLoading = false, preferences = prefs)
+                        it.copy(
+                            isLoading = false,
+                            preferences = prefs,
+                            activeTheme = theme,
+                        )
                     }
                 }
         }
+    }
+
+    fun onCategorySelected(category: SettingsCategory) {
+        _uiState.update { it.copy(selectedCategory = category) }
     }
 
     fun onSoundToggled(enabled: Boolean) = runMutation {
@@ -82,8 +141,44 @@ class SettingsViewModel @Inject constructor(
         updateHapticFeedback(enabled)
     }
 
+    fun onSoundLevelSelected(level: SoundLevel) = runMutation {
+        updateSoundLevel(level)
+    }
+
+    fun onHapticStrengthSelected(strength: HapticStrength) = runMutation {
+        updateHapticStrength(strength)
+    }
+
     fun onHeightSelected(preset: KeyboardHeightPreset) = runMutation {
         updateKeyboardHeight(preset)
+    }
+
+    fun onCustomHeightChanged(heightDp: Int) = runMutation {
+        updateCustomHeightDp(heightDp)
+    }
+
+    fun onKeySizeSelected(preset: KeySizePreset) = runMutation {
+        updateKeySizePreset(preset)
+    }
+
+    fun onKeySpacingSelected(preset: KeySpacingPreset) = runMutation {
+        updateKeySpacingPreset(preset)
+    }
+
+    fun onKeyboardWidthChanged(widthPercent: Int) = runMutation {
+        updateKeyboardWidthPercent(widthPercent)
+    }
+
+    fun onKeyShapeSelected(preset: KeyShapePreset) = runMutation {
+        updateKeyShapePreset(preset)
+    }
+
+    fun onFontScaleSelected(preset: FontScalePreset) = runMutation {
+        updateFontScalePreset(preset)
+    }
+
+    fun onKeyPressPreviewToggled(enabled: Boolean) = runMutation {
+        updateKeyPressPreviewEnabled(enabled)
     }
 
     fun onDefaultLayoutSelected(layout: DefaultKeyboardLayout) = runMutation {
@@ -118,8 +213,60 @@ class SettingsViewModel @Inject constructor(
         updatePhoneticCommitTopSuggestionOnSpace(enabled)
     }
 
+    fun onRememberSelectedThemeToggled(enabled: Boolean) = runMutation {
+        updateRememberSelectedTheme(enabled)
+    }
+
+    fun onGlobalBackgroundImagePicked(uriString: String) {
+        viewModelScope.launch {
+            val previousPath = _uiState.value.preferences.customBackgroundImagePath
+            when (val res = backgroundImageImporter.importFromUri(uriString)) {
+                is AppResult.Success -> {
+                    if (previousPath != null && previousPath != res.value) {
+                        backgroundImageImporter.deleteImportedImage(previousPath)
+                    }
+                    updateCustomBackgroundImage(
+                        path = res.value,
+                        overlayAlpha = _uiState.value.preferences.customBackgroundOverlayAlpha,
+                    )
+                    _uiState.update { it.copy(statusMessage = "Keyboard wallpaper updated", errorMessage = null) }
+                }
+                is AppResult.Failure -> _uiState.update { it.copy(errorMessage = res.message) }
+            }
+        }
+    }
+
+    fun onBackgroundOverlayAlphaChanged(alpha: Float) = runMutation {
+        updateCustomBackgroundImage(
+            path = _uiState.value.preferences.customBackgroundImagePath,
+            overlayAlpha = alpha,
+        )
+    }
+
+    fun onClearGlobalBackgroundImage() {
+        val prev = _uiState.value.preferences.customBackgroundImagePath
+        viewModelScope.launch {
+            backgroundImageImporter.deleteImportedImage(prev)
+            updateCustomBackgroundImage(null, 0.55f)
+            _uiState.update { it.copy(statusMessage = "Background image cleared", errorMessage = null) }
+        }
+    }
+
+    fun onRestoreAllDefaults() {
+        val prev = _uiState.value.preferences.customBackgroundImagePath
+        viewModelScope.launch {
+            backgroundImageImporter.deleteImportedImage(prev)
+            when (val res = resetCustomizationToDefaults()) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(statusMessage = "Restored default settings and theme", errorMessage = null)
+                }
+                is AppResult.Failure -> _uiState.update { it.copy(errorMessage = res.message) }
+            }
+        }
+    }
+
     fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, statusMessage = null) }
     }
 
     private fun runMutation(block: suspend () -> AppResult<Unit>) {

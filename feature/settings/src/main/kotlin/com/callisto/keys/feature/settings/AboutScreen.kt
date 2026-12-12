@@ -85,7 +85,7 @@ fun AboutScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Phase 1 Production-Ready Android Keyboard Foundation. Built with Clean Architecture, Jetpack Compose, Hilt, DataStore, and a low-latency native InputMethodService.",
+                text = "Offline-first Sinhala & English Android Input Method Editor. Built with Clean Architecture, Jetpack Compose, Hilt, Room, DataStore, and a low-latency custom View IME surface.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )
@@ -98,6 +98,19 @@ fun AboutScreen(
             InfoPair(label = "Application ID", value = "com.callisto.keys")
             InfoPair(label = "Minimum Android", value = "Android 8.0 (API 26)")
             InfoPair(label = "Developer", value = "Callisto Keys Engineering")
+            InfoPair(label = "Contact", value = "support@callistokeys.local")
+        }
+
+        CallistoSurfaceCard {
+            CallistoSectionHeader(title = "OPEN-SOURCE LIBRARIES")
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "• Jetpack Compose, Material 3, Navigation & DataStore (Apache 2.0)\n" +
+                    "• AndroidX Room, Core-KTX & Activity Result Photo Picker (Apache 2.0)\n" +
+                    "• Dagger Hilt & Kotlin Coroutines (Apache 2.0)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+            )
         }
 
         CallistoSurfaceCard {

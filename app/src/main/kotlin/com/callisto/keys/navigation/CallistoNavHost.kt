@@ -2,22 +2,37 @@ package com.callisto.keys.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.callisto.keys.BuildConfig
 import com.callisto.keys.MainAppUiState
 import com.callisto.keys.feature.dashboard.DashboardScreen
 import com.callisto.keys.feature.onboarding.OnboardingScreen
 import com.callisto.keys.feature.settings.AboutScreen
 import com.callisto.keys.feature.settings.SettingsScreen
+import com.callisto.keys.feature.themes.CustomThemeStudioScreen
+import com.callisto.keys.feature.themes.ThemeStoreScreen
 
 object CallistoRoutes {
     const val SPLASH = "splash"
     const val ONBOARDING = "onboarding"
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
+    const val THEME_STORE = "theme_store"
+    const val THEME_STUDIO = "theme_studio"
+    const val THEME_STUDIO_ROUTE = "theme_studio?themeId={themeId}&sourceId={sourceId}"
     const val ABOUT = "about"
+
+    fun studioRoute(themeId: String? = null, sourceId: String? = null): String {
+        val params = buildList {
+            if (!themeId.isNullOrBlank()) add("themeId=$themeId")
+            if (!sourceId.isNullOrBlank()) add("sourceId=$sourceId")
+        }
+        return if (params.isEmpty()) THEME_STUDIO else "$THEME_STUDIO?${params.joinToString("&")}"
+    }
 }
 
 @Composable
@@ -61,12 +76,48 @@ fun CallistoNavHost(
             DashboardScreen(
                 onOpenOnboarding = { navController.navigate(CallistoRoutes.ONBOARDING) },
                 onOpenSettings = { navController.navigate(CallistoRoutes.SETTINGS) },
+                onOpenThemeStore = { navController.navigate(CallistoRoutes.THEME_STORE) },
+                onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
             )
         }
 
         composable(CallistoRoutes.SETTINGS) {
             SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenThemeStore = { navController.navigate(CallistoRoutes.THEME_STORE) },
+                onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
+                onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
+            )
+        }
+
+        composable(CallistoRoutes.THEME_STORE) {
+            ThemeStoreScreen(
+                onBack = { navController.popBackStack() },
+                onCreateCustomTheme = { navController.navigate(CallistoRoutes.studioRoute()) },
+                onEditCustomTheme = { id -> navController.navigate(CallistoRoutes.studioRoute(themeId = id)) },
+                onCustomizeFromTheme = { sourceId ->
+                    navController.navigate(CallistoRoutes.studioRoute(sourceId = sourceId))
+                },
+            )
+        }
+
+        composable(
+            route = CallistoRoutes.THEME_STUDIO_ROUTE,
+            arguments = listOf(
+                navArgument("themeId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("sourceId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) {
+            CustomThemeStudioScreen(
                 onBack = { navController.popBackStack() },
             )
         }

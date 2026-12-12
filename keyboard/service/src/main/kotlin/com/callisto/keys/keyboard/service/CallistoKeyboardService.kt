@@ -27,12 +27,16 @@ import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
 import com.callisto.keys.keyboard.engine.state.KeyboardLanguageServices
 import com.callisto.keys.keyboard.presentation.CallistoKeyboardView
+import com.callisto.keys.keyboard.theme.model.BuiltInThemes
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
+import com.callisto.keys.keyboard.theme.repository.ThemeRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 private const val TAG = "CallistoKeyboardService"
@@ -64,6 +68,9 @@ class CallistoKeyboardService : InputMethodService() {
     lateinit var dictionaryRepository: SinhalaDictionaryRepository
 
     @Inject
+    lateinit var themeRepository: ThemeRepository
+
+    @Inject
     lateinit var dispatcherProvider: DispatcherProvider
 
     @Inject
@@ -79,6 +86,7 @@ class CallistoKeyboardService : InputMethodService() {
 
     private var keyboardView: CallistoKeyboardView? = null
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
+    private var latestTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight
     private var lastObservedNonSensitiveLanguage: LanguageMode = LanguageMode.ENGLISH
 
     override fun onCreate() {
@@ -106,26 +114,40 @@ class CallistoKeyboardService : InputMethodService() {
         )
 
         serviceScope.launch {
-            observeKeyboardPreferences().collectLatest { prefs ->
-                latestPreferences = prefs
-                lastObservedNonSensitiveLanguage = prefs.lastUsedLanguageMode
-                val config = KeyboardConfiguration(
-                    heightPreset = prefs.heightPreset,
-                    defaultLayout = prefs.defaultLayout,
-                    soundEnabled = prefs.soundEnabled,
-                    hapticEnabled = prefs.hapticEnabled,
-                    defaultLanguageMode = prefs.defaultLanguageMode,
-                    defaultSinhalaInputMethod = prefs.defaultSinhalaInputMethod,
-                    sinhalaPhoneticEnabled = prefs.sinhalaPhoneticEnabled,
-                    suggestionsEnabled = prefs.suggestionsEnabled,
-                    rememberLastLanguage = prefs.rememberLastLanguage,
-                    lastUsedLanguageMode = prefs.lastUsedLanguageMode,
-                    phoneticCommitTopSuggestionOnSpace = prefs.phoneticCommitTopSuggestionOnSpace,
-                )
-                eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
-                keyboardView?.applyTheme(prefs.themeMode)
-                keyboardView?.updateConfiguration(config)
-            }
+            combine(
+                observeKeyboardPreferences(),
+                themeRepository.observeActiveTheme(),
+            ) { prefs, theme -> prefs to theme }
+                .collectLatest { (prefs, theme) ->
+                    latestPreferences = prefs
+                    latestTheme = theme
+                    lastObservedNonSensitiveLanguage = prefs.lastUsedLanguageMode
+                    val config = KeyboardConfiguration(
+                        heightPreset = prefs.heightPreset,
+                        defaultLayout = prefs.defaultLayout,
+                        soundEnabled = prefs.soundEnabled,
+                        hapticEnabled = prefs.hapticEnabled,
+                        defaultLanguageMode = prefs.defaultLanguageMode,
+                        defaultSinhalaInputMethod = prefs.defaultSinhalaInputMethod,
+                        sinhalaPhoneticEnabled = prefs.sinhalaPhoneticEnabled,
+                        suggestionsEnabled = prefs.suggestionsEnabled,
+                        rememberLastLanguage = prefs.rememberLastLanguage,
+                        lastUsedLanguageMode = prefs.lastUsedLanguageMode,
+                        phoneticCommitTopSuggestionOnSpace = prefs.phoneticCommitTopSuggestionOnSpace,
+                        customHeightDp = prefs.customHeightDp,
+                        keySizePreset = prefs.keySizePreset,
+                        keySpacingPreset = prefs.keySpacingPreset,
+                        keyboardWidthPercent = prefs.keyboardWidthPercent,
+                        keyShapePreset = prefs.keyShapePreset,
+                        fontScalePreset = prefs.fontScalePreset,
+                        keyPressPreviewEnabled = prefs.keyPressPreviewEnabled,
+                        hapticStrength = prefs.hapticStrength,
+                        soundLevel = prefs.soundLevel,
+                    )
+                    eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
+                    keyboardView?.applyKeyboardTheme(theme, prefs)
+                    keyboardView?.updateConfiguration(config)
+                }
         }
 
         serviceScope.launch {
@@ -153,7 +175,7 @@ class CallistoKeyboardService : InputMethodService() {
             externalScope = serviceScope,
         ).apply {
             onKeyboardEvent = { event -> eventProcessor.process(event) }
-            applyTheme(latestPreferences.themeMode)
+            applyKeyboardTheme(latestTheme, latestPreferences)
             renderState(eventProcessor.state.value)
         }
         keyboardView = view
@@ -186,7 +208,7 @@ class CallistoKeyboardService : InputMethodService() {
             ),
         )
         eventProcessor.process(KeyboardEvent.SessionVisible)
-        keyboardView?.applyTheme(latestPreferences.themeMode)
+        keyboardView?.applyKeyboardTheme(latestTheme, latestPreferences)
         keyboardView?.renderState(eventProcessor.state.value)
     }
 
@@ -245,8 +267,16 @@ class CallistoKeyboardService : InputMethodService() {
         keyboardView?.requestLayout()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_BACKGROUND) {
+            keyboardView?.releaseCachedResources()
+        }
+    }
+
     override fun onDestroy() {
         keyboardView?.cancelActiveTouches()
+        keyboardView?.releaseCachedResources()
         keyboardView = null
         if (::serviceScope.isInitialized) {
             serviceScope.cancel()

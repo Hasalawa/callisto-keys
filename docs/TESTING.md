@@ -2,64 +2,69 @@
 
 ## 1. Automated Unit Tests
 
-Executed via:
+Executed after final edits via:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest :core:language:test :keyboard:engine:test :domain:test :core:common:test --console=plain
+.\gradlew.bat testDebugUnitTest :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test --console=plain
 ```
 
-All **57 unit tests** across **13 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
+All **64 unit tests** across **17 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
 
 | Module | Test Suites | Tests | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- | --- |
-| `:core:language` | `SinhalaTransliterationEngineTest` (6), `SinhalaDictionaryAndSuggestionsTest` (4) | 10 | 10 | 0 | 0 |
+| `:keyboard:theme` | `BuiltInThemesAndContrastTest` (1), `ThemeManagerTest` (4) | 5 | 5 | 0 | 0 |
+| `:core:language` | `SinhalaDictionaryAndSuggestionsTest` (4), `SinhalaTransliterationEngineTest` (6) | 10 | 10 | 0 | 0 |
 | `:keyboard:engine` | `InputClassificationTest` (5), `KeyboardLayoutEngineTest` (5), `KeyboardStateReducerTest` (7), `KeyEventProcessorAndGestureTest` (5), `MultilingualTypingFlowTest` (7), `TextEditingControllersTest` (6), `UnicodeGraphemeAnalyzerTest` (8) | 43 | 43 | 0 | 0 |
 | `:data` | `KeyboardPreferencesRepositoryImplTest` | 1 | 1 | 0 | 0 |
 | `:feature:onboarding` | `OnboardingViewModelTest` | 1 | 1 | 0 | 0 |
 | `:feature:dashboard` | `DashboardViewModelTest` | 1 | 1 | 0 | 0 |
 | `:feature:settings` | `SettingsViewModelTest` | 1 | 1 | 0 | 0 |
+| `:feature:themes` | `ThemeStoreViewModelTest` (1), `CustomThemeStudioViewModelTest` (1) | 2 | 2 | 0 | 0 |
 
-### Key Phase 3 Behaviors Covered by Unit Tests
-- **Sinhala Phonetic Transliteration (`SinhalaTransliterationEngineTest`, `MultilingualTypingFlowTest`)**: Verified exact outputs for `amma → අම්මා`, `api → අපි`, `mama → මම`, `oyata → ඔයාට`, `kohomada → කොහොමද`, `sinhala → සිංහල`, `gedara → ගෙදර`, `hari → හරි`, `yanawa → යනවා`, progressive composing updates, Rakaransaya/conjuncts (`ක්‍රම`, `ප්‍රශ්න`, `ශ්‍රී`), `nangi` / `malli`, Backspace recalculation during composition, and post-commit grapheme deletion.
-- **Offline Dictionary & Suggestions (`SinhalaDictionaryAndSuggestionsTest`)**: Verified `PrefixTrieDictionary` ranking, Sinhala Direct prefix matching, candidate suppression when disabled or in English mode, and dynamic entry insertion.
-- **Sinhala Unicode Safety (`UnicodeGraphemeAnalyzerTest`)**: Verified consonant + vowel signs (`මා`), `ZWJ` conjuncts (`ශ්‍රී`, `ක්‍ර`), `ZWNJ` breaks, emoji adjacent to Sinhala clusters (`මම 😀`, `😀මා`), and cursor movement across Sinhala graphemes.
-- **Multilingual Mode & Security (`MultilingualTypingFlowTest`, `SettingsViewModelTest`)**: Verified `මම today office යනවා.` mixed sentence flow without text loss, Sinhala Direct 2-page shift + candidate selection, field-switching composing reset, multiline Enter handling, password-field transliteration/suggestion blocking, and DataStore language preferences.
+### Key Phase 4 & Regression Coverage
+- **Theme Engine & Contrast (`BuiltInThemesAndContrastTest`, `ThemeManagerTest`)**: Verifies all 10 built-in themes pass WCAG contrast validation, built-in immutability when saving overrides, validation bounds checks, duplication, deletion, and fallback to `Callisto Midnight`.
+- **Theme Store & Studio ViewModels (`ThemeStoreViewModelTest`, `CustomThemeStudioViewModelTest`)**: Verifies category/search filtering, custom theme creation/persistence, contrast auto-fix, background style switching, and reset/delete flows.
+- **Settings & Preferences (`KeyboardPreferencesRepositoryImplTest`, `SettingsViewModelTest`)**: Verifies DataStore round-trips for theme selection, custom height (`180dp`–`320dp`), width (`85%`–`100%`), key size/spacing/shape, font scale, tap preview, haptic strength, sound level, and restore defaults.
+- **Multilingual & Core Engine (`SinhalaTransliterationEngineTest`, `SinhalaDictionaryAndSuggestionsTest`, `UnicodeGraphemeAnalyzerTest`, `MultilingualTypingFlowTest`)**: Verifies all Phase 2–3 layout, editing, Sinhala phonetic (`amma → අම්මා`, `api → අපි`, `mama → මම`, `oyata → ඔයාට`, `kohomada → කොහොමද`, `sinhala → සිංහල`, `gedara → ගෙදර`, `hari → හරි`), Sinhala Direct, and Unicode grapheme protections.
 
 ## 2. Static Analysis & Build Validation
 
-- **Android Lint (`.\gradlew.bat lintDebug`)**: Passed (`BUILD SUCCESSFUL`, **0 lint errors**; only Gradle dependency/API version warnings).
-- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk`.
+- **Android Lint**: Passed (`lintDebug` across all modules and post-edit `lintDebug` across `:app`, `:feature:themes`, and `:feature:settings` -> `BUILD SUCCESSFUL`, **0 lint errors**).
+- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`18,874,225` bytes).
 - **AndroidTest APKs**:
   - `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
   - `keyboard/presentation/build/outputs/apk/androidTest/debug/presentation-debug-androidTest.apk`
-- **Merged Manifest Audit**: `CallistoKeyboardService` registered with `BIND_INPUT_METHOD`, `exported="true"`, `android.view.InputMethod`, and `@xml/method` (`en_US` + `si_LK` subtypes); zero `INTERNET` or invasive permissions.
+- **Merged Manifest Audit**: `app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml` declares zero `INTERNET`, `READ_MEDIA_IMAGES`, or storage permissions; only `BIND_INPUT_METHOD` on `CallistoKeyboardService` and `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
 
 ## 3. Instrumentation Tests (Android 15 / API 35 x86_64 Emulator)
 
-Executed on an Android 15 (`android-35;google_apis;x86_64`, `1080x2400`, `420dpi`) emulator:
+Executed on `android-35;google_apis;x86_64` (`pixel_6`, `1080x2400`, `420dpi`, `hw.keyboard=no`):
 
 - **`:keyboard:presentation` (`CallistoKeyboardViewTest`)**:
   ```powershell
   adb shell am instrument -w -r com.callisto.keys.keyboard.presentation.test/androidx.test.runner.AndroidJUnitRunner
   ```
-  Result: **`OK (2 tests)` in `4.495s`**. Verifies Phase 2 touch/long-press/repeat/Shift/layout/accessibility behaviors AND Phase 3 toolbar language switching (`EN` / `සිං` / `සිං Ph`), live phonetic composing (`mama → මම`), candidate suggestion chip tapping, and `SinhalaDirectLayout` tile rendering + Unicode insertion (`ක`).
+  Result: **`OK (3 tests)` in `2.048s`**.
+  Verifies live application of `MinimalLight`, `Aurora`, `RoseGold`, and custom gradient `KeyboardTheme` instances across English, `SINHALA_PHONETIC`, and `SINHALA_DIRECT` layouts, custom height/width/shape/font-scale geometry, tap preview popup lifecycle (`VISIBLE` on `ACTION_DOWN`, `GONE` on `ACTION_UP`), plus Phase 2–3 touch, long-press, repeat, Shift/Caps Lock, cursor navigation, accessibility, and candidate chip behavior.
+
 - **`:app` (`CallistoAppInstrumentationTest` via `HiltTestRunner`)**:
   ```powershell
   adb shell am instrument -w -r com.callisto.keys.test/com.callisto.keys.HiltTestRunner
   ```
-  Result: **`OK (1 test)` in `11.452s`** (Splash → Onboarding → Dashboard → Settings persistence → About & Privacy).
+  Result: **`OK (1 test)` in `20.707s`**.
+  Exercises Splash → Onboarding → Dashboard → Theme Store (`Minimal Light`, `Aurora`) → Custom Theme Studio (creating & saving `"Instrumentation Neon"` in Room) → Dashboard → Settings (`Tall`, `Squared`, `Sound on keypress`) → Dashboard preview (`"Instrumentation Neon · Tall (284dp)"`) → About & Privacy (`"com.callisto.keys"`).
 
-## 4. Measured Performance & Live Multi-App Verification
+## 4. Measured Performance & Live Emulator Verification
 
-- **Measured Rendering Timings (`CallistoPerf` logcat tag on emulator)**:
-  - `cold_inflate_measure_ms = 1590.78 ms`
-  - `warm_inflate_measure_ms = 28.19 ms` (lazy-allocated suggestion strip + layout equality guard)
-  - `mode_switch_layout_ms = 27.91 ms`
-- **Live Verification Across 3 External Android Applications**:
-  1. **Files Search (`com.google.android.documentsui`)** — **Sinhala Phonetic (`සිං Ph`)**: Verified live `setComposingText` + suggestion strip rendering + Space commit inserting `කොහොමද සිංහල` (`\u0D9A\u0DDC\u0DC4\u0DDC\u0DB8\u0DAF \u0DC3\u0DD2\u0D82\u0DC4\u0DBD`) into `search_src_text`.
-  2. **Settings Search (`com.google.android.settings.intelligence`)** — **Sinhala Direct (`සිං`) + Unicode Backspace**: Tapped direct Sinhala keys `ම ම Space ග ෙ ද ර Space` followed by two Backspace taps (deleting trailing space and `ර`), leaving `මම ගෙද` (`\u0DB8\u0DB8 \u0D9C\u0DD9\u0DAF`).
-  3. **Contacts (`com.google.android.contacts`)** — **Mixed Sinhala + English (`සිං Ph` ↔ `EN` ↔ `සිං Ph`)**: Switched modes mid-input without erasing text and verified `මම today යනවා ` (`\u0DB8\u0DB8 today \u0DBA\u0DB1\u0DC0\u0DCF `) inside `First name` plus `PHONE_PAD` typing (`-6-6454964649`) in the Phone field and toolbar cursor navigation.
+- **Measured View Latency (`CallistoPerf` logcat tag on emulator)**:
+  - `cold_inflate_measure_ms = 7.3164 ms`
+  - `warm_inflate_measure_ms = 3.2584 ms`
+  - `warm_rebind_measure_ms = 0.148 ms` (live `KeyboardVisualTokens` swap + re-measure/layout)
+  - `mode_switch_layout_ms = 2.7613 ms`
+- **Live External App Verification (`com.callisto.keys/.keyboard.service.CallistoKeyboardService`)**:
+  - `ime enable` / `ime set` bound `CallistoKeyboardService` (`mCurMethodId=com.callisto.keys/.keyboard.service.CallistoKeyboardService`, `mBoundToMethod=true`, `mVisibleBound=true`, `mInputShown=true`).
+  - Launching Android Settings Search (`com.google.android.settings.intelligence`) connected `RemoteInputConnectionImpl` to `open_search_view_edit_text` and inserted live taps (`"aszakdk"`) into the external search box under the persisted `Tall (284dp)` configuration.
 - **Runtime Memory & Privacy Audit**:
-  - `adb shell dumpsys meminfo com.callisto.keys`: `TOTAL PSS: 101339` kB (~98.9 MB), `Views: 75`, `ViewRootImpl: 1`.
-  - `adb logcat -d -b crash`: 0 crashes for `com.callisto.keys`.
-  - `adb logcat -d -s CallistoKeyboardService:D InputConnBridge:W`: Only editor metadata (`field`, `action`, `sensitive`, `restarting`); zero typed characters logged.
+  - `adb shell dumpsys meminfo com.callisto.keys`: `TOTAL PSS: 114083` kB (~111.4 MB) with active IME + host process (`Views: 75`, `ViewRootImpl: 2`, `AppContexts: 8`).
+  - `adb logcat -d -b crash`: **0 crashes** for `com.callisto.keys`.
+  - `adb logcat -d -s CallistoKeyboardService:D InputConnBridge:W RoomThemeRepo:W KeyboardBgRenderer:W`: Logged only `onStartInput field=TEXT action=SEARCH sensitive=false restarting=false`; zero typed characters logged.

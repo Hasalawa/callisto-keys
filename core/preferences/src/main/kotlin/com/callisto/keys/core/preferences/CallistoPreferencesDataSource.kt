@@ -8,15 +8,23 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,6 +57,19 @@ object CallistoPreferenceKeys {
     val REMEMBER_LAST_LANGUAGE = booleanPreferencesKey("remember_last_language")
     val LAST_USED_LANGUAGE_MODE = stringPreferencesKey("last_used_language_mode")
     val PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE = booleanPreferencesKey("phonetic_commit_top_suggestion_on_space")
+    val SELECTED_THEME_ID = stringPreferencesKey("selected_theme_id")
+    val REMEMBER_SELECTED_THEME = booleanPreferencesKey("remember_selected_theme")
+    val CUSTOM_HEIGHT_DP = intPreferencesKey("custom_height_dp")
+    val KEY_SIZE_PRESET = stringPreferencesKey("key_size_preset")
+    val KEY_SPACING_PRESET = stringPreferencesKey("key_spacing_preset")
+    val KEYBOARD_WIDTH_PERCENT = intPreferencesKey("keyboard_width_percent")
+    val KEY_SHAPE_PRESET = stringPreferencesKey("key_shape_preset")
+    val FONT_SCALE_PRESET = stringPreferencesKey("font_scale_preset")
+    val KEY_PRESS_PREVIEW_ENABLED = booleanPreferencesKey("key_press_preview_enabled")
+    val HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
+    val SOUND_LEVEL = stringPreferencesKey("sound_level")
+    val CUSTOM_BACKGROUND_IMAGE_PATH = stringPreferencesKey("custom_background_image_path")
+    val CUSTOM_BACKGROUND_OVERLAY_ALPHA = floatPreferencesKey("custom_background_overlay_alpha")
 }
 
 /**
@@ -70,12 +91,26 @@ class CallistoPreferencesDataSource @Inject constructor(
             }
         }
         .map { prefs ->
+            val soundEnabled = prefs[CallistoPreferenceKeys.SOUND_ENABLED] ?: false
+            val hapticEnabled = prefs[CallistoPreferenceKeys.HAPTIC_ENABLED] ?: true
+            val resolvedHapticStrength = prefs[CallistoPreferenceKeys.HAPTIC_STRENGTH]?.let(HapticStrength::fromName)
+                ?: if (hapticEnabled) HapticStrength.MEDIUM else HapticStrength.OFF
+            val resolvedSoundLevel = prefs[CallistoPreferenceKeys.SOUND_LEVEL]?.let(SoundLevel::fromName)
+                ?: if (soundEnabled) SoundLevel.MEDIUM else SoundLevel.OFF
+            val legacyThemeMode = KeyboardThemeMode.fromName(prefs[CallistoPreferenceKeys.THEME_MODE])
+            val resolvedThemeId = prefs[CallistoPreferenceKeys.SELECTED_THEME_ID]
+                ?: if (legacyThemeMode == KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST) {
+                    "obsidian"
+                } else {
+                    "callisto_midnight"
+                }
+
             KeyboardPreferences(
-                soundEnabled = prefs[CallistoPreferenceKeys.SOUND_ENABLED] ?: false,
-                hapticEnabled = prefs[CallistoPreferenceKeys.HAPTIC_ENABLED] ?: true,
+                soundEnabled = soundEnabled,
+                hapticEnabled = hapticEnabled,
                 heightPreset = KeyboardHeightPreset.fromName(prefs[CallistoPreferenceKeys.HEIGHT_PRESET]),
                 defaultLayout = DefaultKeyboardLayout.fromName(prefs[CallistoPreferenceKeys.DEFAULT_LAYOUT]),
-                themeMode = KeyboardThemeMode.fromName(prefs[CallistoPreferenceKeys.THEME_MODE]),
+                themeMode = legacyThemeMode,
                 onboardingCompleted = prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] ?: false,
                 defaultLanguageMode = LanguageMode.fromName(prefs[CallistoPreferenceKeys.DEFAULT_LANGUAGE_MODE]),
                 defaultSinhalaInputMethod = SinhalaInputMethod.fromName(
@@ -89,19 +124,56 @@ class CallistoPreferencesDataSource @Inject constructor(
                 ),
                 phoneticCommitTopSuggestionOnSpace =
                     prefs[CallistoPreferenceKeys.PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE] ?: false,
+                selectedThemeId = resolvedThemeId,
+                rememberSelectedTheme = prefs[CallistoPreferenceKeys.REMEMBER_SELECTED_THEME] ?: true,
+                customHeightDp = prefs[CallistoPreferenceKeys.CUSTOM_HEIGHT_DP]?.coerceIn(180, 320),
+                keySizePreset = KeySizePreset.fromName(prefs[CallistoPreferenceKeys.KEY_SIZE_PRESET]),
+                keySpacingPreset = KeySpacingPreset.fromName(prefs[CallistoPreferenceKeys.KEY_SPACING_PRESET]),
+                keyboardWidthPercent = (prefs[CallistoPreferenceKeys.KEYBOARD_WIDTH_PERCENT] ?: 100).coerceIn(85, 100),
+                keyShapePreset = KeyShapePreset.fromName(prefs[CallistoPreferenceKeys.KEY_SHAPE_PRESET]),
+                fontScalePreset = FontScalePreset.fromName(prefs[CallistoPreferenceKeys.FONT_SCALE_PRESET]),
+                keyPressPreviewEnabled = prefs[CallistoPreferenceKeys.KEY_PRESS_PREVIEW_ENABLED] ?: true,
+                hapticStrength = resolvedHapticStrength,
+                soundLevel = resolvedSoundLevel,
+                customBackgroundImagePath = prefs[CallistoPreferenceKeys.CUSTOM_BACKGROUND_IMAGE_PATH],
+                customBackgroundOverlayAlpha = (prefs[CallistoPreferenceKeys.CUSTOM_BACKGROUND_OVERLAY_ALPHA] ?: 0.55f)
+                    .coerceIn(0.10f, 0.90f),
             )
         }
 
     suspend fun setSoundEnabled(enabled: Boolean) {
-        dataStore.edit { it[CallistoPreferenceKeys.SOUND_ENABLED] = enabled }
+        dataStore.edit {
+            it[CallistoPreferenceKeys.SOUND_ENABLED] = enabled
+            if (enabled) {
+                val cur = SoundLevel.fromName(it[CallistoPreferenceKeys.SOUND_LEVEL])
+                if (cur == SoundLevel.OFF) {
+                    it[CallistoPreferenceKeys.SOUND_LEVEL] = SoundLevel.MEDIUM.name
+                }
+            } else {
+                it[CallistoPreferenceKeys.SOUND_LEVEL] = SoundLevel.OFF.name
+            }
+        }
     }
 
     suspend fun setHapticEnabled(enabled: Boolean) {
-        dataStore.edit { it[CallistoPreferenceKeys.HAPTIC_ENABLED] = enabled }
+        dataStore.edit {
+            it[CallistoPreferenceKeys.HAPTIC_ENABLED] = enabled
+            if (enabled) {
+                val cur = HapticStrength.fromName(it[CallistoPreferenceKeys.HAPTIC_STRENGTH])
+                if (cur == HapticStrength.OFF) {
+                    it[CallistoPreferenceKeys.HAPTIC_STRENGTH] = HapticStrength.MEDIUM.name
+                }
+            } else {
+                it[CallistoPreferenceKeys.HAPTIC_STRENGTH] = HapticStrength.OFF.name
+            }
+        }
     }
 
     suspend fun setHeightPreset(preset: KeyboardHeightPreset) {
-        dataStore.edit { it[CallistoPreferenceKeys.HEIGHT_PRESET] = preset.name }
+        dataStore.edit {
+            it[CallistoPreferenceKeys.HEIGHT_PRESET] = preset.name
+            it.remove(CallistoPreferenceKeys.CUSTOM_HEIGHT_DP)
+        }
     }
 
     suspend fun setDefaultLayout(layout: DefaultKeyboardLayout) {
@@ -109,7 +181,13 @@ class CallistoPreferencesDataSource @Inject constructor(
     }
 
     suspend fun setThemeMode(mode: KeyboardThemeMode) {
-        dataStore.edit { it[CallistoPreferenceKeys.THEME_MODE] = mode.name }
+        dataStore.edit {
+            it[CallistoPreferenceKeys.THEME_MODE] = mode.name
+            it[CallistoPreferenceKeys.SELECTED_THEME_ID] = when (mode) {
+                KeyboardThemeMode.CALLISTO_GRAPHITE -> "callisto_midnight"
+                KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST -> "obsidian"
+            }
+        }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
@@ -142,6 +220,88 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE] = enabled }
+    }
+
+    suspend fun setSelectedThemeId(themeId: String) {
+        dataStore.edit {
+            it[CallistoPreferenceKeys.SELECTED_THEME_ID] = themeId
+            if (themeId == "obsidian") {
+                it[CallistoPreferenceKeys.THEME_MODE] = KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST.name
+            } else if (themeId == "callisto_midnight") {
+                it[CallistoPreferenceKeys.THEME_MODE] = KeyboardThemeMode.CALLISTO_GRAPHITE.name
+            }
+        }
+    }
+
+    suspend fun setRememberSelectedTheme(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.REMEMBER_SELECTED_THEME] = enabled }
+    }
+
+    suspend fun setCustomHeightDp(heightDp: Int?) {
+        dataStore.edit {
+            if (heightDp == null) {
+                it.remove(CallistoPreferenceKeys.CUSTOM_HEIGHT_DP)
+            } else {
+                it[CallistoPreferenceKeys.CUSTOM_HEIGHT_DP] = heightDp.coerceIn(180, 320)
+            }
+        }
+    }
+
+    suspend fun setKeySizePreset(preset: KeySizePreset) {
+        dataStore.edit { it[CallistoPreferenceKeys.KEY_SIZE_PRESET] = preset.name }
+    }
+
+    suspend fun setKeySpacingPreset(preset: KeySpacingPreset) {
+        dataStore.edit { it[CallistoPreferenceKeys.KEY_SPACING_PRESET] = preset.name }
+    }
+
+    suspend fun setKeyboardWidthPercent(widthPercent: Int) {
+        dataStore.edit { it[CallistoPreferenceKeys.KEYBOARD_WIDTH_PERCENT] = widthPercent.coerceIn(85, 100) }
+    }
+
+    suspend fun setKeyShapePreset(preset: KeyShapePreset) {
+        dataStore.edit { it[CallistoPreferenceKeys.KEY_SHAPE_PRESET] = preset.name }
+    }
+
+    suspend fun setFontScalePreset(preset: FontScalePreset) {
+        dataStore.edit { it[CallistoPreferenceKeys.FONT_SCALE_PRESET] = preset.name }
+    }
+
+    suspend fun setKeyPressPreviewEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.KEY_PRESS_PREVIEW_ENABLED] = enabled }
+    }
+
+    suspend fun setHapticStrength(strength: HapticStrength) {
+        dataStore.edit {
+            it[CallistoPreferenceKeys.HAPTIC_STRENGTH] = strength.name
+            it[CallistoPreferenceKeys.HAPTIC_ENABLED] = strength != HapticStrength.OFF
+        }
+    }
+
+    suspend fun setSoundLevel(level: SoundLevel) {
+        dataStore.edit {
+            it[CallistoPreferenceKeys.SOUND_LEVEL] = level.name
+            it[CallistoPreferenceKeys.SOUND_ENABLED] = level != SoundLevel.OFF
+        }
+    }
+
+    suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float) {
+        dataStore.edit {
+            if (path.isNullOrBlank()) {
+                it.remove(CallistoPreferenceKeys.CUSTOM_BACKGROUND_IMAGE_PATH)
+            } else {
+                it[CallistoPreferenceKeys.CUSTOM_BACKGROUND_IMAGE_PATH] = path
+            }
+            it[CallistoPreferenceKeys.CUSTOM_BACKGROUND_OVERLAY_ALPHA] = overlayAlpha.coerceIn(0.10f, 0.90f)
+        }
+    }
+
+    suspend fun resetCustomizationToDefaults() {
+        dataStore.edit { prefs ->
+            val onboardingDone = prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] ?: false
+            prefs.clear()
+            prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] = onboardingDone
+        }
     }
 }
 

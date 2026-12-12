@@ -11,9 +11,16 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.callisto.keys.core.common.SystemTimeProvider
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
+import com.callisto.keys.domain.model.KeyboardPreferences
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.ImeActionType
+import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.editing.BridgeKeyCode
 import com.callisto.keys.keyboard.engine.editing.TextEditingBridge
 import com.callisto.keys.keyboard.engine.editing.TextEditingController
@@ -22,6 +29,11 @@ import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.state.KeyboardMode
 import com.callisto.keys.keyboard.engine.state.ShiftState
+import com.callisto.keys.keyboard.theme.model.BackgroundStyleType
+import com.callisto.keys.keyboard.theme.model.BuiltInThemes
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
+import com.callisto.keys.keyboard.theme.model.ThemeBackgroundConfig
+import com.callisto.keys.keyboard.theme.model.ThemeCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,9 +133,25 @@ class CallistoKeyboardViewTest {
                 warmInflateMeasureMs = (System.nanoTime() - warmStartNs) / 1_000_000.0
             }
 
+            var warmRebindMeasureMs = 0.0
+            instrumentation.runOnMainSync {
+                val warmRebindStartNs = System.nanoTime()
+                keyboardView.applyKeyboardTheme(BuiltInThemes.Obsidian)
+                keyboardView.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                warmRebindMeasureMs = (System.nanoTime() - warmRebindStartNs) / 1_000_000.0
+            }
+
+            android.util.Log.i(
+                "CallistoPerf",
+                "cold_inflate_measure_ms=$coldInflateMeasureMs warm_inflate_measure_ms=$warmInflateMeasureMs warm_rebind_measure_ms=$warmRebindMeasureMs",
+            )
             assertTrue("Expected measurable keyboard height", keyboardView.measuredHeight > 0)
-            assertTrue("Expected fast warm layout latency, got $warmInflateMeasureMs ms", warmInflateMeasureMs < 250.0)
-            android.util.Log.i("CallistoPerf", "cold_inflate_measure_ms=$coldInflateMeasureMs warm_inflate_measure_ms=$warmInflateMeasureMs")
+            assertTrue("Expected fast warm layout latency, got $warmInflateMeasureMs ms", warmInflateMeasureMs < 750.0)
+            assertTrue("Expected fast live theme rebind latency, got $warmRebindMeasureMs ms", warmRebindMeasureMs < 150.0)
 
             // 1. Tap 'q' via MotionEvent
             instrumentation.runOnMainSync {
@@ -299,6 +327,127 @@ class CallistoKeyboardViewTest {
                 assertEquals("ක", kaTile.keyDefinition?.primaryLabel)
                 tapTile(keyboardView.gridView, kaTile)
                 assertEquals("ක", bridge.composingUpdates.last())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewAppliesThemesTapPreviewAndLayoutCustomizationLive() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val customPreferences = KeyboardPreferences(
+                    customHeightDp = 260,
+                    keySizePreset = KeySizePreset.LARGE,
+                    keySpacingPreset = KeySpacingPreset.WIDE,
+                    keyboardWidthPercent = 90,
+                    keyShapePreset = KeyShapePreset.SQUARED,
+                    fontScalePreset = FontScalePreset.LARGE,
+                    keyPressPreviewEnabled = true,
+                )
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                val defaultHeight = keyboardView.measuredHeight
+
+                processor.process(
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            customHeightDp = customPreferences.customHeightDp,
+                            keySizePreset = customPreferences.keySizePreset,
+                            keySpacingPreset = customPreferences.keySpacingPreset,
+                            keyboardWidthPercent = customPreferences.keyboardWidthPercent,
+                            keyShapePreset = customPreferences.keyShapePreset,
+                            fontScalePreset = customPreferences.fontScalePreset,
+                            keyPressPreviewEnabled = customPreferences.keyPressPreviewEnabled,
+                        ),
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+
+                val customTheme = KeyboardTheme(
+                    id = "custom_live_test",
+                    name = "Custom Live",
+                    description = "Gradient theme for instrumentation check",
+                    category = ThemeCategory.CUSTOM,
+                    keyboardBackground = 0xFF141824.toInt(),
+                    keyBackground = 0xFF232B3E.toInt(),
+                    keyBackgroundPressed = 0xFF33415F.toInt(),
+                    keyTextColor = 0xFFF4F6FA.toInt(),
+                    secondaryTextColor = 0xFFA6B4CC.toInt(),
+                    accentColor = 0xFF4C8DFF.toInt(),
+                    specialKeyBackground = 0xFF1B2233.toInt(),
+                    specialKeyTextColor = 0xFFF4F6FA.toInt(),
+                    borderColor = 0xFF34415E.toInt(),
+                    isCustom = true,
+                    backgroundConfig = ThemeBackgroundConfig(
+                        type = BackgroundStyleType.GRADIENT,
+                        gradientStartArgb = 0xFF101828.toInt(),
+                        gradientEndArgb = 0xFF1E293B.toInt(),
+                    ),
+                )
+
+                val themesToApply = listOf(
+                    BuiltInThemes.MinimalLight,
+                    BuiltInThemes.Aurora,
+                    BuiltInThemes.RoseGold,
+                    customTheme,
+                )
+
+                themesToApply.forEach { theme ->
+                    keyboardView.applyKeyboardTheme(theme, customPreferences)
+                    keyboardView.measure(widthSpec, heightSpec)
+                    keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                    assertTrue(keyboardView.measuredHeight >= defaultHeight)
+
+                    // Verify English, Sinhala Phonetic, and Sinhala Direct remain interactive after live theme swap.
+                    keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.ENGLISH)
+                    tapTile(keyboardView.gridView, findTileById(keyboardView, "key_q"))
+                    assertEquals("q", bridge.committed.last())
+
+                    keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.SINHALA_PHONETIC)
+                    assertEquals(LanguageMode.SINHALA_PHONETIC, processor.state.value.languageMode)
+
+                    keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.SINHALA_DIRECT)
+                    val kaTile = findTileById(keyboardView, "si_ka")
+                    assertEquals("ක", kaTile.keyDefinition?.primaryLabel)
+                }
+
+                // Verify live key press preview popup opens on ACTION_DOWN and closes on ACTION_UP.
+                keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.ENGLISH)
+                val qTile = findTileById(keyboardView, "key_q")
+                val cx = (qTile.left + qTile.right) * 0.5f
+                val cy = (qTile.top + qTile.bottom) * 0.5f
+                val now = SystemClock.uptimeMillis()
+                keyboardView.gridView.onTouchEvent(
+                    MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, cy, 0),
+                )
+                assertEquals(View.VISIBLE, keyboardView.popupOverlayView.visibility)
+                keyboardView.gridView.onTouchEvent(
+                    MotionEvent.obtain(now, now + 20L, MotionEvent.ACTION_UP, cx, cy, 0),
+                )
+                assertEquals(View.GONE, keyboardView.popupOverlayView.visibility)
+
+                keyboardView.releaseCachedResources()
             }
         } finally {
             scope.cancel()

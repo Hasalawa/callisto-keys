@@ -1,15 +1,19 @@
 package com.callisto.keys.keyboard.presentation
 
 import android.content.Context
+import android.graphics.Canvas
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
+import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.state.KeyboardState
+import com.callisto.keys.keyboard.theme.model.BuiltInThemes
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,8 +21,8 @@ import kotlinx.coroutines.cancel
 
 /**
  * Root View container for Callisto Keys IME input view.
- * Hosts [KeyboardToolbarView], [KeyboardGridView], and [KeyPopupOverlayView] inside a safe-area-aware
- * container with zero Compose/Activity references.
+ * Hosts [KeyboardToolbarView], [KeyboardGridView], [KeyPopupOverlayView], and
+ * [KeyboardBackgroundRenderer] inside a safe-area-aware container with zero Compose/Activity references.
  */
 class CallistoKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -49,6 +53,9 @@ class CallistoKeyboardView @JvmOverloads constructor(
             ownedScope = it
         })
 
+    private val backgroundRenderer = KeyboardBackgroundRenderer(resources.displayMetrics.density)
+    private var currentTokens: KeyboardVisualTokens = KeyboardVisualTokens.fromKeyboardTheme(BuiltInThemes.CallistoMidnight)
+
     val toolbarView = KeyboardToolbarView(context)
     val popupOverlayView = KeyPopupOverlayView(context)
     val gridView = KeyboardGridView(
@@ -64,11 +71,22 @@ class CallistoKeyboardView @JvmOverloads constructor(
     }
 
     init {
-        val initialTokens = KeyboardVisualTokens.forTheme(KeyboardThemeMode.CALLISTO_GRAPHITE)
-        setBackgroundColor(initialTokens.keyboardBackgroundArgb)
+        setWillNotDraw(false)
 
         addView(bodyContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(popupOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        gridView.onTapPreviewChanged = { label, cxNorm, _ ->
+            if (label != null) {
+                val toolbarHeight = toolbarView.height.toFloat().coerceAtLeast(1f)
+                val gridTopNorm = toolbarHeight / height.toFloat().coerceAtLeast(1f)
+                val keyTopPx = toolbarView.height + (gridView.height * 0.25f)
+                val topNorm = (keyTopPx / height.toFloat().coerceAtLeast(1f)).coerceAtLeast(gridTopNorm)
+                popupOverlayView.showTapPreview(label, cxNorm, topNorm)
+            } else {
+                popupOverlayView.hideTapPreview()
+            }
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
             val navInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
@@ -78,7 +96,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             insets
         }
 
-        applyTokens(initialTokens)
+        applyTokens(currentTokens)
         renderState(KeyboardState())
     }
 
@@ -90,6 +108,13 @@ class CallistoKeyboardView @JvmOverloads constructor(
             ownedScope = freshScope
             gridView.attachScope(freshScope)
         }
+        if (!currentTokens.backgroundImagePath.isNullOrBlank()) {
+            backgroundRenderer.syncImageBackground(
+                imagePath = currentTokens.backgroundImagePath,
+                scope = activeScope,
+                onBitmapReady = { invalidate() },
+            )
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -99,12 +124,32 @@ class CallistoKeyboardView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    override fun onDraw(canvas: Canvas) {
+        backgroundRenderer.draw(canvas, width, height, currentTokens)
+        super.onDraw(canvas)
+    }
+
     fun applyTheme(themeMode: KeyboardThemeMode) {
         applyTokens(KeyboardVisualTokens.forTheme(themeMode))
     }
 
+    fun applyKeyboardTheme(
+        theme: KeyboardTheme,
+        preferences: KeyboardPreferences = KeyboardPreferences(),
+    ) {
+        applyTokens(KeyboardVisualTokens.fromKeyboardTheme(theme, preferences))
+    }
+
     fun applyTokens(tokens: KeyboardVisualTokens) {
-        setBackgroundColor(tokens.keyboardBackgroundArgb)
+        if (currentTokens != tokens) {
+            currentTokens = tokens
+            invalidate()
+        }
+        backgroundRenderer.syncImageBackground(
+            imagePath = tokens.backgroundImagePath,
+            scope = activeScope,
+            onBitmapReady = { invalidate() },
+        )
         toolbarView.applyTokens(tokens)
         gridView.applyTokens(tokens)
         popupOverlayView.applyTokens(tokens)
@@ -125,6 +170,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             suggestionsEnabled = state.configuration.suggestionsEnabled,
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
+        gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
@@ -132,6 +178,11 @@ class CallistoKeyboardView @JvmOverloads constructor(
 
     fun cancelActiveTouches() {
         gridView.cancelActiveTouches()
+        popupOverlayView.hideTapPreview()
         popupOverlayView.render(KeyboardState().interactionState)
+    }
+
+    fun releaseCachedResources() {
+        backgroundRenderer.release()
     }
 }

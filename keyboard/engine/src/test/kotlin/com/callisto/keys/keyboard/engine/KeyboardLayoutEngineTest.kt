@@ -117,6 +117,9 @@ class KeyboardLayoutEngineTest {
         assertFalse(badInsetLayout.validate().isSuccess)
 
         assertTrue(KeyboardConfiguration(heightPreset = KeyboardHeightPreset.TALL).validate().isSuccess)
+        assertTrue(KeyboardConfiguration(customHeightDp = 260, keyboardWidthPercent = 90).validate().isSuccess)
+        assertFalse(KeyboardConfiguration(customHeightDp = 120).validate().isSuccess)
+        assertFalse(KeyboardConfiguration(keyboardWidthPercent = 70).validate().isSuccess)
         assertFalse(KeyboardConfiguration(doubleTapShiftWindowMs = 10L).validate().isSuccess)
         assertFalse(KeyboardConfiguration(cursorSwipeStepDp = 2f).validate().isSuccess)
     }

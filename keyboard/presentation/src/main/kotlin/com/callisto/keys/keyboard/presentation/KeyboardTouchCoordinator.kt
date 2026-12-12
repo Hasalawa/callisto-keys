@@ -23,6 +23,7 @@ class KeyboardTouchCoordinator(
     private val popupIndexAt: (x: Float) -> Int,
     private val onFeedback: (KeyTileView, KeyAction) -> Unit,
     private val onEvent: (KeyboardEvent) -> Unit,
+    private val onTapPreview: (label: String?, centerXNorm: Float, topNorm: Float) -> Unit = { _, _, _ -> },
 ) {
     private var gestureHandler = KeyGestureHandler(scope)
     private val activePointers = LinkedHashMap<Int, ActivePointer>()
@@ -111,10 +112,28 @@ class KeyboardTouchCoordinator(
             }
 
             key.supportsCursorDrag || key.longPressOptions.isNotEmpty() || key.longPressAction != null -> {
+                showTapPreviewIfEligible(tile, key)
                 scheduleLongPressForPointer(pointerId, key)
             }
+
+            else -> showTapPreviewIfEligible(tile, key)
         }
         return true
+    }
+
+    private fun showTapPreviewIfEligible(tile: KeyTileView, key: KeyDefinition) {
+        if (config.keyPressPreviewEnabled &&
+            !key.supportsCursorDrag &&
+            !key.isRepeatable &&
+            key.primaryLabel.isNotEmpty() &&
+            key.primaryAction is KeyAction.CommitText
+        ) {
+            val gw = gridWidthProvider().toFloat().coerceAtLeast(1f)
+            val gh = gridHeightProvider().toFloat().coerceAtLeast(1f)
+            val cxNorm = ((tile.left + tile.right) * 0.5f) / gw
+            val topNorm = tile.top.toFloat() / gh
+            onTapPreview(key.primaryLabel, cxNorm, topNorm)
+        }
     }
 
     private fun handlePointerMove(event: MotionEvent): Boolean {
@@ -178,6 +197,11 @@ class KeyboardTouchCoordinator(
                 pointer.lastX = x
                 newTile.setKeyPressedState(true)
                 val newKey = newTile.keyDefinition
+                if (newKey != null) {
+                    showTapPreviewIfEligible(newTile, newKey)
+                } else {
+                    onTapPreview(null, 0.5f, 0.5f)
+                }
                 if (newKey != null && !newKey.isRepeatable &&
                     (newKey.supportsCursorDrag || newKey.longPressOptions.isNotEmpty() || newKey.longPressAction != null)
                 ) {
@@ -199,6 +223,7 @@ class KeyboardTouchCoordinator(
     private fun finalizePointerCommit(pointerId: Int) {
         val pointer = activePointers.remove(pointerId) ?: return
         pointer.tile.setKeyPressedState(false)
+        onTapPreview(null, 0.5f, 0.5f)
 
         val key = pointer.tile.keyDefinition
         if (key?.isRepeatable == true) {
@@ -245,6 +270,7 @@ class KeyboardTouchCoordinator(
                 }
 
                 key.longPressOptions.isNotEmpty() -> {
+                    onTapPreview(null, 0.5f, 0.5f)
                     val gw = gridWidthProvider().toFloat().coerceAtLeast(1f)
                     val gh = gridHeightProvider().toFloat().coerceAtLeast(1f)
                     val centerXNorm = ((current.tile.left + current.tile.right) * 0.5f) / gw
@@ -283,6 +309,7 @@ class KeyboardTouchCoordinator(
         for (pointer in values) {
             pointer.tile.setKeyPressedState(false)
         }
+        onTapPreview(null, 0.5f, 0.5f)
         onEvent(KeyboardEvent.CancelInteractions)
     }
 }

@@ -64,9 +64,11 @@ dependencies {
     implementation(project(":keyboard:engine"))
     implementation(project(":keyboard:presentation"))
     implementation(project(":keyboard:service"))
+    implementation(project(":keyboard:theme"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:dashboard"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:themes"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)

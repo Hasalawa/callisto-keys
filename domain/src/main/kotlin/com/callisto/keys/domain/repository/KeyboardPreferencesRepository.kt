@@ -2,11 +2,17 @@ package com.callisto.keys.domain.repository
 
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -28,4 +34,17 @@ interface KeyboardPreferencesRepository {
     suspend fun setRememberLastLanguage(enabled: Boolean): AppResult<Unit>
     suspend fun setLastUsedLanguageMode(mode: LanguageMode): AppResult<Unit>
     suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean): AppResult<Unit>
+    suspend fun setSelectedThemeId(themeId: String): AppResult<Unit>
+    suspend fun setRememberSelectedTheme(enabled: Boolean): AppResult<Unit>
+    suspend fun setCustomHeightDp(heightDp: Int?): AppResult<Unit>
+    suspend fun setKeySizePreset(preset: KeySizePreset): AppResult<Unit>
+    suspend fun setKeySpacingPreset(preset: KeySpacingPreset): AppResult<Unit>
+    suspend fun setKeyboardWidthPercent(widthPercent: Int): AppResult<Unit>
+    suspend fun setKeyShapePreset(preset: KeyShapePreset): AppResult<Unit>
+    suspend fun setFontScalePreset(preset: FontScalePreset): AppResult<Unit>
+    suspend fun setKeyPressPreviewEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit>
+    suspend fun setSoundLevel(level: SoundLevel): AppResult<Unit>
+    suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float): AppResult<Unit>
+    suspend fun resetCustomizationToDefaults(): AppResult<Unit>
 }

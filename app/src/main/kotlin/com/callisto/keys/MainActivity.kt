@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +35,21 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appState by mainViewModel.uiState.collectAsStateWithLifecycle()
-            CallistoTheme(themeMode = appState.themeMode) {
+            LaunchedEffect(appState.activeTheme.isLightTheme) {
+                val style = if (appState.activeTheme.isLightTheme) {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = style,
+                    navigationBarStyle = style,
+                )
+            }
+            CallistoTheme(
+                themeMode = appState.themeMode,
+                activeTheme = appState.activeTheme,
+            ) {
                 CallistoNavHost(appState = appState)
             }
         }

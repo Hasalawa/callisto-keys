@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:language"))
     implementation(project(":core:preferences"))
     implementation(project(":domain"))
+    implementation(project(":keyboard:theme"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.room.runtime)

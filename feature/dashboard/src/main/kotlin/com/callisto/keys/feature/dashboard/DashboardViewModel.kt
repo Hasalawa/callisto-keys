@@ -6,6 +6,9 @@ import com.callisto.keys.domain.model.ImeActivationState
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.usecase.GetImeActivationStateUseCase
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.keyboard.theme.model.BuiltInThemes
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
+import com.callisto.keys.keyboard.theme.repository.ThemeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +23,7 @@ data class DashboardUiState(
     val isLoading: Boolean = true,
     val activationState: ImeActivationState = ImeActivationState(isEnabled = false, isSelected = false),
     val preferences: KeyboardPreferences = KeyboardPreferences(),
+    val activeTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight,
     val errorMessage: String? = null,
 )
 
@@ -27,6 +31,7 @@ data class DashboardUiState(
 class DashboardViewModel @Inject constructor(
     private val getImeActivationState: GetImeActivationStateUseCase,
     observeKeyboardPreferences: ObserveKeyboardPreferencesUseCase,
+    themeRepository: ThemeRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -39,8 +44,9 @@ class DashboardViewModel @Inject constructor(
             combine(
                 observeKeyboardPreferences(),
                 getImeActivationState.observe(),
-            ) { prefs, activation ->
-                prefs to activation
+                themeRepository.observeActiveTheme(),
+            ) { prefs, activation, activeTheme ->
+                Triple(prefs, activation, activeTheme)
             }
                 .catch { error ->
                     _uiState.update {
@@ -50,12 +56,13 @@ class DashboardViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { (prefs, activation) ->
+                .collect { (prefs, activation, activeTheme) ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             preferences = prefs,
                             activationState = activation,
+                            activeTheme = activeTheme,
                         )
                     }
                 }

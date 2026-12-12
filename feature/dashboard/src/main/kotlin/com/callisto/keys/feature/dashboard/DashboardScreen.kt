@@ -17,7 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +63,8 @@ import com.callisto.keys.keyboard.presentation.CallistoKeyboardPreview
 fun DashboardScreen(
     onOpenOnboarding: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenThemeStore: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
     onOpenAbout: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -101,6 +105,8 @@ fun DashboardScreen(
         },
         onOpenOnboarding = onOpenOnboarding,
         onOpenSettings = onOpenSettings,
+        onOpenThemeStore = onOpenThemeStore,
+        onOpenThemeStudio = onOpenThemeStudio,
         onOpenAbout = onOpenAbout,
         onDismissError = viewModel::clearError,
     )
@@ -113,6 +119,8 @@ internal fun DashboardContent(
     onSelectClick: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenThemeStore: () -> Unit,
+    onOpenThemeStudio: () -> Unit,
     onOpenAbout: () -> Unit,
     onDismissError: () -> Unit,
 ) {
@@ -146,7 +154,7 @@ internal fun DashboardContent(
                         color = palette.textPrimary,
                     )
                     Text(
-                        text = "Phase 1 · Offline-First IME",
+                        text = "Multilingual · Offline-First IME",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary,
                     )
@@ -289,7 +297,7 @@ internal fun DashboardContent(
         CallistoSurfaceCard {
             CallistoSectionHeader(
                 title = "LIVE KEYBOARD PREVIEW",
-                subtitle = "${uiState.preferences.themeMode.displayName} · ${uiState.preferences.heightPreset.displayName} (${uiState.preferences.heightPreset.keyboardBodyHeightDp}dp)",
+                subtitle = "${uiState.activeTheme.name} · ${uiState.preferences.heightPreset.displayName} (${uiState.preferences.effectiveHeightDp}dp)",
             )
             Spacer(modifier = Modifier.height(12.dp))
             CallistoKeyboardPreview(
@@ -297,16 +305,30 @@ internal fun DashboardContent(
                 heightPreset = uiState.preferences.heightPreset,
                 soundEnabled = uiState.preferences.soundEnabled,
                 hapticEnabled = uiState.preferences.hapticEnabled,
+                keyboardTheme = uiState.activeTheme,
+                preferences = uiState.preferences,
             )
         }
 
         CallistoSurfaceCard {
-            CallistoSectionHeader(title = "CONTROLS & INFO")
+            CallistoSectionHeader(title = "THEMES & CONTROLS")
             Spacer(modifier = Modifier.height(8.dp))
+            NavigationRow(
+                icon = Icons.Outlined.Palette,
+                title = "Theme Store",
+                subtitle = "Active: ${uiState.activeTheme.name} · 10 built-in + custom",
+                onClick = onOpenThemeStore,
+            )
+            NavigationRow(
+                icon = Icons.Outlined.Brush,
+                title = "Custom Theme Studio",
+                subtitle = "Design custom palettes, backgrounds & key shapes",
+                onClick = onOpenThemeStudio,
+            )
             NavigationRow(
                 icon = Icons.Outlined.Settings,
                 title = "Keyboard Settings",
-                subtitle = "Sound, haptics, height, layout & theme",
+                subtitle = "Appearance, haptics, sound, height & Sinhala preferences",
                 onClick = onOpenSettings,
             )
             NavigationRow(

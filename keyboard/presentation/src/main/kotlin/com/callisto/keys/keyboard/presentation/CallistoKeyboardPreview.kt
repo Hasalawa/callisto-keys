@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callisto.keys.core.common.SystemTimeProvider
 import com.callisto.keys.core.designsystem.LocalCallistoPalette
 import com.callisto.keys.domain.model.KeyboardHeightPreset
+import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.ImeActionType
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -26,10 +27,11 @@ import com.callisto.keys.keyboard.engine.editing.TextEditingController
 import com.callisto.keys.keyboard.engine.event.KeyActionDispatcher
 import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
+import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 
 /**
  * Interactive preview of [CallistoKeyboardView] rendered inside the Dashboard Compose screen.
- * Driven by the real [KeyEventProcessor] so layout switches, Shift/Caps Lock, and long-press
+ * Driven by the real [KeyEventProcessor] so layout switches, themes, and long-press
  * popups behave identically to the system IME.
  */
 @Composable
@@ -39,6 +41,13 @@ fun CallistoKeyboardPreview(
     soundEnabled: Boolean,
     hapticEnabled: Boolean,
     modifier: Modifier = Modifier,
+    keyboardTheme: KeyboardTheme? = null,
+    preferences: KeyboardPreferences = KeyboardPreferences(
+        heightPreset = heightPreset,
+        soundEnabled = soundEnabled,
+        hapticEnabled = hapticEnabled,
+        themeMode = themeMode,
+    ),
 ) {
     val palette = LocalCallistoPalette.current
     val scope = rememberCoroutineScope()
@@ -63,13 +72,35 @@ fun CallistoKeyboardPreview(
         )
     }
 
-    LaunchedEffect(heightPreset, soundEnabled, hapticEnabled) {
+    LaunchedEffect(
+        heightPreset,
+        soundEnabled,
+        hapticEnabled,
+        preferences.customHeightDp,
+        preferences.keySizePreset,
+        preferences.keySpacingPreset,
+        preferences.keyboardWidthPercent,
+        preferences.keyShapePreset,
+        preferences.fontScalePreset,
+        preferences.keyPressPreviewEnabled,
+        preferences.hapticStrength,
+        preferences.soundLevel,
+    ) {
         processor.process(
             KeyboardEvent.ConfigurationUpdated(
                 KeyboardConfiguration(
                     heightPreset = heightPreset,
                     soundEnabled = soundEnabled,
                     hapticEnabled = hapticEnabled,
+                    customHeightDp = preferences.customHeightDp,
+                    keySizePreset = preferences.keySizePreset,
+                    keySpacingPreset = preferences.keySpacingPreset,
+                    keyboardWidthPercent = preferences.keyboardWidthPercent,
+                    keyShapePreset = preferences.keyShapePreset,
+                    fontScalePreset = preferences.fontScalePreset,
+                    keyPressPreviewEnabled = preferences.keyPressPreviewEnabled,
+                    hapticStrength = preferences.hapticStrength,
+                    soundLevel = preferences.soundLevel,
                 ),
             ),
         )
@@ -92,7 +123,11 @@ fun CallistoKeyboardPreview(
                 }
             },
             update = { view ->
-                view.applyTheme(themeMode)
+                if (keyboardTheme != null) {
+                    view.applyKeyboardTheme(keyboardTheme, preferences)
+                } else {
+                    view.applyTheme(themeMode)
+                }
                 view.renderState(previewState)
             },
         )

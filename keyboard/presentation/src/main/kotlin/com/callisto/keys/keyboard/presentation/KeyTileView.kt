@@ -140,15 +140,19 @@ class KeyTileView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val cornerRadius = visualTokens.keyCornerRadiusDp * density
         val shadowDepth = visualTokens.keyShadowDepthDp * density
+        val maxCorner = minOf(w, h) * 0.45f
+        val cornerRadius = (visualTokens.keyCornerRadiusDp * density).coerceIn(0f, maxCorner)
         val pressInsetY = if (isKeyPressed) 1.0f * density else 0f
 
-        shadowRect.set(0f, shadowDepth, w, h)
-        faceRect.set(0f, pressInsetY, w, (h - shadowDepth + pressInsetY * 0.5f).coerceAtLeast(1f))
-
-        shadowPaint.color = visualTokens.keyShadowArgb
-        canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, shadowPaint)
+        if (shadowDepth > 0.15f) {
+            shadowRect.set(0f, shadowDepth, w, h)
+            shadowPaint.color = visualTokens.keyShadowArgb
+            canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, shadowPaint)
+            faceRect.set(0f, pressInsetY, w, (h - shadowDepth + pressInsetY * 0.5f).coerceAtLeast(1f))
+        } else {
+            faceRect.set(0f, pressInsetY, w, h)
+        }
 
         facePaint.color = resolveFaceColor(key.visualStyle, visualTokens, isKeyPressed)
         canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, facePaint)
@@ -232,6 +236,7 @@ class KeyTileView(
         visualTokens: KeyboardVisualTokens,
     ): Int = when (style) {
         KeyVisualStyle.ACCENT_ACTION -> 0xFFFFFFFF.toInt()
+        KeyVisualStyle.FUNCTIONAL -> visualTokens.specialKeyTextArgb
         else -> visualTokens.primaryTextArgb
     }
 }

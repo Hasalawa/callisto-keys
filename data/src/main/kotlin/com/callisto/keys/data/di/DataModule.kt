@@ -8,12 +8,17 @@ import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEng
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
 import com.callisto.keys.data.local.CallistoDatabase
+import com.callisto.keys.data.local.CustomThemeDao
+import com.callisto.keys.data.local.KeyboardBackgroundImageStorage
 import com.callisto.keys.data.local.SinhalaDictionaryDao
 import com.callisto.keys.data.repository.AndroidImeStatusRepository
 import com.callisto.keys.data.repository.KeyboardPreferencesRepositoryImpl
 import com.callisto.keys.data.repository.RoomSinhalaDictionaryRepository
+import com.callisto.keys.data.repository.RoomThemeRepository
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
+import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
+import com.callisto.keys.keyboard.theme.repository.ThemeRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -56,6 +61,18 @@ abstract class DataModule {
         impl: OfflineWordCandidateProvider,
     ): WordCandidateProvider
 
+    @Binds
+    @Singleton
+    abstract fun bindThemeRepository(
+        impl: RoomThemeRepository,
+    ): ThemeRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBackgroundImageImporter(
+        impl: KeyboardBackgroundImageStorage,
+    ): BackgroundImageImporter
+
     companion object {
         @Provides
         @Singleton
@@ -65,11 +82,17 @@ abstract class DataModule {
             context,
             CallistoDatabase::class.java,
             "callisto_keys.db",
-        ).build()
+        ).addMigrations(CallistoDatabase.MIGRATION_1_2)
+            .build()
 
         @Provides
         fun provideSinhalaDictionaryDao(
             database: CallistoDatabase,
         ): SinhalaDictionaryDao = database.sinhalaDictionaryDao()
+
+        @Provides
+        fun provideCustomThemeDao(
+            database: CallistoDatabase,
+        ): CustomThemeDao = database.customThemeDao()
     }
 }

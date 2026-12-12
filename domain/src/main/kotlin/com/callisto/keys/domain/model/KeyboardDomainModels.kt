@@ -115,6 +115,98 @@ enum class SinhalaInputMethod(val displayName: String) {
 }
 
 /**
+ * Relative keycap sizing preset balancing compact layouts with comfortable tap targets.
+ */
+enum class KeySizePreset(val displayName: String, val scaleFactor: Float) {
+    SMALL(displayName = "Small", scaleFactor = 0.90f),
+    MEDIUM(displayName = "Medium", scaleFactor = 1.00f),
+    LARGE(displayName = "Large", scaleFactor = 1.08f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): KeySizePreset =
+            entries.firstOrNull { it.name == value } ?: MEDIUM
+    }
+}
+
+/**
+ * Horizontal and vertical gap preset between adjacent keycaps.
+ */
+enum class KeySpacingPreset(val displayName: String, val gapMultiplier: Float) {
+    COMPACT(displayName = "Compact", gapMultiplier = 0.75f),
+    NORMAL(displayName = "Normal", gapMultiplier = 1.00f),
+    WIDE(displayName = "Wide", gapMultiplier = 1.35f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): KeySpacingPreset =
+            entries.firstOrNull { it.name == value } ?: NORMAL
+    }
+}
+
+/**
+ * Visual corner geometry preset applied to keyboard tiles.
+ */
+enum class KeyShapePreset(val displayName: String, val cornerRadiusDp: Float) {
+    SQUARED(displayName = "Squared", cornerRadiusDp = 2f),
+    SOFT_ROUNDED(displayName = "Soft", cornerRadiusDp = 6f),
+    ROUNDED(displayName = "Rounded", cornerRadiusDp = 10f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): KeyShapePreset =
+            entries.firstOrNull { it.name == value } ?: ROUNDED
+    }
+}
+
+/**
+ * Font size multiplier for keycap labels across English and Sinhala layouts.
+ */
+enum class FontScalePreset(val displayName: String, val scaleFactor: Float) {
+    SMALL(displayName = "Small", scaleFactor = 0.90f),
+    MEDIUM(displayName = "Medium", scaleFactor = 1.00f),
+    LARGE(displayName = "Large", scaleFactor = 1.15f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): FontScalePreset =
+            entries.firstOrNull { it.name == value } ?: MEDIUM
+    }
+}
+
+/**
+ * Tactile feedback strength applied to key interactions.
+ */
+enum class HapticStrength(val displayName: String) {
+    OFF(displayName = "Off"),
+    LIGHT(displayName = "Light"),
+    MEDIUM(displayName = "Medium"),
+    STRONG(displayName = "Strong"),
+    ;
+
+    companion object {
+        fun fromName(value: String?): HapticStrength =
+            entries.firstOrNull { it.name == value } ?: MEDIUM
+    }
+}
+
+/**
+ * Keypress audio volume preset routed through Android AudioManager.
+ */
+enum class SoundLevel(val displayName: String, val volume: Float) {
+    OFF(displayName = "Off", volume = 0f),
+    LOW(displayName = "Low", volume = 0.25f),
+    MEDIUM(displayName = "Medium", volume = 0.60f),
+    HIGH(displayName = "High", volume = 1.00f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): SoundLevel =
+            entries.firstOrNull { it.name == value } ?: OFF
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -131,7 +223,23 @@ data class KeyboardPreferences(
     val rememberLastLanguage: Boolean = true,
     val lastUsedLanguageMode: LanguageMode = LanguageMode.ENGLISH,
     val phoneticCommitTopSuggestionOnSpace: Boolean = false,
+    val selectedThemeId: String = "callisto_midnight",
+    val rememberSelectedTheme: Boolean = true,
+    val customHeightDp: Int? = null,
+    val keySizePreset: KeySizePreset = KeySizePreset.MEDIUM,
+    val keySpacingPreset: KeySpacingPreset = KeySpacingPreset.NORMAL,
+    val keyboardWidthPercent: Int = 100,
+    val keyShapePreset: KeyShapePreset = KeyShapePreset.ROUNDED,
+    val fontScalePreset: FontScalePreset = FontScalePreset.MEDIUM,
+    val keyPressPreviewEnabled: Boolean = true,
+    val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
+    val soundLevel: SoundLevel = SoundLevel.OFF,
+    val customBackgroundImagePath: String? = null,
+    val customBackgroundOverlayAlpha: Float = 0.55f,
 ) {
+    val effectiveHeightDp: Int
+        get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)
+
     /**
      * Resolves the initial [LanguageMode] when a new non-password input session starts.
      */

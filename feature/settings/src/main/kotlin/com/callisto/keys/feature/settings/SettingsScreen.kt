@@ -1,5 +1,8 @@
 package com.callisto.keys.feature.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,7 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,12 +32,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,34 +48,75 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.callisto.keys.core.designsystem.CallistoSectionHeader
 import com.callisto.keys.core.designsystem.CallistoSurfaceCard
 import com.callisto.keys.core.designsystem.LocalCallistoPalette
-import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.core.designsystem.component.CallistoButton
+import com.callisto.keys.core.designsystem.component.CallistoDialog
+import com.callisto.keys.core.designsystem.component.CallistoSegmentedControl
+import com.callisto.keys.core.designsystem.component.CallistoSettingsItem
+import com.callisto.keys.core.designsystem.component.CallistoSlider
+import com.callisto.keys.core.designsystem.component.CallistoSwitch
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
-import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenThemeStore: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onGlobalBackgroundImagePicked(uri.toString())
+        }
+    }
+
     SettingsContent(
         uiState = uiState,
         onBack = onBack,
+        onOpenThemeStore = onOpenThemeStore,
+        onOpenThemeStudio = onOpenThemeStudio,
+        onOpenAbout = onOpenAbout,
+        onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
         onHapticToggled = viewModel::onHapticToggled,
+        onSoundLevelSelected = viewModel::onSoundLevelSelected,
+        onHapticStrengthSelected = viewModel::onHapticStrengthSelected,
         onHeightSelected = viewModel::onHeightSelected,
-        onDefaultLayoutSelected = viewModel::onDefaultLayoutSelected,
-        onThemeSelected = viewModel::onThemeSelected,
+        onCustomHeightChanged = viewModel::onCustomHeightChanged,
+        onKeySizeSelected = viewModel::onKeySizeSelected,
+        onKeySpacingSelected = viewModel::onKeySpacingSelected,
+        onKeyboardWidthChanged = viewModel::onKeyboardWidthChanged,
+        onKeyShapeSelected = viewModel::onKeyShapeSelected,
+        onFontScaleSelected = viewModel::onFontScaleSelected,
+        onKeyPressPreviewToggled = viewModel::onKeyPressPreviewToggled,
         onDefaultLanguageSelected = viewModel::onDefaultLanguageSelected,
         onDefaultSinhalaMethodSelected = viewModel::onDefaultSinhalaInputMethodSelected,
         onSinhalaPhoneticToggled = viewModel::onSinhalaPhoneticToggled,
         onSuggestionsToggled = viewModel::onSuggestionsToggled,
         onRememberLastLanguageToggled = viewModel::onRememberLastLanguageToggled,
         onPhoneticCommitTopSuggestionToggled = viewModel::onPhoneticCommitTopSuggestionToggled,
-        onDismissError = viewModel::clearError,
+        onRememberSelectedThemeToggled = viewModel::onRememberSelectedThemeToggled,
+        onPickBackgroundPhoto = {
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+        onBackgroundOverlayAlphaChanged = viewModel::onBackgroundOverlayAlphaChanged,
+        onClearBackgroundPhoto = viewModel::onClearGlobalBackgroundImage,
+        onRestoreAllDefaults = viewModel::onRestoreAllDefaults,
+        onDismissMessage = viewModel::clearError,
     )
 }
 
@@ -76,28 +124,53 @@ fun SettingsScreen(
 internal fun SettingsContent(
     uiState: SettingsUiState,
     onBack: () -> Unit,
+    onOpenThemeStore: () -> Unit,
+    onOpenThemeStudio: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
     onHapticToggled: (Boolean) -> Unit,
+    onSoundLevelSelected: (SoundLevel) -> Unit,
+    onHapticStrengthSelected: (HapticStrength) -> Unit,
     onHeightSelected: (KeyboardHeightPreset) -> Unit,
-    onDefaultLayoutSelected: (DefaultKeyboardLayout) -> Unit,
-    onThemeSelected: (KeyboardThemeMode) -> Unit,
+    onCustomHeightChanged: (Int) -> Unit,
+    onKeySizeSelected: (KeySizePreset) -> Unit,
+    onKeySpacingSelected: (KeySpacingPreset) -> Unit,
+    onKeyboardWidthChanged: (Int) -> Unit,
+    onKeyShapeSelected: (KeyShapePreset) -> Unit,
+    onFontScaleSelected: (FontScalePreset) -> Unit,
+    onKeyPressPreviewToggled: (Boolean) -> Unit,
     onDefaultLanguageSelected: (LanguageMode) -> Unit,
     onDefaultSinhalaMethodSelected: (SinhalaInputMethod) -> Unit,
     onSinhalaPhoneticToggled: (Boolean) -> Unit,
     onSuggestionsToggled: (Boolean) -> Unit,
     onRememberLastLanguageToggled: (Boolean) -> Unit,
     onPhoneticCommitTopSuggestionToggled: (Boolean) -> Unit,
-    onDismissError: () -> Unit,
+    onRememberSelectedThemeToggled: (Boolean) -> Unit,
+    onPickBackgroundPhoto: () -> Unit,
+    onBackgroundOverlayAlphaChanged: (Float) -> Unit,
+    onClearBackgroundPhoto: () -> Unit,
+    onRestoreAllDefaults: () -> Unit,
+    onDismissMessage: () -> Unit,
 ) {
     val palette = LocalCallistoPalette.current
     val scrollState = rememberScrollState()
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    val showAppearance = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.APPEARANCE
+    val showTyping = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.TYPING
+    val showLanguages = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.LANGUAGES
+    val showPersonalization = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.PERSONALIZATION
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
             .safeDrawingPadding()
-            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -119,6 +192,20 @@ internal fun SettingsContent(
             )
         }
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+        CallistoSegmentedControl(
+            options = SettingsCategory.entries,
+            selected = uiState.selectedCategory,
+            labelProvider = { it.displayName },
+            onSelect = onCategorySelected,
+        )
+
         if (uiState.isLoading) {
             Box(
                 modifier = Modifier
@@ -130,322 +217,390 @@ internal fun SettingsContent(
             }
         }
 
-        uiState.errorMessage?.let { error ->
-            CallistoSurfaceCard(highlighted = true) {
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.warning,
-                )
+        (uiState.errorMessage ?: uiState.statusMessage)?.let { msg ->
+            val isError = uiState.errorMessage != null
+            CallistoSurfaceCard(highlighted = !isError) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onDismissError) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isError) palette.warning else palette.accent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onDismissMessage) {
                         Text("Dismiss", color = palette.accent)
                     }
                 }
             }
         }
 
-        CallistoSurfaceCard {
-            CallistoSectionHeader(title = "FEEDBACK")
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Sound on keypress",
-                subtitle = "Play subtle system key click sounds",
-                checked = uiState.preferences.soundEnabled,
-                onCheckedChange = onSoundToggled,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Haptic feedback",
-                subtitle = "Tactile vibration pulse when keys are tapped",
-                checked = uiState.preferences.hapticEnabled,
-                onCheckedChange = onHapticToggled,
-            )
-        }
+        if (showAppearance) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "APPEARANCE & THEMES",
+                    subtitle = "Built-in themes, Custom Studio, and wallpaper background",
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoSettingsItem(
+                    title = "Theme Store",
+                    subtitle = "Browse 10 built-in dark, light, minimal & colorful themes",
+                    leadingIcon = Icons.Outlined.Palette,
+                    trailingBadge = uiState.activeTheme.name,
+                    onClick = onOpenThemeStore,
+                )
+                CallistoSettingsItem(
+                    title = "Custom Theme Studio",
+                    subtitle = "Customize colors, gradients, patterns & key geometry",
+                    leadingIcon = Icons.Outlined.Brush,
+                    onClick = onOpenThemeStudio,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CallistoButton(
+                        text = "Keyboard Background",
+                        onClick = onPickBackgroundPhoto,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!uiState.preferences.customBackgroundImagePath.isNullOrBlank()) {
+                        CallistoButton(
+                            text = "Remove Photo",
+                            onClick = onClearBackgroundPhoto,
+                            primary = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (!uiState.preferences.customBackgroundImagePath.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    CallistoSlider(
+                        title = "Background Dark Overlay",
+                        valueLabel = "${(uiState.preferences.customBackgroundOverlayAlpha * 100).toInt()}%",
+                        value = uiState.preferences.customBackgroundOverlayAlpha,
+                        valueRange = 0.15f..0.85f,
+                        onValueChange = onBackgroundOverlayAlphaChanged,
+                    )
+                }
+            }
 
-        CallistoSurfaceCard {
-            CallistoSectionHeader(
-                title = "KEYBOARD HEIGHT",
-                subtitle = "Adjust portrait keyboard height for comfort",
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KeyboardHeightPreset.entries.forEach { preset ->
-                    val selected = uiState.preferences.heightPreset == preset
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onHeightSelected(preset) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.surfaceElevated,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (selected) palette.accent else palette.borderSubtle,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "KEYBOARD HEIGHT & GEOMETRY",
+                    subtitle = "Adjust height, width, key shape, spacing, and font scale",
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    KeyboardHeightPreset.entries.forEach { preset ->
+                        val selected = uiState.preferences.customHeightDp == null &&
+                            uiState.preferences.heightPreset == preset
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onHeightSelected(preset) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) palette.accent.copy(alpha = 0.16f) else palette.surfaceElevated,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) palette.accent else palette.borderSubtle,
+                            ),
                         ) {
-                            Text(
-                                text = preset.displayName,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) palette.accent else palette.textPrimary,
-                            )
-                            Text(
-                                text = "${preset.keyboardBodyHeightDp}dp",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
-                            )
+                            Column(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = preset.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) palette.accent else palette.textPrimary,
+                                )
+                                Text(
+                                    text = "${preset.keyboardBodyHeightDp}dp",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                CallistoSlider(
+                    title = "Custom Height",
+                    valueLabel = "${uiState.preferences.effectiveHeightDp}dp",
+                    value = uiState.preferences.effectiveHeightDp.toFloat(),
+                    valueRange = 180f..320f,
+                    onValueChange = { onCustomHeightChanged(it.toInt()) },
+                )
+                CallistoSlider(
+                    title = "Keyboard Width",
+                    valueLabel = "${uiState.preferences.keyboardWidthPercent}%",
+                    value = uiState.preferences.keyboardWidthPercent.toFloat(),
+                    valueRange = 85f..100f,
+                    steps = 2,
+                    onValueChange = { onKeyboardWidthChanged(it.toInt()) },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = "Key Shape", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = KeyShapePreset.entries,
+                    selected = uiState.preferences.keyShapePreset,
+                    labelProvider = { it.displayName },
+                    onSelect = onKeyShapeSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "Key Size", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = KeySizePreset.entries,
+                    selected = uiState.preferences.keySizePreset,
+                    labelProvider = { it.displayName },
+                    onSelect = onKeySizeSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "Key Spacing", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = KeySpacingPreset.entries,
+                    selected = uiState.preferences.keySpacingPreset,
+                    labelProvider = { it.displayName },
+                    onSelect = onKeySpacingSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(text = "Font Size", style = MaterialTheme.typography.labelLarge, color = palette.textPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = FontScalePreset.entries,
+                    selected = uiState.preferences.fontScalePreset,
+                    labelProvider = { it.displayName },
+                    onSelect = onFontScaleSelected,
+                )
             }
         }
 
-        CallistoSurfaceCard {
-            CallistoSectionHeader(
-                title = "DEFAULT LAYOUT",
-                subtitle = "Active Phase 1 base character layout",
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            DefaultKeyboardLayout.entries.forEach { layout ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDefaultLayoutSelected(layout) }
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = uiState.preferences.defaultLayout == layout,
-                        onClick = { onDefaultLayoutSelected(layout) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = palette.accent,
-                            unselectedColor = palette.textSecondary,
-                        ),
-                    )
-                    Text(
-                        text = layout.displayName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary,
-                    )
-                }
+        if (showTyping) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "TYPING & FEEDBACK",
+                    subtitle = "Key-press pop-up bubble, haptics, and keypress audio",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Key press preview",
+                    subtitle = "Display enlarged floating key bubble while tapping characters",
+                    checked = uiState.preferences.keyPressPreviewEnabled,
+                    onCheckedChange = onKeyPressPreviewToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Sound on keypress",
+                    subtitle = "Play subtle system key click sounds",
+                    checked = uiState.preferences.soundEnabled,
+                    onCheckedChange = onSoundToggled,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                CallistoSegmentedControl(
+                    options = SoundLevel.entries,
+                    selected = uiState.preferences.soundLevel,
+                    labelProvider = { it.displayName },
+                    onSelect = onSoundLevelSelected,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                CallistoSwitch(
+                    title = "Haptic feedback",
+                    subtitle = "Tactile vibration pulse when keys are tapped",
+                    checked = uiState.preferences.hapticEnabled,
+                    onCheckedChange = onHapticToggled,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                CallistoSegmentedControl(
+                    options = HapticStrength.entries,
+                    selected = uiState.preferences.hapticStrength,
+                    labelProvider = { it.displayName },
+                    onSelect = onHapticStrengthSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Offline word suggestions",
+                    subtitle = "Display ranked Sinhala candidates in the keyboard toolbar",
+                    checked = uiState.preferences.suggestionsEnabled,
+                    onCheckedChange = onSuggestionsToggled,
+                )
             }
         }
 
-        CallistoSurfaceCard {
-            CallistoSectionHeader(
-                title = "LANGUAGE & SINHALA TYPING",
-                subtitle = "Configure English, Sinhala Direct, and Singlish phonetic preferences",
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        if (showLanguages) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "LANGUAGE & SINHALA TYPING",
+                    subtitle = "Configure English, Sinhala Direct, and Singlish phonetic preferences",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Text(
-                text = "Default Keyboard Language",
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            LanguageMode.entries.forEach { mode ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDefaultLanguageSelected(mode) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = uiState.preferences.defaultLanguageMode == mode,
-                        onClick = { onDefaultLanguageSelected(mode) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = palette.accent,
-                            unselectedColor = palette.textSecondary,
-                        ),
-                    )
-                    Text(
-                        text = mode.displayName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Default Sinhala Input Method",
-                style = MaterialTheme.typography.labelLarge,
-                color = palette.textPrimary,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            SinhalaInputMethod.entries.forEach { method ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDefaultSinhalaMethodSelected(method) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = uiState.preferences.defaultSinhalaInputMethod == method,
-                        onClick = { onDefaultSinhalaMethodSelected(method) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = palette.accent,
-                            unselectedColor = palette.textSecondary,
-                        ),
-                    )
-                    Text(
-                        text = method.displayName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = palette.textPrimary,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Enable Sinhala phonetic mode",
-                subtitle = "Allow live Singlish-to-Sinhala transliteration via QWERTY keys",
-                checked = uiState.preferences.sinhalaPhoneticEnabled,
-                onCheckedChange = onSinhalaPhoneticToggled,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Offline word suggestions",
-                subtitle = "Display ranked Sinhala candidates in the keyboard toolbar",
-                checked = uiState.preferences.suggestionsEnabled,
-                onCheckedChange = onSuggestionsToggled,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Remember last-used language",
-                subtitle = "Start non-password fields with your most recently active mode",
-                checked = uiState.preferences.rememberLastLanguage,
-                onCheckedChange = onRememberLastLanguageToggled,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TogglePreferenceRow(
-                title = "Commit top suggestion on Space",
-                subtitle = "Use the highest-ranked dictionary candidate when pressing Space in Phonetic mode",
-                checked = uiState.preferences.phoneticCommitTopSuggestionOnSpace,
-                onCheckedChange = onPhoneticCommitTopSuggestionToggled,
-            )
-        }
-
-        CallistoSurfaceCard {
-            CallistoSectionHeader(
-                title = "THEME FOUNDATION",
-                subtitle = "Applied to both the companion app and system IME",
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            KeyboardThemeMode.entries.forEach { mode ->
-                val selected = uiState.preferences.themeMode == mode
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onThemeSelected(mode) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = selected,
-                        onClick = { onThemeSelected(mode) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = palette.accent,
-                            unselectedColor = palette.textSecondary,
-                        ),
-                    )
-                    Column {
+                Text(
+                    text = "Default Keyboard Language",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                LanguageMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onDefaultLanguageSelected(mode) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = uiState.preferences.defaultLanguageMode == mode,
+                            onClick = { onDefaultLanguageSelected(mode) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.textSecondary,
+                            ),
+                        )
                         Text(
                             text = mode.displayName,
                             style = MaterialTheme.typography.bodyLarge,
                             color = palette.textPrimary,
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Default Sinhala Input Method",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SinhalaInputMethod.entries.forEach { method ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onDefaultSinhalaMethodSelected(method) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = uiState.preferences.defaultSinhalaInputMethod == method,
+                            onClick = { onDefaultSinhalaMethodSelected(method) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.textSecondary,
+                            ),
+                        )
                         Text(
-                            text = mode.description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary,
+                            text = method.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary,
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Enable Sinhala phonetic mode",
+                    subtitle = "Allow live Singlish-to-Sinhala transliteration via QWERTY keys",
+                    checked = uiState.preferences.sinhalaPhoneticEnabled,
+                    onCheckedChange = onSinhalaPhoneticToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Remember last-used language",
+                    subtitle = "Start non-password fields with your most recently active mode",
+                    checked = uiState.preferences.rememberLastLanguage,
+                    onCheckedChange = onRememberLastLanguageToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Commit top suggestion on Space",
+                    subtitle = "Use the highest-ranked dictionary candidate when pressing Space in Phonetic mode",
+                    checked = uiState.preferences.phoneticCommitTopSuggestionOnSpace,
+                    onCheckedChange = onPhoneticCommitTopSuggestionToggled,
+                )
             }
         }
 
-        CallistoSurfaceCard {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = palette.accent,
+        if (showPersonalization) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "PERSONALIZATION & DEFAULTS",
+                    subtitle = "Manage theme persistence and reset layout preferences",
                 )
-                Text(
-                    text = "Local-Only Preferences",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.textPrimary,
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Remember selected theme",
+                    subtitle = "Keep your active built-in or Studio theme across device restarts",
+                    checked = uiState.preferences.rememberSelectedTheme,
+                    onCheckedChange = onRememberSelectedThemeToggled,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                CallistoButton(
+                    text = "Restore Default Preferences",
+                    onClick = { showResetDialog = true },
+                    primary = false,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoSettingsItem(
+                    title = "About & Privacy",
+                    subtitle = "Version, open-source licenses, and contact information",
+                    leadingIcon = Icons.Outlined.Info,
+                    onClick = onOpenAbout,
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "All preferences are saved locally in Jetpack DataStore. Callisto Keys collects zero keystroke analytics, never accesses the network, and never stores typed text.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-            )
+
+            CallistoSurfaceCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = palette.accent,
+                    )
+                    Text(
+                        text = "Local-Only Preferences",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.textPrimary,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "All preferences, themes, and imported background images stay local in private app storage. Callisto Keys collects zero keystroke analytics and never requests storage or internet permissions.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary,
+                )
+            }
+        }
         }
     }
-}
 
-@Composable
-private fun TogglePreferenceRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val palette = LocalCallistoPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = palette.textPrimary,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.textPrimary,
-                checkedTrackColor = palette.accent,
-                uncheckedThumbColor = palette.textSecondary,
-                uncheckedTrackColor = palette.surfaceElevated,
-            ),
+    if (showResetDialog) {
+        CallistoDialog(
+            title = "Restore Defaults?",
+            message = "Reset keyboard height, key sizing, sound, haptics, background photo, and active theme back to Callisto Midnight defaults?",
+            confirmText = "Restore",
+            dismissText = "Cancel",
+            destructive = true,
+            onConfirm = {
+                showResetDialog = false
+                onRestoreAllDefaults()
+            },
+            onDismiss = { showResetDialog = false },
         )
     }
 }

@@ -1,23 +1,45 @@
 package com.callisto.keys.feature.settings
 
+import com.callisto.keys.core.testing.FakeBackgroundImageImporter
 import com.callisto.keys.core.testing.FakeKeyboardPreferencesRepository
+import com.callisto.keys.core.testing.FakeTimeProvider
 import com.callisto.keys.core.testing.MainDispatcherRule
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.domain.usecase.ResetCustomizationToDefaultsUseCase
+import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
+import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
+import com.callisto.keys.domain.usecase.UpdateFontScalePresetUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
+import com.callisto.keys.domain.usecase.UpdateHapticStrengthUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyPressPreviewEnabledUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyShapePresetUseCase
+import com.callisto.keys.domain.usecase.UpdateKeySizePresetUseCase
+import com.callisto.keys.domain.usecase.UpdateKeySpacingPresetUseCase
 import com.callisto.keys.domain.usecase.UpdateKeyboardHeightUseCase
+import com.callisto.keys.domain.usecase.UpdateKeyboardWidthPercentUseCase
 import com.callisto.keys.domain.usecase.UpdatePhoneticCommitTopSuggestionOnSpaceUseCase
 import com.callisto.keys.domain.usecase.UpdateRememberLastLanguageUseCase
+import com.callisto.keys.domain.usecase.UpdateRememberSelectedThemeUseCase
 import com.callisto.keys.domain.usecase.UpdateSinhalaPhoneticEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateSoundFeedbackUseCase
+import com.callisto.keys.domain.usecase.UpdateSoundLevelUseCase
 import com.callisto.keys.domain.usecase.UpdateSuggestionsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateThemeModeUseCase
+import com.callisto.keys.keyboard.theme.manager.ThemeManager
+import com.callisto.keys.keyboard.theme.repository.InMemoryThemeRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -36,10 +58,16 @@ class SettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `updates feedback, layout, theme, and Sinhala language settings cleanly`() = runTest {
+    fun `updates Phase 3 and Phase 4 customization preferences resets cleanly and reports failures`() = runTest {
         val prefsRepo = FakeKeyboardPreferencesRepository()
+        val themeRepo = InMemoryThemeRepository()
+        val themeManager = ThemeManager(themeRepo, FakeTimeProvider())
+        val imageImporter = FakeBackgroundImageImporter()
+
         val viewModel = SettingsViewModel(
             observeKeyboardPreferences = ObserveKeyboardPreferencesUseCase(prefsRepo),
+            themeManager = themeManager,
+            backgroundImageImporter = imageImporter,
             updateSoundFeedback = UpdateSoundFeedbackUseCase(prefsRepo),
             updateHapticFeedback = UpdateHapticFeedbackUseCase(prefsRepo),
             updateKeyboardHeight = UpdateKeyboardHeightUseCase(prefsRepo),
@@ -51,13 +79,31 @@ class SettingsViewModelTest {
             updateSuggestionsEnabled = UpdateSuggestionsEnabledUseCase(prefsRepo),
             updateRememberLastLanguage = UpdateRememberLastLanguageUseCase(prefsRepo),
             updatePhoneticCommitTopSuggestionOnSpace = UpdatePhoneticCommitTopSuggestionOnSpaceUseCase(prefsRepo),
+            updateRememberSelectedTheme = UpdateRememberSelectedThemeUseCase(prefsRepo),
+            updateCustomHeightDp = UpdateCustomHeightDpUseCase(prefsRepo),
+            updateKeySizePreset = UpdateKeySizePresetUseCase(prefsRepo),
+            updateKeySpacingPreset = UpdateKeySpacingPresetUseCase(prefsRepo),
+            updateKeyboardWidthPercent = UpdateKeyboardWidthPercentUseCase(prefsRepo),
+            updateKeyShapePreset = UpdateKeyShapePresetUseCase(prefsRepo),
+            updateFontScalePreset = UpdateFontScalePresetUseCase(prefsRepo),
+            updateKeyPressPreviewEnabled = UpdateKeyPressPreviewEnabledUseCase(prefsRepo),
+            updateHapticStrength = UpdateHapticStrengthUseCase(prefsRepo),
+            updateSoundLevel = UpdateSoundLevelUseCase(prefsRepo),
+            updateCustomBackgroundImage = UpdateCustomBackgroundImageUseCase(prefsRepo),
+            resetCustomizationToDefaults = ResetCustomizationToDefaultsUseCase(prefsRepo),
         )
 
         advanceUntilIdle()
 
-        viewModel.onSoundToggled(true)
-        viewModel.onHapticToggled(false)
-        viewModel.onHeightSelected(KeyboardHeightPreset.TALL)
+        viewModel.onSoundLevelSelected(SoundLevel.HIGH)
+        viewModel.onHapticStrengthSelected(HapticStrength.STRONG)
+        viewModel.onCustomHeightChanged(270)
+        viewModel.onKeySizeSelected(KeySizePreset.LARGE)
+        viewModel.onKeySpacingSelected(KeySpacingPreset.WIDE)
+        viewModel.onKeyboardWidthChanged(92)
+        viewModel.onKeyShapeSelected(KeyShapePreset.SQUARED)
+        viewModel.onFontScaleSelected(FontScalePreset.LARGE)
+        viewModel.onKeyPressPreviewToggled(false)
         viewModel.onThemeSelected(KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST)
         viewModel.onDefaultLanguageSelected(LanguageMode.SINHALA_PHONETIC)
         viewModel.onDefaultSinhalaInputMethodSelected(SinhalaInputMethod.DIRECT)
@@ -65,23 +111,34 @@ class SettingsViewModelTest {
         viewModel.onSuggestionsToggled(false)
         viewModel.onRememberLastLanguageToggled(false)
         viewModel.onPhoneticCommitTopSuggestionToggled(true)
+        viewModel.onRememberSelectedThemeToggled(false)
+        viewModel.onGlobalBackgroundImagePicked("content://picker/bg")
         advanceUntilIdle()
 
         val prefs = viewModel.uiState.value.preferences
         assertTrue(prefs.soundEnabled)
-        assertFalse(prefs.hapticEnabled)
-        assertEquals(KeyboardHeightPreset.TALL, prefs.heightPreset)
-        assertEquals(KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST, prefs.themeMode)
-        assertEquals(LanguageMode.SINHALA_PHONETIC, prefs.defaultLanguageMode)
-        assertEquals(SinhalaInputMethod.DIRECT, prefs.defaultSinhalaInputMethod)
-        assertFalse(prefs.sinhalaPhoneticEnabled)
-        assertFalse(prefs.suggestionsEnabled)
-        assertFalse(prefs.rememberLastLanguage)
-        assertTrue(prefs.phoneticCommitTopSuggestionOnSpace)
+        assertEquals(SoundLevel.HIGH, prefs.soundLevel)
+        assertEquals(HapticStrength.STRONG, prefs.hapticStrength)
+        assertEquals(270, prefs.effectiveHeightDp)
+        assertEquals(KeySizePreset.LARGE, prefs.keySizePreset)
+        assertEquals(KeySpacingPreset.WIDE, prefs.keySpacingPreset)
+        assertEquals(92, prefs.keyboardWidthPercent)
+        assertEquals(KeyShapePreset.SQUARED, prefs.keyShapePreset)
+        assertEquals(FontScalePreset.LARGE, prefs.fontScalePreset)
+        assertFalse(prefs.keyPressPreviewEnabled)
+        assertFalse(prefs.rememberSelectedTheme)
+        assertNotNull(prefs.customBackgroundImagePath)
         assertNull(viewModel.uiState.value.errorMessage)
 
+        viewModel.onRestoreAllDefaults()
+        advanceUntilIdle()
+        val resetPrefs = viewModel.uiState.value.preferences
+        assertEquals(KeyboardHeightPreset.NORMAL, resetPrefs.heightPreset)
+        assertNull(resetPrefs.customBackgroundImagePath)
+        assertEquals(100, resetPrefs.keyboardWidthPercent)
+
         prefsRepo.failNextWrite = true
-        viewModel.onSoundToggled(false)
+        viewModel.onSoundToggled(true)
         advanceUntilIdle()
         assertNotNull(viewModel.uiState.value.errorMessage)
     }

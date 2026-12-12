@@ -5,11 +5,17 @@ import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -87,6 +93,71 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean): AppResult<Unit> =
         runSafe("phonetic_commit_top_suggestion_on_space") {
             dataSource.setPhoneticCommitTopSuggestionOnSpace(enabled)
+        }
+
+    override suspend fun setSelectedThemeId(themeId: String): AppResult<Unit> =
+        runSafe("selected_theme_id") {
+            dataSource.setSelectedThemeId(themeId)
+        }
+
+    override suspend fun setRememberSelectedTheme(enabled: Boolean): AppResult<Unit> =
+        runSafe("remember_selected_theme") {
+            dataSource.setRememberSelectedTheme(enabled)
+        }
+
+    override suspend fun setCustomHeightDp(heightDp: Int?): AppResult<Unit> =
+        runSafe("custom_height_dp") {
+            dataSource.setCustomHeightDp(heightDp)
+        }
+
+    override suspend fun setKeySizePreset(preset: KeySizePreset): AppResult<Unit> =
+        runSafe("key_size_preset") {
+            dataSource.setKeySizePreset(preset)
+        }
+
+    override suspend fun setKeySpacingPreset(preset: KeySpacingPreset): AppResult<Unit> =
+        runSafe("key_spacing_preset") {
+            dataSource.setKeySpacingPreset(preset)
+        }
+
+    override suspend fun setKeyboardWidthPercent(widthPercent: Int): AppResult<Unit> =
+        runSafe("keyboard_width_percent") {
+            dataSource.setKeyboardWidthPercent(widthPercent)
+        }
+
+    override suspend fun setKeyShapePreset(preset: KeyShapePreset): AppResult<Unit> =
+        runSafe("key_shape_preset") {
+            dataSource.setKeyShapePreset(preset)
+        }
+
+    override suspend fun setFontScalePreset(preset: FontScalePreset): AppResult<Unit> =
+        runSafe("font_scale_preset") {
+            dataSource.setFontScalePreset(preset)
+        }
+
+    override suspend fun setKeyPressPreviewEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("key_press_preview_enabled") {
+            dataSource.setKeyPressPreviewEnabled(enabled)
+        }
+
+    override suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit> =
+        runSafe("haptic_strength") {
+            dataSource.setHapticStrength(strength)
+        }
+
+    override suspend fun setSoundLevel(level: SoundLevel): AppResult<Unit> =
+        runSafe("sound_level") {
+            dataSource.setSoundLevel(level)
+        }
+
+    override suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float): AppResult<Unit> =
+        runSafe("custom_background_image") {
+            dataSource.setCustomBackgroundImage(path, overlayAlpha)
+        }
+
+    override suspend fun resetCustomizationToDefaults(): AppResult<Unit> =
+        runSafe("reset_defaults") {
+            dataSource.resetCustomizationToDefaults()
         }
 
     private suspend inline fun runSafe(

@@ -21,10 +21,12 @@ class KeyboardGridView(
 ) : ViewGroup(context) {
 
     var onKeyboardEvent: ((KeyboardEvent) -> Unit)? = null
+    var onTapPreviewChanged: ((label: String?, centerXNorm: Float, topNorm: Float) -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val feedbackController = KeyboardFeedbackController(context)
     private val density = resources.displayMetrics.density
+    private var sensitiveField: Boolean = false
 
     private val touchCoordinator = KeyboardTouchCoordinator(
         scope = coroutineScope,
@@ -35,6 +37,13 @@ class KeyboardGridView(
         popupIndexAt = popupIndexAt,
         onFeedback = { tile, action -> feedbackController.performFeedback(tile, action) },
         onEvent = { event -> onKeyboardEvent?.invoke(event) },
+        onTapPreview = { label, cx, top ->
+            if (label != null && !sensitiveField) {
+                onTapPreviewChanged?.invoke(label, cx, top)
+            } else {
+                onTapPreviewChanged?.invoke(null, cx, top)
+            }
+        },
     )
 
     private var layoutModel: KeyboardLayout? = null
@@ -48,13 +57,23 @@ class KeyboardGridView(
         touchCoordinator.attachScope(scope)
     }
 
+    fun setSensitiveField(sensitive: Boolean) {
+        sensitiveField = sensitive
+        if (sensitive) {
+            onTapPreviewChanged?.invoke(null, 0.5f, 0.5f)
+        }
+    }
+
     fun updateConfiguration(newConfig: KeyboardConfiguration) {
         if (configuration != newConfig) {
-            val heightChanged = configuration.heightPreset != newConfig.heightPreset
+            val layoutMetricsChanged = configuration.effectiveHeightDp != newConfig.effectiveHeightDp ||
+                configuration.keySizePreset != newConfig.keySizePreset ||
+                configuration.keySpacingPreset != newConfig.keySpacingPreset ||
+                configuration.keyboardWidthPercent != newConfig.keyboardWidthPercent
             configuration = newConfig
             feedbackController.updateConfiguration(newConfig)
             touchCoordinator.updateConfiguration(newConfig)
-            if (heightChanged) {
+            if (layoutMetricsChanged) {
                 requestLayout()
             }
         }
@@ -62,10 +81,17 @@ class KeyboardGridView(
 
     fun applyTokens(visualTokens: KeyboardVisualTokens) {
         if (tokens != visualTokens) {
+            val spacingChanged = tokens?.keyHorizontalGapDp != visualTokens.keyHorizontalGapDp ||
+                tokens?.keyVerticalGapDp != visualTokens.keyVerticalGapDp
             tokens = visualTokens
-            setBackgroundColor(visualTokens.keyboardBackgroundArgb)
+            // Background rendering is handled uniformly by CallistoKeyboardView's KeyboardBackgroundRenderer.
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             rebindTiles()
-            invalidate()
+            if (spacingChanged) {
+                requestLayout()
+            } else {
+                invalidate()
+            }
         }
     }
 
@@ -176,8 +202,12 @@ class KeyboardGridView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        val effectiveWidth = ((width * (configuration.keyboardWidthPercent / 100f)).toInt())
+            .coerceIn(1, width.coerceAtLeast(1))
         val visualTokens = tokens
-        val configuredHeightPx = (configuration.heightPreset.keyboardBodyHeightDp * density).toInt()
+        val configuredHeightPx = (configuration.effectiveHeightDp * configuration.keySizePreset.scaleFactor * density)
+            .toInt()
+            .coerceIn((170f * density).toInt(), (336f * density).toInt())
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val maxLandscapeHeight = (resources.displayMetrics.heightPixels * 0.44f).toInt()
         val targetHeight = if (isLandscape) {
@@ -208,7 +238,7 @@ class KeyboardGridView(
             val row = layout.rows[r]
             val tiles = rowTiles.getOrNull(r) ?: continue
             val widths = row.computeKeyWidthsPx(
-                containerWidthPx = width,
+                containerWidthPx = effectiveWidth,
                 sidePaddingPx = sidePaddingPx,
                 horizontalGapPx = hGapPx,
             )
@@ -232,6 +262,9 @@ class KeyboardGridView(
         if (layout.rows.isEmpty()) return
 
         val width = r - l
+        val effectiveWidth = ((width * (configuration.keyboardWidthPercent / 100f)).toInt())
+            .coerceIn(1, width.coerceAtLeast(1))
+        val centeredLeftOffset = (width - effectiveWidth) / 2
         val height = b - t
         val sidePaddingPx = (6f * density).toInt()
         val topPaddingPx = (8f * density).toInt()
@@ -247,8 +280,8 @@ class KeyboardGridView(
         for (rowIndex in layout.rows.indices) {
             val row = layout.rows[rowIndex]
             val tiles = rowTiles.getOrNull(rowIndex) ?: continue
-            val insetPx = (width * row.horizontalInsetRatio).toInt()
-            var currentLeft = sidePaddingPx + insetPx
+            val insetPx = (effectiveWidth * row.horizontalInsetRatio).toInt()
+            var currentLeft = centeredLeftOffset + sidePaddingPx + insetPx
 
             for (colIndex in tiles.indices) {
                 val tile = tiles[colIndex]

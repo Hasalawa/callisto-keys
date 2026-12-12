@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -31,7 +32,7 @@ class CallistoAppInstrumentationTest {
     }
 
     @Test
-    fun onboardingNavigationSettingsPersistenceAndAboutFlow() {
+    fun onboardingThemeStoreCustomStudioSettingsPersistenceAndAboutFlow() {
         // Wait for splash screen to route to Onboarding (fresh install) or Dashboard
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Welcome to Callisto Keys").fetchSemanticsNodes().isNotEmpty() ||
@@ -49,29 +50,61 @@ class CallistoAppInstrumentationTest {
             continueBtn.performScrollTo().performClick()
         }
 
-        // Verify Dashboard displays status, typing sandbox, and preview
+        // Verify Dashboard displays status, typing sandbox, and live preview
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithText("KEYBOARD STATUS").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("TYPING SANDBOX").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("LIVE KEYBOARD PREVIEW").performScrollTo().assertIsDisplayed()
 
-        // Navigate to Settings
+        // Navigate to Theme Store, verify built-in themes, and apply Minimal Light
+        composeRule.onNodeWithText("Theme Store").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Minimal Light").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Aurora").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Minimal Light").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Apply Theme").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Apply Theme").performClick()
+
+        // Navigate to Custom Theme Studio, create & save a custom theme
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Open Custom Theme Studio").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Open Custom Theme Studio").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Save & Apply Theme").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Theme name").performScrollTo().performTextReplacement("Instrumentation Neon")
+        composeRule.onNodeWithText("Save & Apply Theme").performClick()
+
+        // Wait until Studio saves into Room and pops back to Theme Store showing the new custom theme
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Open Custom Theme Studio").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithText("Instrumentation Neon").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("LIVE KEYBOARD PREVIEW").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Navigate to Settings, change height to Tall + key shape + toggle sound
         composeRule.onNodeWithText("Keyboard Settings").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithText("Sound on keypress").fetchSemanticsNodes().isNotEmpty()
         }
-
-        // Change height preset to Tall and toggle sound
         composeRule.onNodeWithText("Tall").performScrollTo().performClick()
+        composeRule.onNodeWithText("Squared").performScrollTo().performClick()
         composeRule.onNodeWithText("Sound on keypress").performScrollTo().performClick()
 
-        // Navigate back to Dashboard and check updated preview subtitle reflects Tall (284dp)
+        // Navigate back to Dashboard and verify updated preview reflects active theme + Tall (284dp)
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithText("LIVE KEYBOARD PREVIEW").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Callisto Graphite · Tall (284dp)", substring = true)
+        composeRule.onNodeWithText("Instrumentation Neon · Tall (284dp)", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
 

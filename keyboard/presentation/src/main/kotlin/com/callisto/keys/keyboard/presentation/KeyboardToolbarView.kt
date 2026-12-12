@@ -164,7 +164,12 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     fun applyTokens(visualTokens: KeyboardVisualTokens) {
         if (tokens != visualTokens) {
             tokens = visualTokens
-            setBackgroundColor(visualTokens.toolbarBackgroundArgb)
+            val bgColor = if (visualTokens.backgroundType == com.callisto.keys.keyboard.theme.model.BackgroundStyleType.SOLID) {
+                visualTokens.toolbarBackgroundArgb
+            } else {
+                android.graphics.Color.TRANSPARENT
+            }
+            setBackgroundColor(bgColor)
             globeButton.applyTokens(visualTokens)
             statusLabelView.applyTokens(visualTokens)
             modeButtons.values.forEach { it.applyTokens(visualTokens) }

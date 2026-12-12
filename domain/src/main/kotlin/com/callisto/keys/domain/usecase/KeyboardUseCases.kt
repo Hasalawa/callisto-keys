@@ -2,12 +2,18 @@ package com.callisto.keys.domain.usecase
 
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.ImeActivationState
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import javax.inject.Inject
@@ -115,4 +121,95 @@ class UpdatePhoneticCommitTopSuggestionOnSpaceUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
         repository.setPhoneticCommitTopSuggestionOnSpace(enabled)
+}
+
+class UpdateSelectedThemeIdUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(themeId: String): AppResult<Unit> =
+        repository.setSelectedThemeId(themeId)
+}
+
+class UpdateRememberSelectedThemeUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setRememberSelectedTheme(enabled)
+}
+
+class UpdateCustomHeightDpUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(heightDp: Int?): AppResult<Unit> =
+        repository.setCustomHeightDp(heightDp)
+}
+
+class UpdateKeySizePresetUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preset: KeySizePreset): AppResult<Unit> =
+        repository.setKeySizePreset(preset)
+}
+
+class UpdateKeySpacingPresetUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preset: KeySpacingPreset): AppResult<Unit> =
+        repository.setKeySpacingPreset(preset)
+}
+
+class UpdateKeyboardWidthPercentUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(widthPercent: Int): AppResult<Unit> =
+        repository.setKeyboardWidthPercent(widthPercent)
+}
+
+class UpdateKeyShapePresetUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preset: KeyShapePreset): AppResult<Unit> =
+        repository.setKeyShapePreset(preset)
+}
+
+class UpdateFontScalePresetUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preset: FontScalePreset): AppResult<Unit> =
+        repository.setFontScalePreset(preset)
+}
+
+class UpdateKeyPressPreviewEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setKeyPressPreviewEnabled(enabled)
+}
+
+class UpdateHapticStrengthUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(strength: HapticStrength): AppResult<Unit> =
+        repository.setHapticStrength(strength)
+}
+
+class UpdateSoundLevelUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(level: SoundLevel): AppResult<Unit> =
+        repository.setSoundLevel(level)
+}
+
+class UpdateCustomBackgroundImageUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(path: String?, overlayAlpha: Float): AppResult<Unit> =
+        repository.setCustomBackgroundImage(path, overlayAlpha)
+}
+
+class ResetCustomizationToDefaultsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(): AppResult<Unit> =
+        repository.resetCustomizationToDefaults()
 }

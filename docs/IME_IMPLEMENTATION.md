@@ -7,22 +7,23 @@
 2. **Modular Custom Android View Architecture (Selected)**: Composes focused single-responsibility Views inside a `FrameLayout` root (`CallistoKeyboardView` → `KeyboardToolbarView` + `KeyboardGridView` → recycled `KeyTileView`s + `KeyPopupOverlayView` + `KeyboardIconRenderer` + `KeyboardTouchCoordinator` + `KeyboardFeedbackController`).
 
 ### Why Custom Views Were Selected for the IME Surface
-- **Zero-Allocation Drawing**: `KeyTileView`, `KeyboardToolbarView`, `KeyPopupOverlayView`, and `KeyboardIconRenderer` pre-allocate `Paint`, `RectF`, `Path`, and share process-wide cached `Typeface` instances (`CallistoTypefaces`).
+- **Zero-Allocation Drawing**: `KeyTileView`, `KeyboardToolbarView`, `KeyPopupOverlayView`, `KeyboardIconRenderer`, and `KeyboardBackgroundRenderer` pre-allocate `Paint`, `RectF`, `Matrix`, and share process-wide cached `Typeface` instances (`CallistoTypefaces`).
+- **Lazy Feedback Lookup & Memory Trim**: `KeyboardFeedbackController` resolves `AudioManager` lazily so initial view construction incurs zero Binder latency when key sounds are disabled; `CallistoKeyboardView.releaseCachedResources()` recycles cached background bitmaps cleanly during `onTrimMemory` and `onDestroy`.
 - **Layout Identity Fast-Path**: `KeyboardGridView.renderLayout` checks reference equality (`if (layoutModel === newLayout) return`) so transient popup hovers, cursor updates, and visibility transitions skip tile rebinding completely.
 - **Deterministic Multi-Pointer & Gesture Routing**: `KeyboardTouchCoordinator` delegates timing to coroutine-based `KeyGestureHandler` (`LongPressHandler` + `RepeatHandler`), handles overlapping two-thumb taps, slide-to-select popups, and Spacebar horizontal cursor dragging.
 - **Edge-to-Edge Safe Insets & Accessibility**: `CallistoKeyboardView` applies bottom `WindowInsetsCompat.Type.navigationBars()` padding, while `KeyTileView` and `KeyboardToolbarView` configure `AccessibilityDelegateCompat` `Button` roles, `stateDescription`, and `ACTION_LONG_CLICK` support.
 
 ## 2. IME Lifecycle (`CallistoKeyboardService`)
 
-1. `onCreate()`: Initializes `SupervisorJob` `serviceScope`, `AndroidInputConnectionBridge`, `TextEditingController`, `KeyActionDispatcher`, `KeyEventProcessor`, and `HardwareKeyHandler`; observes `ObserveKeyboardPreferencesUseCase` and `eventProcessor.state`.
-2. `onCreateInputView()`: Instantiates `CallistoKeyboardView(this, externalScope = serviceScope)` and connects `onKeyboardEvent = { eventProcessor.process(it) }`.
+1. `onCreate()`: Initializes `SupervisorJob` `serviceScope`, `AndroidInputConnectionBridge`, `TextEditingController`, `KeyActionDispatcher`, `KeyEventProcessor`, and `HardwareKeyHandler`; combines `ObserveKeyboardPreferencesUseCase()` with `ThemeRepository.observeActiveTheme()` to push live theme/layout/feedback changes into `CallistoKeyboardView.applyKeyboardTheme(...)` without restarting the IME.
+2. `onCreateInputView()`: Instantiates `CallistoKeyboardView(this, externalScope = serviceScope)`, applies the current `KeyboardTheme` + `KeyboardPreferences`, and connects `onKeyboardEvent = { eventProcessor.process(it) }`.
 3. `onStartInput(attribute, restarting)`: Cancels active touches and dispatches `KeyboardEvent.SessionStarted(EditorInfoMapper.map(attribute), restarting)`.
 4. `onStartInputView(info, restarting)`: Dispatches `SessionStarted` + `SessionVisible` and refreshes theme/layout before display.
 5. `onFinishInputView(finishingInput)`: Calls `cancelActiveTouches()` (cancelling all coroutine repeat/long-press jobs) and dispatches `KeyboardEvent.SessionFinished`.
 6. `onUpdateSelection(...)`: Dispatches `KeyboardEvent.SelectionChanged(newSelStart, newSelEnd)` so `CursorController` and `SelectionController` track live cursor positions without extracting or logging text.
 7. `onKeyDown` / `onKeyUp`: Filters out soft-keyboard synthetic events (`FLAG_SOFT_KEYBOARD`) and routes physical keyboard events to `HardwareKeyHandler` without duplicating printable text commits.
 8. `onConfigurationChanged(newConfig)`: Cancels active touches and triggers re-layout for orientation/density changes.
-9. `onDestroy()`: Cancels active touches, nulls `keyboardView`, and cancels `serviceScope`.
+9. `onTrimMemory(level)` / `onDestroy()`: Cancels active touches, calls `keyboardView?.releaseCachedResources()` on trim/teardown, nulls `keyboardView`, and cancels `serviceScope`.
 
 ## 3. InputConnection Safety (`AndroidInputConnectionBridge`)
 

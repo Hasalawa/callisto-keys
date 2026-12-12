@@ -4,14 +4,21 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.ImeActivationState
+import com.callisto.keys.domain.model.KeyShapePreset
+import com.callisto.keys.domain.model.KeySizePreset
+import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
+import com.callisto.keys.domain.model.SoundLevel
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
+import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,13 +76,35 @@ class FakeKeyboardPreferencesRepository(
     var failNextWrite: Boolean = false
 
     override suspend fun setSoundEnabled(enabled: Boolean): AppResult<Unit> =
-        mutate { it.copy(soundEnabled = enabled) }
+        mutate {
+            it.copy(
+                soundEnabled = enabled,
+                soundLevel = if (enabled && it.soundLevel == SoundLevel.OFF) {
+                    SoundLevel.MEDIUM
+                } else if (!enabled) {
+                    SoundLevel.OFF
+                } else {
+                    it.soundLevel
+                },
+            )
+        }
 
     override suspend fun setHapticEnabled(enabled: Boolean): AppResult<Unit> =
-        mutate { it.copy(hapticEnabled = enabled) }
+        mutate {
+            it.copy(
+                hapticEnabled = enabled,
+                hapticStrength = if (enabled && it.hapticStrength == HapticStrength.OFF) {
+                    HapticStrength.MEDIUM
+                } else if (!enabled) {
+                    HapticStrength.OFF
+                } else {
+                    it.hapticStrength
+                },
+            )
+        }
 
     override suspend fun setHeightPreset(preset: KeyboardHeightPreset): AppResult<Unit> =
-        mutate { it.copy(heightPreset = preset) }
+        mutate { it.copy(heightPreset = preset, customHeightDp = null) }
 
     override suspend fun setDefaultLayout(layout: DefaultKeyboardLayout): AppResult<Unit> =
         mutate { it.copy(defaultLayout = layout) }
@@ -107,6 +136,50 @@ class FakeKeyboardPreferencesRepository(
     override suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean): AppResult<Unit> =
         mutate { it.copy(phoneticCommitTopSuggestionOnSpace = enabled) }
 
+    override suspend fun setSelectedThemeId(themeId: String): AppResult<Unit> =
+        mutate { it.copy(selectedThemeId = themeId) }
+
+    override suspend fun setRememberSelectedTheme(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(rememberSelectedTheme = enabled) }
+
+    override suspend fun setCustomHeightDp(heightDp: Int?): AppResult<Unit> =
+        mutate { it.copy(customHeightDp = heightDp?.coerceIn(180, 320)) }
+
+    override suspend fun setKeySizePreset(preset: KeySizePreset): AppResult<Unit> =
+        mutate { it.copy(keySizePreset = preset) }
+
+    override suspend fun setKeySpacingPreset(preset: KeySpacingPreset): AppResult<Unit> =
+        mutate { it.copy(keySpacingPreset = preset) }
+
+    override suspend fun setKeyboardWidthPercent(widthPercent: Int): AppResult<Unit> =
+        mutate { it.copy(keyboardWidthPercent = widthPercent.coerceIn(85, 100)) }
+
+    override suspend fun setKeyShapePreset(preset: KeyShapePreset): AppResult<Unit> =
+        mutate { it.copy(keyShapePreset = preset) }
+
+    override suspend fun setFontScalePreset(preset: FontScalePreset): AppResult<Unit> =
+        mutate { it.copy(fontScalePreset = preset) }
+
+    override suspend fun setKeyPressPreviewEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(keyPressPreviewEnabled = enabled) }
+
+    override suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit> =
+        mutate { it.copy(hapticStrength = strength, hapticEnabled = strength != HapticStrength.OFF) }
+
+    override suspend fun setSoundLevel(level: SoundLevel): AppResult<Unit> =
+        mutate { it.copy(soundLevel = level, soundEnabled = level != SoundLevel.OFF) }
+
+    override suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float): AppResult<Unit> =
+        mutate {
+            it.copy(
+                customBackgroundImagePath = path,
+                customBackgroundOverlayAlpha = overlayAlpha.coerceIn(0.10f, 0.90f),
+            )
+        }
+
+    override suspend fun resetCustomizationToDefaults(): AppResult<Unit> =
+        mutate { prev -> KeyboardPreferences(onboardingCompleted = prev.onboardingCompleted) }
+
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {
             failNextWrite = false
@@ -128,5 +201,23 @@ class FakeImeStatusRepository(
 
     fun setState(enabled: Boolean, selected: Boolean) {
         state.value = ImeActivationState(isEnabled = enabled, isSelected = selected)
+    }
+}
+
+class FakeBackgroundImageImporter : BackgroundImageImporter {
+    var failNextImport: Boolean = false
+    val deletedPaths = mutableListOf<String?>()
+
+    override suspend fun importFromUri(uriString: String): AppResult<String> {
+        if (failNextImport) {
+            failNextImport = false
+            return AppResult.Failure("Simulated image import failure")
+        }
+        return AppResult.Success("/data/user/0/com.callisto.keys/files/backgrounds/mock_bg.jpg")
+    }
+
+    override suspend fun deleteImportedImage(path: String?): AppResult<Unit> {
+        deletedPaths.add(path)
+        return AppResult.Success(Unit)
     }
 }

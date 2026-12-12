@@ -182,6 +182,7 @@ class CallistoKeyboardService : InputMethodService() {
                         fontScalePreset = prefs.fontScalePreset,
                         keyPressPreviewEnabled = prefs.keyPressPreviewEnabled,
                         fallingFlowersEnabled = prefs.fallingFlowersEnabled,
+                        fallingHeartsEnabled = prefs.fallingHeartsEnabled,
                         hapticStrength = prefs.hapticStrength,
                         soundLevel = prefs.soundLevel,
                         aiSuggestionsEnabled = prefs.aiSuggestionsEnabled,

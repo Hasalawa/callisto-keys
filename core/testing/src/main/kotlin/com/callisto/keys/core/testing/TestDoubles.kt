@@ -167,6 +167,9 @@ class FakeKeyboardPreferencesRepository(
     override suspend fun setFallingFlowersEnabled(enabled: Boolean): AppResult<Unit> =
         mutate { it.copy(fallingFlowersEnabled = enabled) }
 
+    override suspend fun setFallingHeartsEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(fallingHeartsEnabled = enabled) }
+
     override suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit> =
         mutate { it.copy(hapticStrength = strength, hapticEnabled = strength != HapticStrength.OFF) }
 

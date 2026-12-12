@@ -260,6 +260,7 @@ data class KeyboardPreferences(
     val fontScalePreset: FontScalePreset = FontScalePreset.MEDIUM,
     val keyPressPreviewEnabled: Boolean = true,
     val fallingFlowersEnabled: Boolean = true,
+    val fallingHeartsEnabled: Boolean = true,
     val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
     val soundLevel: SoundLevel = SoundLevel.OFF,
     val customBackgroundImagePath: String? = null,

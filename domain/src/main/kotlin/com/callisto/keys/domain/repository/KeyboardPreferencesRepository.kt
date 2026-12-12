@@ -45,6 +45,7 @@ interface KeyboardPreferencesRepository {
     suspend fun setFontScalePreset(preset: FontScalePreset): AppResult<Unit>
     suspend fun setKeyPressPreviewEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setFallingFlowersEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setFallingHeartsEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit>
     suspend fun setSoundLevel(level: SoundLevel): AppResult<Unit>
     suspend fun setCustomBackgroundImage(path: String?, overlayAlpha: Float): AppResult<Unit>

@@ -36,6 +36,7 @@ import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
 import com.callisto.keys.domain.usecase.UpdateFallingFlowersEnabledUseCase
+import com.callisto.keys.domain.usecase.UpdateFallingHeartsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateFontScalePresetUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticStrengthUseCase
@@ -109,6 +110,7 @@ class SettingsViewModelTest {
             updateFontScalePreset = UpdateFontScalePresetUseCase(prefsRepo),
             updateKeyPressPreviewEnabled = UpdateKeyPressPreviewEnabledUseCase(prefsRepo),
             updateFallingFlowersEnabled = UpdateFallingFlowersEnabledUseCase(prefsRepo),
+            updateFallingHeartsEnabled = UpdateFallingHeartsEnabledUseCase(prefsRepo),
             updateHapticStrength = UpdateHapticStrengthUseCase(prefsRepo),
             updateSoundLevel = UpdateSoundLevelUseCase(prefsRepo),
             updateCustomBackgroundImage = UpdateCustomBackgroundImageUseCase(prefsRepo),
@@ -137,6 +139,7 @@ class SettingsViewModelTest {
         viewModel.onFontScaleSelected(FontScalePreset.LARGE)
         viewModel.onKeyPressPreviewToggled(false)
         viewModel.onFallingFlowersToggled(false)
+        viewModel.onFallingHeartsToggled(false)
         viewModel.onThemeSelected(KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST)
         viewModel.onDefaultLanguageSelected(LanguageMode.SINHALA_PHONETIC)
         viewModel.onDefaultSinhalaInputMethodSelected(SinhalaInputMethod.DIRECT)
@@ -180,6 +183,7 @@ class SettingsViewModelTest {
         assertEquals(FontScalePreset.LARGE, prefs.fontScalePreset)
         assertFalse(prefs.keyPressPreviewEnabled)
         assertFalse(prefs.fallingFlowersEnabled)
+        assertFalse(prefs.fallingHeartsEnabled)
         assertFalse(prefs.rememberSelectedTheme)
         assertNotNull(prefs.customBackgroundImagePath)
         assertNull(viewModel.uiState.value.errorMessage)
@@ -189,6 +193,7 @@ class SettingsViewModelTest {
         val resetPrefs = viewModel.uiState.value.preferences
         assertEquals(KeyboardHeightPreset.NORMAL, resetPrefs.heightPreset)
         assertTrue(resetPrefs.fallingFlowersEnabled)
+        assertTrue(resetPrefs.fallingHeartsEnabled)
         assertNull(resetPrefs.customBackgroundImagePath)
         assertEquals(100, resetPrefs.keyboardWidthPercent)
 

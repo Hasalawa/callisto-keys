@@ -68,6 +68,7 @@ object CallistoPreferenceKeys {
     val FONT_SCALE_PRESET = stringPreferencesKey("font_scale_preset")
     val KEY_PRESS_PREVIEW_ENABLED = booleanPreferencesKey("key_press_preview_enabled")
     val FALLING_FLOWERS_ENABLED = booleanPreferencesKey("falling_flowers_enabled")
+    val FALLING_HEARTS_ENABLED = booleanPreferencesKey("falling_hearts_enabled")
     val HAPTIC_STRENGTH = stringPreferencesKey("haptic_strength")
     val SOUND_LEVEL = stringPreferencesKey("sound_level")
     val CUSTOM_BACKGROUND_IMAGE_PATH = stringPreferencesKey("custom_background_image_path")
@@ -145,6 +146,7 @@ class CallistoPreferencesDataSource @Inject constructor(
                 fontScalePreset = FontScalePreset.fromName(prefs[CallistoPreferenceKeys.FONT_SCALE_PRESET]),
                 keyPressPreviewEnabled = prefs[CallistoPreferenceKeys.KEY_PRESS_PREVIEW_ENABLED] ?: true,
                 fallingFlowersEnabled = prefs[CallistoPreferenceKeys.FALLING_FLOWERS_ENABLED] ?: true,
+                fallingHeartsEnabled = prefs[CallistoPreferenceKeys.FALLING_HEARTS_ENABLED] ?: true,
                 hapticStrength = resolvedHapticStrength,
                 soundLevel = resolvedSoundLevel,
                 customBackgroundImagePath = prefs[CallistoPreferenceKeys.CUSTOM_BACKGROUND_IMAGE_PATH],
@@ -297,6 +299,10 @@ class CallistoPreferencesDataSource @Inject constructor(
         dataStore.edit { it[CallistoPreferenceKeys.FALLING_FLOWERS_ENABLED] = enabled }
     }
 
+    suspend fun setFallingHeartsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.FALLING_HEARTS_ENABLED] = enabled }
+    }
+
     suspend fun setHapticStrength(strength: HapticStrength) {
         dataStore.edit {
             it[CallistoPreferenceKeys.HAPTIC_STRENGTH] = strength.name
@@ -328,6 +334,7 @@ class CallistoPreferencesDataSource @Inject constructor(
             prefs.clear()
             prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] = onboardingDone
             prefs[CallistoPreferenceKeys.FALLING_FLOWERS_ENABLED] = true
+            prefs[CallistoPreferenceKeys.FALLING_HEARTS_ENABLED] = true
         }
     }
 

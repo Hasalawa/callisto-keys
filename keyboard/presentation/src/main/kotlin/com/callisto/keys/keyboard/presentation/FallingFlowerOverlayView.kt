@@ -14,13 +14,13 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight, zero-allocation falling flower overlay drawn above the screen & keyboard while typing.
- * Toggles strictly between [INVISIBLE] and [VISIBLE] (never [GONE]) so spawning or clearing petals
- * never requests an IME window relayout.
+ * Lightweight, zero-allocation falling flower & heart overlay drawn above the screen and keyboard
+ * while typing. Toggles strictly between [INVISIBLE] and [VISIBLE] (never [GONE]) so spawning or
+ * clearing particles never requests an IME window relayout.
  */
 class FallingFlowerOverlayView(context: Context) : View(context) {
 
-    private class Petal {
+    private class Particle {
         var active: Boolean = false
         var x: Float = 0f
         var y: Float = 0f
@@ -35,14 +35,14 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
         var lifeSec: Float = 0f
         var maxLifeSec: Float = 1f
         var colorArgb: Int = 0
-        var isFullBlossom: Boolean = false
+        var shapeKind: Int = SHAPE_PETAL
     }
 
     private val density = resources.displayMetrics.density
-    private val petals = Array(MAX_PETALS) { Petal() }
+    private val particles = Array(MAX_PARTICLES) { Particle() }
     private val random = Random(System.nanoTime())
 
-    private val petalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -52,7 +52,7 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
     private val centerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val petalPath = Path()
+    private val shapePath = Path()
     private val scratchRect = RectF()
 
     private val floralPalette = intArrayOf(
@@ -63,18 +63,46 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
         0xFFC084FC.toInt(), // Violet blossom
     )
 
-    private var effectEnabled: Boolean = true
+    private val heartPalette = intArrayOf(
+        0xFFFF4D6D.toInt(), // Vivid rose red
+        0xFFFF758F.toInt(), // Warm coral pink
+        0xFFFF8FA3.toInt(), // Soft heart pink
+        0xFFE63946.toInt(), // Crimson heart
+        0xFFFFB3C1.toInt(), // Pastel heart pink
+    )
+
+    private var flowersEnabled: Boolean = true
+    private var heartsEnabled: Boolean = true
     private var isAnimating: Boolean = false
     private var lastFrameNs: Long = 0L
     private var nextSlotIndex: Int = 0
+    private var alternateHeartNext: Boolean = false
     private var currentGravityDp: Float = 165f
     private var maxFallSpeedDp: Float = 265f
+
+    val activeFlowerCount: Int
+        get() {
+            var count = 0
+            for (particle in particles) {
+                if (particle.active && particle.shapeKind != SHAPE_HEART) count++
+            }
+            return count
+        }
+
+    val activeHeartCount: Int
+        get() {
+            var count = 0
+            for (particle in particles) {
+                if (particle.active && particle.shapeKind == SHAPE_HEART) count++
+            }
+            return count
+        }
 
     val activePetalCount: Int
         get() {
             var count = 0
-            for (petal in petals) {
-                if (petal.active) count++
+            for (particle in particles) {
+                if (particle.active) count++
             }
             return count
         }
@@ -92,18 +120,19 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
             val maxVy = maxFallSpeedDp * density
             var remainingActive = 0
 
-            for (petal in petals) {
-                if (!petal.active) continue
-                petal.lifeSec += dt
-                if (petal.lifeSec >= petal.maxLifeSec || petal.y > viewHeight + petal.sizePx * 2f) {
-                    petal.active = false
+            for (particle in particles) {
+                if (!particle.active) continue
+                particle.lifeSec += dt
+                if (particle.lifeSec >= particle.maxLifeSec || particle.y > viewHeight + particle.sizePx * 2f) {
+                    particle.active = false
                     continue
                 }
-                petal.vy = (petal.vy + gravity * dt).coerceAtMost(maxVy)
-                val swayVx = cos(petal.swayPhase + petal.lifeSec * petal.swayFreqRadPerSec) * petal.swayAmpPx
-                petal.x += (petal.vx + swayVx) * dt
-                petal.y += petal.vy * dt
-                petal.rotationDeg = (petal.rotationDeg + petal.rotationSpeedDeg * dt) % 360f
+                particle.vy = (particle.vy + gravity * dt).coerceAtMost(maxVy)
+                val swayVx = cos(particle.swayPhase + particle.lifeSec * particle.swayFreqRadPerSec) *
+                    particle.swayAmpPx
+                particle.x += (particle.vx + swayVx) * dt
+                particle.y += particle.vy * dt
+                particle.rotationDeg = (particle.rotationDeg + particle.rotationSpeedDeg * dt) % 360f
                 remainingActive++
             }
 
@@ -131,15 +160,47 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent?): Boolean = false
 
     fun setEffectEnabled(enabled: Boolean) {
-        if (effectEnabled == enabled) return
-        effectEnabled = enabled
-        if (!enabled) {
+        setEffectsEnabled(flowers = enabled, hearts = heartsEnabled)
+    }
+
+    fun setEffectsEnabled(flowers: Boolean, hearts: Boolean) {
+        if (flowersEnabled == flowers && heartsEnabled == hearts) return
+        flowersEnabled = flowers
+        heartsEnabled = hearts
+
+        if (!flowers && !hearts) {
             clearAndStop()
+            return
+        }
+
+        var changed = false
+        var remaining = 0
+        for (particle in particles) {
+            if (!particle.active) continue
+            val isHeart = particle.shapeKind == SHAPE_HEART
+            if ((isHeart && !hearts) || (!isHeart && !flowers)) {
+                particle.active = false
+                changed = true
+            } else {
+                remaining++
+            }
+        }
+
+        if (remaining == 0) {
+            isAnimating = false
+            lastFrameNs = 0L
+            removeCallbacks(frameRunnable)
+            if (visibility != INVISIBLE) {
+                visibility = INVISIBLE
+            }
+        }
+        if (changed) {
+            invalidate()
         }
     }
 
     fun spawnFromKey(originX: Float, originY: Float, fullScreenSky: Boolean = false) {
-        if (!effectEnabled || width <= 0 || height <= 0) return
+        if ((!flowersEnabled && !heartsEnabled) || width <= 0 || height <= 0) return
 
         val clampedX = originX.coerceIn(0f, width.toFloat())
         val clampedY = originY.coerceIn(0f, height.toFloat())
@@ -150,73 +211,65 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
             currentGravityDp = 145f
             maxFallSpeedDp = 285f
 
-            // 1. Overhead shower aligned near the typed key column from the very top of the screen.
             val columnTopX = (clampedX + randomRange(-85f, 85f) * density).coerceIn(edgePad, maxW)
-            spawnSinglePetal(
-                startX = columnTopX,
-                startY = randomRange(-14f, 12f) * density,
-                vx = randomRange(-22f, 22f) * density,
-                vy = randomRange(115f, 195f) * density,
-                sizePx = randomRange(8.0f, 13.0f) * density,
-                maxLifeSec = randomRange(3.2f, 4.6f),
-                isFullBlossom = random.nextFloat() < 0.35f,
-            )
 
-            // 2. Two additional flowers drifting from across the top of the screen.
-            repeat(2) {
-                spawnSinglePetal(
-                    startX = randomRange(edgePad, maxW),
-                    startY = randomRange(-18f, 10f) * density,
-                    vx = randomRange(-28f, 28f) * density,
-                    vy = randomRange(95f, 175f) * density,
-                    sizePx = randomRange(7.5f, 12.5f) * density,
-                    maxLifeSec = randomRange(3.0f, 4.5f),
-                    isFullBlossom = random.nextFloat() < 0.30f,
-                )
+            when {
+                flowersEnabled && heartsEnabled -> {
+                    // Mix flowers and hearts falling from the top of the screen
+                    spawnOverheadFlower(columnTopX)
+                    spawnOverheadHeart(randomRange(edgePad, maxW))
+                    spawnOverheadFlower(randomRange(edgePad, maxW))
+                    spawnOverheadHeart(randomRange(edgePad, maxW))
+
+                    val burstShape = if (alternateHeartNext) {
+                        SHAPE_HEART
+                    } else if (random.nextFloat() < 0.35f) {
+                        SHAPE_BLOSSOM
+                    } else {
+                        SHAPE_PETAL
+                    }
+                    alternateHeartNext = !alternateHeartNext
+                    spawnKeyBurstParticle(clampedX, clampedY, burstShape, fullScreenScale = true)
+                }
+
+                flowersEnabled -> {
+                    spawnOverheadFlower(columnTopX)
+                    repeat(2) { spawnOverheadFlower(randomRange(edgePad, maxW)) }
+                    val burstShape = if (random.nextFloat() < 0.30f) SHAPE_BLOSSOM else SHAPE_PETAL
+                    spawnKeyBurstParticle(clampedX, clampedY, burstShape, fullScreenScale = true)
+                }
+
+                heartsEnabled -> {
+                    spawnOverheadHeart(columnTopX)
+                    repeat(2) { spawnOverheadHeart(randomRange(edgePad, maxW)) }
+                    spawnKeyBurstParticle(clampedX, clampedY, SHAPE_HEART, fullScreenScale = true)
+                }
             }
-
-            // 3. Subtle tactile blossom rising from the pressed key.
-            spawnSinglePetal(
-                startX = clampedX + randomRange(-12f, 12f) * density,
-                startY = clampedY + randomRange(-8f, 6f) * density,
-                vx = randomRange(-40f, 40f) * density,
-                vy = randomRange(-85f, -30f) * density,
-                sizePx = randomRange(6.5f, 9.5f) * density,
-                maxLifeSec = randomRange(1.15f, 1.65f),
-                isFullBlossom = random.nextFloat() < 0.30f,
-            )
         } else {
             currentGravityDp = 210f
             maxFallSpeedDp = 240f
-
-            spawnSinglePetal(
-                startX = clampedX + randomRange(-12f, 12f) * density,
-                startY = clampedY + randomRange(-8f, 6f) * density,
-                vx = randomRange(-44f, 44f) * density,
-                vy = randomRange(-95f, -35f) * density,
-                sizePx = randomRange(5.5f, 9.0f) * density,
-                maxLifeSec = randomRange(1.05f, 1.55f),
-                isFullBlossom = random.nextFloat() < 0.30f,
-            )
-            spawnSinglePetal(
-                startX = clampedX + randomRange(-16f, 16f) * density,
-                startY = clampedY + randomRange(-6f, 8f) * density,
-                vx = randomRange(-36f, 36f) * density,
-                vy = randomRange(-55f, 15f) * density,
-                sizePx = randomRange(5.0f, 8.0f) * density,
-                maxLifeSec = randomRange(1.00f, 1.45f),
-                isFullBlossom = false,
-            )
             val overheadX = (clampedX + randomRange(-90f, 90f) * density).coerceIn(edgePad, maxW)
-            spawnSinglePetal(
-                startX = overheadX,
-                startY = -8f * density,
-                vx = randomRange(-24f, 24f) * density,
-                vy = randomRange(55f, 115f) * density,
-                sizePx = randomRange(6.0f, 9.5f) * density,
-                maxLifeSec = randomRange(1.30f, 1.85f),
-                isFullBlossom = random.nextFloat() < 0.25f,
-            )
+
+            when {
+                flowersEnabled && heartsEnabled -> {
+                    spawnCompactFlower(clampedX, clampedY)
+                    spawnCompactHeart(clampedX, clampedY)
+                    spawnCompactOverhead(overheadX, SHAPE_PETAL)
+                    spawnCompactOverhead(randomRange(edgePad, maxW), SHAPE_HEART)
+                }
+
+                flowersEnabled -> {
+                    spawnCompactFlower(clampedX, clampedY)
+                    spawnCompactFlower(clampedX, clampedY)
+                    spawnCompactOverhead(overheadX, if (random.nextFloat() < 0.25f) SHAPE_BLOSSOM else SHAPE_PETAL)
+                }
+
+                heartsEnabled -> {
+                    spawnCompactHeart(clampedX, clampedY)
+                    spawnCompactHeart(clampedX, clampedY)
+                    spawnCompactOverhead(overheadX, SHAPE_HEART)
+                }
+            }
         }
 
         if (visibility != VISIBLE) {
@@ -230,14 +283,92 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
         invalidate()
     }
 
+    private fun spawnOverheadFlower(startX: Float) {
+        val shape = if (random.nextFloat() < 0.35f) SHAPE_BLOSSOM else SHAPE_PETAL
+        spawnSingleParticle(
+            startX = startX,
+            startY = randomRange(-16f, 12f) * density,
+            vx = randomRange(-24f, 24f) * density,
+            vy = randomRange(100f, 185f) * density,
+            sizePx = randomRange(7.5f, 13.0f) * density,
+            maxLifeSec = randomRange(3.1f, 4.6f),
+            shapeKind = shape,
+        )
+    }
+
+    private fun spawnOverheadHeart(startX: Float) {
+        spawnSingleParticle(
+            startX = startX,
+            startY = randomRange(-16f, 12f) * density,
+            vx = randomRange(-22f, 22f) * density,
+            vy = randomRange(95f, 175f) * density,
+            sizePx = randomRange(8.5f, 13.5f) * density,
+            maxLifeSec = randomRange(3.2f, 4.7f),
+            shapeKind = SHAPE_HEART,
+        )
+    }
+
+    private fun spawnKeyBurstParticle(
+        clampedX: Float,
+        clampedY: Float,
+        shapeKind: Int,
+        fullScreenScale: Boolean,
+    ) {
+        spawnSingleParticle(
+            startX = clampedX + randomRange(-12f, 12f) * density,
+            startY = clampedY + randomRange(-8f, 6f) * density,
+            vx = randomRange(-40f, 40f) * density,
+            vy = randomRange(-85f, -30f) * density,
+            sizePx = if (fullScreenScale) randomRange(7.0f, 10.0f) * density else randomRange(5.5f, 9.0f) * density,
+            maxLifeSec = randomRange(1.15f, 1.65f),
+            shapeKind = shapeKind,
+        )
+    }
+
+    private fun spawnCompactFlower(clampedX: Float, clampedY: Float) {
+        spawnSingleParticle(
+            startX = clampedX + randomRange(-14f, 14f) * density,
+            startY = clampedY + randomRange(-8f, 8f) * density,
+            vx = randomRange(-40f, 40f) * density,
+            vy = randomRange(-85f, -20f) * density,
+            sizePx = randomRange(5.2f, 8.8f) * density,
+            maxLifeSec = randomRange(1.05f, 1.50f),
+            shapeKind = if (random.nextFloat() < 0.30f) SHAPE_BLOSSOM else SHAPE_PETAL,
+        )
+    }
+
+    private fun spawnCompactHeart(clampedX: Float, clampedY: Float) {
+        spawnSingleParticle(
+            startX = clampedX + randomRange(-14f, 14f) * density,
+            startY = clampedY + randomRange(-8f, 8f) * density,
+            vx = randomRange(-36f, 36f) * density,
+            vy = randomRange(-80f, -15f) * density,
+            sizePx = randomRange(6.0f, 9.5f) * density,
+            maxLifeSec = randomRange(1.10f, 1.55f),
+            shapeKind = SHAPE_HEART,
+        )
+    }
+
+    private fun spawnCompactOverhead(startX: Float, shapeKind: Int) {
+        spawnSingleParticle(
+            startX = startX,
+            startY = -8f * density,
+            vx = randomRange(-24f, 24f) * density,
+            vy = randomRange(55f, 115f) * density,
+            sizePx = randomRange(6.0f, 9.5f) * density,
+            maxLifeSec = randomRange(1.30f, 1.85f),
+            shapeKind = shapeKind,
+        )
+    }
+
     fun clearAndStop() {
         isAnimating = false
         lastFrameNs = 0L
         removeCallbacks(frameRunnable)
         var hadAny = false
-        for (petal in petals) {
-            if (petal.active) {
-                petal.active = false
+        for (particle in particles) {
+            if (particle.active) {
+                particle.active = false
                 hadAny = true
             }
         }
@@ -257,9 +388,9 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         if (!isAnimating && activePetalCount == 0) return
 
-        for (petal in petals) {
-            if (!petal.active) continue
-            val progress = (petal.lifeSec / petal.maxLifeSec).coerceIn(0f, 1f)
+        for (particle in particles) {
+            if (!particle.active) continue
+            val progress = (particle.lifeSec / particle.maxLifeSec).coerceIn(0f, 1f)
             val fadeAlpha = if (progress <= 0.72f) {
                 1f
             } else {
@@ -268,26 +399,30 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
             val alpha = (fadeAlpha * 235f).toInt().coerceIn(0, 255)
             if (alpha <= 0) continue
 
-            petalPaint.color = petal.colorArgb
-            petalPaint.alpha = alpha
-            strokePaint.color = Color.argb((alpha * 0.28f).toInt(), 90, 24, 52)
+            fillPaint.color = particle.colorArgb
+            fillPaint.alpha = alpha
+            strokePaint.color = if (particle.shapeKind == SHAPE_HEART) {
+                Color.argb((alpha * 0.30f).toInt(), 110, 12, 36)
+            } else {
+                Color.argb((alpha * 0.28f).toInt(), 90, 24, 52)
+            }
 
             canvas.save()
-            canvas.translate(petal.x, petal.y)
-            canvas.rotate(petal.rotationDeg)
-            if (petal.isFullBlossom) {
-                drawBlossom(canvas, petal.sizePx, alpha)
-            } else {
-                drawSinglePetal(canvas, petal.sizePx)
+            canvas.translate(particle.x, particle.y)
+            canvas.rotate(particle.rotationDeg)
+            when (particle.shapeKind) {
+                SHAPE_BLOSSOM -> drawBlossom(canvas, particle.sizePx, alpha)
+                SHAPE_HEART -> drawHeart(canvas, particle.sizePx, alpha)
+                else -> drawSinglePetal(canvas, particle.sizePx)
             }
             canvas.restore()
         }
     }
 
     private fun drawSinglePetal(canvas: Canvas, size: Float) {
-        petalPath.reset()
-        petalPath.moveTo(0f, -size)
-        petalPath.cubicTo(
+        shapePath.reset()
+        shapePath.moveTo(0f, -size)
+        shapePath.cubicTo(
             size * 0.78f,
             -size * 0.45f,
             size * 0.72f,
@@ -295,7 +430,7 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
             0f,
             size * 0.88f,
         )
-        petalPath.cubicTo(
+        shapePath.cubicTo(
             -size * 0.72f,
             size * 0.55f,
             -size * 0.78f,
@@ -303,9 +438,9 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
             0f,
             -size,
         )
-        petalPath.close()
-        canvas.drawPath(petalPath, petalPaint)
-        canvas.drawPath(petalPath, strokePaint)
+        shapePath.close()
+        canvas.drawPath(shapePath, fillPaint)
+        canvas.drawPath(shapePath, strokePaint)
     }
 
     private fun drawBlossom(canvas: Canvas, size: Float, alpha: Int) {
@@ -321,21 +456,50 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
                 px + lobeRadius,
                 py + lobeRadius * 0.78f,
             )
-            canvas.drawOval(scratchRect, petalPaint)
+            canvas.drawOval(scratchRect, fillPaint)
             canvas.drawOval(scratchRect, strokePaint)
         }
         centerDotPaint.color = Color.argb(alpha, 255, 224, 130)
         canvas.drawCircle(0f, 0f, size * 0.22f, centerDotPaint)
     }
 
-    private fun spawnSinglePetal(
+    private fun drawHeart(canvas: Canvas, size: Float, alpha: Int) {
+        shapePath.reset()
+        val topY = -size * 0.28f
+        val bottomY = size * 0.90f
+        shapePath.moveTo(0f, topY)
+        shapePath.cubicTo(
+            size * 0.55f,
+            -size * 0.98f,
+            size * 1.18f,
+            -size * 0.08f,
+            0f,
+            bottomY,
+        )
+        shapePath.cubicTo(
+            -size * 1.18f,
+            -size * 0.08f,
+            -size * 0.55f,
+            -size * 0.98f,
+            0f,
+            topY,
+        )
+        shapePath.close()
+        canvas.drawPath(shapePath, fillPaint)
+        canvas.drawPath(shapePath, strokePaint)
+
+        centerDotPaint.color = Color.argb((alpha * 0.45f).toInt(), 255, 255, 255)
+        canvas.drawCircle(-size * 0.32f, -size * 0.34f, size * 0.14f, centerDotPaint)
+    }
+
+    private fun spawnSingleParticle(
         startX: Float,
         startY: Float,
         vx: Float,
         vy: Float,
         sizePx: Float,
         maxLifeSec: Float,
-        isFullBlossom: Boolean,
+        shapeKind: Int,
     ) {
         val slot = findAvailableSlot()
         slot.active = true
@@ -344,27 +508,39 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
         slot.vx = vx
         slot.vy = vy
         slot.sizePx = sizePx
-        slot.rotationDeg = randomRange(0f, 360f)
-        slot.rotationSpeedDeg = randomRange(-115f, 115f)
+        slot.rotationDeg = if (shapeKind == SHAPE_HEART) {
+            randomRange(-26f, 26f)
+        } else {
+            randomRange(0f, 360f)
+        }
+        slot.rotationSpeedDeg = if (shapeKind == SHAPE_HEART) {
+            randomRange(-42f, 42f)
+        } else {
+            randomRange(-115f, 115f)
+        }
         slot.swayPhase = randomRange(0f, (PI * 2.0).toFloat())
         slot.swayAmpPx = randomRange(18f, 44f) * density
         slot.swayFreqRadPerSec = randomRange(2.1f, 4.2f)
         slot.lifeSec = 0f
         slot.maxLifeSec = maxLifeSec
-        slot.colorArgb = floralPalette[random.nextInt(floralPalette.size)]
-        slot.isFullBlossom = isFullBlossom
+        slot.shapeKind = shapeKind
+        slot.colorArgb = if (shapeKind == SHAPE_HEART) {
+            heartPalette[random.nextInt(heartPalette.size)]
+        } else {
+            floralPalette[random.nextInt(floralPalette.size)]
+        }
     }
 
-    private fun findAvailableSlot(): Petal {
-        for (i in petals.indices) {
-            val idx = (nextSlotIndex + i) % petals.size
-            if (!petals[idx].active) {
-                nextSlotIndex = (idx + 1) % petals.size
-                return petals[idx]
+    private fun findAvailableSlot(): Particle {
+        for (i in particles.indices) {
+            val idx = (nextSlotIndex + i) % particles.size
+            if (!particles[idx].active) {
+                nextSlotIndex = (idx + 1) % particles.size
+                return particles[idx]
             }
         }
-        val reused = petals[nextSlotIndex]
-        nextSlotIndex = (nextSlotIndex + 1) % petals.size
+        val reused = particles[nextSlotIndex]
+        nextSlotIndex = (nextSlotIndex + 1) % particles.size
         return reused
     }
 
@@ -372,6 +548,9 @@ class FallingFlowerOverlayView(context: Context) : View(context) {
         min + random.nextFloat() * (max - min)
 
     private companion object {
-        const val MAX_PETALS = 64
+        const val MAX_PARTICLES = 64
+        const val SHAPE_PETAL = 0
+        const val SHAPE_BLOSSOM = 1
+        const val SHAPE_HEART = 2
     }
 }

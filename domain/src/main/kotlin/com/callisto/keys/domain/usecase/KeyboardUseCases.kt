@@ -284,3 +284,10 @@ class UpdateFallingFlowersEnabledUseCase @Inject constructor(
     suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
         repository.setFallingFlowersEnabled(enabled)
 }
+
+class UpdateFallingHeartsEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setFallingHeartsEnabled(enabled)
+}

@@ -47,12 +47,14 @@ class KeyboardPreferencesRepositoryImplTest {
         assertEquals(KeyboardHeightPreset.NORMAL, initial.heightPreset)
         assertTrue(initial.hapticEnabled)
         assertTrue(initial.fallingFlowersEnabled)
+        assertTrue(initial.fallingHeartsEnabled)
 
         assertTrue(repository.setSoundEnabled(true) is AppResult.Success)
         assertTrue(repository.setHeightPreset(KeyboardHeightPreset.TALL) is AppResult.Success)
         assertTrue(repository.setThemeMode(KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST) is AppResult.Success)
         assertTrue(repository.setOnboardingCompleted(true) is AppResult.Success)
         assertTrue(repository.setFallingFlowersEnabled(false) is AppResult.Success)
+        assertTrue(repository.setFallingHeartsEnabled(false) is AppResult.Success)
 
         val updated = repository.preferences.first()
         assertEquals(true, updated.soundEnabled)
@@ -60,5 +62,6 @@ class KeyboardPreferencesRepositoryImplTest {
         assertEquals(KeyboardThemeMode.CALLISTO_OBSIDIAN_HIGH_CONTRAST, updated.themeMode)
         assertEquals(true, updated.onboardingCompleted)
         assertEquals(false, updated.fallingFlowersEnabled)
+        assertEquals(false, updated.fallingHeartsEnabled)
     }
 }

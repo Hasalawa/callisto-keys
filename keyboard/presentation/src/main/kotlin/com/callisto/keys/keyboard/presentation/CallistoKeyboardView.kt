@@ -251,7 +251,10 @@ class CallistoKeyboardView @JvmOverloads constructor(
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         toolbarView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
-        updateFlowerEffectState(enabled = configuration.fallingFlowersEnabled)
+        updateFlowerEffectState(
+            flowersEnabled = configuration.fallingFlowersEnabled,
+            heartsEnabled = configuration.fallingHeartsEnabled,
+        )
     }
 
     fun renderState(state: KeyboardState) {
@@ -276,15 +279,16 @@ class CallistoKeyboardView @JvmOverloads constructor(
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
         updateFlowerEffectState(
-            enabled = state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
+            flowersEnabled = state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
+            heartsEnabled = state.configuration.fallingHeartsEnabled && !state.editorConfiguration.isSensitive,
         )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
     }
 
-    private fun updateFlowerEffectState(enabled: Boolean) {
-        flowerOverlayView.setEffectEnabled(enabled)
-        val shouldExpand = fullScreenOverlaySupported && enabled
+    private fun updateFlowerEffectState(flowersEnabled: Boolean, heartsEnabled: Boolean) {
+        flowerOverlayView.setEffectsEnabled(flowers = flowersEnabled, hearts = heartsEnabled)
+        val shouldExpand = fullScreenOverlaySupported && (flowersEnabled || heartsEnabled)
         if (fullScreenSkyActive != shouldExpand) {
             fullScreenSkyActive = shouldExpand
             requestLayout()

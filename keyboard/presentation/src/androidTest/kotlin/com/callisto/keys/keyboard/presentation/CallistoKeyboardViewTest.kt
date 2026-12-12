@@ -618,20 +618,30 @@ class CallistoKeyboardViewTest {
                 assertEquals(View.VISIBLE, keyboardView.flowerOverlayView.visibility)
                 assertFalse("Spawning flowers must not trigger relayout", keyboardView.isLayoutRequested)
 
-                // 2. Toggling fallingFlowersEnabled = false immediately clears petals and prevents new spawns
+                // 2. Toggling both effects OFF immediately clears particles and prevents new spawns
                 processor.process(
-                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = false)),
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            fallingFlowersEnabled = false,
+                            fallingHeartsEnabled = false,
+                        ),
+                    ),
                 )
                 keyboardView.renderState(processor.state.value)
                 assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
                 assertEquals(View.INVISIBLE, keyboardView.flowerOverlayView.visibility)
                 tapTile(keyboardView.gridView, findTileById(keyboardView, "key_a"))
                 assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
-                assertFalse("Disabled flower toggle must not trigger relayout", keyboardView.isLayoutRequested)
+                assertFalse("Disabled flower/heart toggles must not trigger relayout", keyboardView.isLayoutRequested)
 
-                // 3. Re-enabled effect stays suppressed inside sensitive/password fields
+                // 3. Re-enabled effects stay suppressed inside sensitive/password fields
                 processor.process(
-                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = true)),
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            fallingFlowersEnabled = true,
+                            fallingHeartsEnabled = true,
+                        ),
+                    ),
                 )
                 processor.process(
                     KeyboardEvent.SessionStarted(
@@ -667,12 +677,38 @@ class CallistoKeyboardViewTest {
                 assertTrue("Keyboard body must stay compact (<1200), was $compactBodyHeight", compactBodyHeight < 1200)
                 assertEquals(2400 - compactBodyHeight, fullScreenKeyboard.keyboardBodyView.top)
 
+                // Default: both flowers and hearts spawn from the top of the screen
                 tapTile(fullScreenKeyboard.gridView, findTileById(fullScreenKeyboard, "key_h"))
-                assertTrue(fullScreenKeyboard.flowerOverlayView.activePetalCount >= 3)
-                assertFalse("Full-screen flower spawn must not trigger relayout", fullScreenKeyboard.isLayoutRequested)
+                assertTrue(fullScreenKeyboard.flowerOverlayView.activeFlowerCount > 0)
+                assertTrue(fullScreenKeyboard.flowerOverlayView.activeHeartCount > 0)
+                assertFalse("Full-screen flower/heart spawn must not trigger relayout", fullScreenKeyboard.isLayoutRequested)
 
+                // Flowers OFF + Hearts ON -> clears flowers, keeps full-screen 2400px sky, spawns only hearts
                 fullProcessor.process(
-                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = false)),
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            fallingFlowersEnabled = false,
+                            fallingHeartsEnabled = true,
+                        ),
+                    ),
+                )
+                fullScreenKeyboard.renderState(fullProcessor.state.value)
+                assertEquals(0, fullScreenKeyboard.flowerOverlayView.activeFlowerCount)
+                fullScreenKeyboard.measure(widthSpec, heightSpec)
+                fullScreenKeyboard.layout(0, 0, fullScreenKeyboard.measuredWidth, fullScreenKeyboard.measuredHeight)
+                assertEquals(2400, fullScreenKeyboard.measuredHeight)
+                tapTile(fullScreenKeyboard.gridView, findTileById(fullScreenKeyboard, "key_j"))
+                assertEquals(0, fullScreenKeyboard.flowerOverlayView.activeFlowerCount)
+                assertTrue(fullScreenKeyboard.flowerOverlayView.activeHeartCount >= 3)
+
+                // Both OFF -> collapses back to compact keyboardBodyView height with zero particles
+                fullProcessor.process(
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            fallingFlowersEnabled = false,
+                            fallingHeartsEnabled = false,
+                        ),
+                    ),
                 )
                 fullScreenKeyboard.renderState(fullProcessor.state.value)
                 fullScreenKeyboard.measure(widthSpec, heightSpec)

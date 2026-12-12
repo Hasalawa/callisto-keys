@@ -38,7 +38,7 @@ class KeyboardGridView(
         popupIndexAt = popupIndexAt,
         onFeedback = { tile, action ->
             feedbackController.performFeedback(tile, action)
-            if (!sensitiveField && configuration.fallingFlowersEnabled) {
+            if (!sensitiveField && (configuration.fallingFlowersEnabled || configuration.fallingHeartsEnabled)) {
                 onKeyVisualEffect?.invoke(
                     (tile.left + tile.right) * 0.5f,
                     (tile.top + tile.bottom) * 0.5f,

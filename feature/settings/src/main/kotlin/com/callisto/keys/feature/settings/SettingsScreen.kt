@@ -106,6 +106,7 @@ fun SettingsScreen(
         onFontScaleSelected = viewModel::onFontScaleSelected,
         onKeyPressPreviewToggled = viewModel::onKeyPressPreviewToggled,
         onFallingFlowersToggled = viewModel::onFallingFlowersToggled,
+        onFallingHeartsToggled = viewModel::onFallingHeartsToggled,
         onDefaultLanguageSelected = viewModel::onDefaultLanguageSelected,
         onDefaultSinhalaMethodSelected = viewModel::onDefaultSinhalaInputMethodSelected,
         onSinhalaPhoneticToggled = viewModel::onSinhalaPhoneticToggled,
@@ -157,6 +158,7 @@ internal fun SettingsContent(
     onFontScaleSelected: (FontScalePreset) -> Unit,
     onKeyPressPreviewToggled: (Boolean) -> Unit,
     onFallingFlowersToggled: (Boolean) -> Unit,
+    onFallingHeartsToggled: (Boolean) -> Unit,
     onDefaultLanguageSelected: (LanguageMode) -> Unit,
     onDefaultSinhalaMethodSelected: (SinhalaInputMethod) -> Unit,
     onSinhalaPhoneticToggled: (Boolean) -> Unit,
@@ -436,6 +438,13 @@ internal fun SettingsContent(
                     subtitle = "Animate falling flowers from the top of the screen while typing",
                     checked = uiState.preferences.fallingFlowersEnabled,
                     onCheckedChange = onFallingFlowersToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Falling hearts effect",
+                    subtitle = "Animate falling hearts from the top of the screen while typing",
+                    checked = uiState.preferences.fallingHeartsEnabled,
+                    onCheckedChange = onFallingHeartsToggled,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 CallistoSwitch(

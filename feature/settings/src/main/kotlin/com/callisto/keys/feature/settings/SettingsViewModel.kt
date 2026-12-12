@@ -34,6 +34,7 @@ import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
 import com.callisto.keys.domain.usecase.UpdateFallingFlowersEnabledUseCase
+import com.callisto.keys.domain.usecase.UpdateFallingHeartsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateFontScalePresetUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticStrengthUseCase
@@ -108,6 +109,7 @@ class SettingsViewModel @Inject constructor(
     private val updateFontScalePreset: UpdateFontScalePresetUseCase,
     private val updateKeyPressPreviewEnabled: UpdateKeyPressPreviewEnabledUseCase,
     private val updateFallingFlowersEnabled: UpdateFallingFlowersEnabledUseCase,
+    private val updateFallingHeartsEnabled: UpdateFallingHeartsEnabledUseCase,
     private val updateHapticStrength: UpdateHapticStrengthUseCase,
     private val updateSoundLevel: UpdateSoundLevelUseCase,
     private val updateCustomBackgroundImage: UpdateCustomBackgroundImageUseCase,
@@ -207,6 +209,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onFallingFlowersToggled(enabled: Boolean) = runMutation {
         updateFallingFlowersEnabled(enabled)
+    }
+
+    fun onFallingHeartsToggled(enabled: Boolean) = runMutation {
+        updateFallingHeartsEnabled(enabled)
     }
 
     fun onDefaultLayoutSelected(layout: DefaultKeyboardLayout) = runMutation {

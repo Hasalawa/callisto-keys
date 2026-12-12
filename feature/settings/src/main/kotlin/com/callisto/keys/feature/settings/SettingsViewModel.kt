@@ -33,6 +33,7 @@ import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
+import com.callisto.keys.domain.usecase.UpdateFallingFlowersEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateFontScalePresetUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticStrengthUseCase
@@ -106,6 +107,7 @@ class SettingsViewModel @Inject constructor(
     private val updateKeyShapePreset: UpdateKeyShapePresetUseCase,
     private val updateFontScalePreset: UpdateFontScalePresetUseCase,
     private val updateKeyPressPreviewEnabled: UpdateKeyPressPreviewEnabledUseCase,
+    private val updateFallingFlowersEnabled: UpdateFallingFlowersEnabledUseCase,
     private val updateHapticStrength: UpdateHapticStrengthUseCase,
     private val updateSoundLevel: UpdateSoundLevelUseCase,
     private val updateCustomBackgroundImage: UpdateCustomBackgroundImageUseCase,
@@ -201,6 +203,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onKeyPressPreviewToggled(enabled: Boolean) = runMutation {
         updateKeyPressPreviewEnabled(enabled)
+    }
+
+    fun onFallingFlowersToggled(enabled: Boolean) = runMutation {
+        updateFallingFlowersEnabled(enabled)
     }
 
     fun onDefaultLayoutSelected(layout: DefaultKeyboardLayout) = runMutation {

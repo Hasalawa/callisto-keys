@@ -141,6 +141,11 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
             dataSource.setKeyPressPreviewEnabled(enabled)
         }
 
+    override suspend fun setFallingFlowersEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("falling_flowers_enabled") {
+            dataSource.setFallingFlowersEnabled(enabled)
+        }
+
     override suspend fun setHapticStrength(strength: HapticStrength): AppResult<Unit> =
         runSafe("haptic_strength") {
             dataSource.setHapticStrength(strength)

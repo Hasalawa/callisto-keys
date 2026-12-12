@@ -105,6 +105,7 @@ fun SettingsScreen(
         onKeyShapeSelected = viewModel::onKeyShapeSelected,
         onFontScaleSelected = viewModel::onFontScaleSelected,
         onKeyPressPreviewToggled = viewModel::onKeyPressPreviewToggled,
+        onFallingFlowersToggled = viewModel::onFallingFlowersToggled,
         onDefaultLanguageSelected = viewModel::onDefaultLanguageSelected,
         onDefaultSinhalaMethodSelected = viewModel::onDefaultSinhalaInputMethodSelected,
         onSinhalaPhoneticToggled = viewModel::onSinhalaPhoneticToggled,
@@ -155,6 +156,7 @@ internal fun SettingsContent(
     onKeyShapeSelected: (KeyShapePreset) -> Unit,
     onFontScaleSelected: (FontScalePreset) -> Unit,
     onKeyPressPreviewToggled: (Boolean) -> Unit,
+    onFallingFlowersToggled: (Boolean) -> Unit,
     onDefaultLanguageSelected: (LanguageMode) -> Unit,
     onDefaultSinhalaMethodSelected: (SinhalaInputMethod) -> Unit,
     onSinhalaPhoneticToggled: (Boolean) -> Unit,
@@ -427,6 +429,13 @@ internal fun SettingsContent(
                     subtitle = "Display enlarged floating key bubble while tapping characters",
                     checked = uiState.preferences.keyPressPreviewEnabled,
                     onCheckedChange = onKeyPressPreviewToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Falling flower effect",
+                    subtitle = "Animate soft falling flower petals across the keyboard while typing",
+                    checked = uiState.preferences.fallingFlowersEnabled,
+                    onCheckedChange = onFallingFlowersToggled,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 CallistoSwitch(

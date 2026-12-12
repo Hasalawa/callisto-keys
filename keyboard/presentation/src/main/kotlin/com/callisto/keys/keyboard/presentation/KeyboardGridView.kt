@@ -22,6 +22,7 @@ class KeyboardGridView(
 
     var onKeyboardEvent: ((KeyboardEvent) -> Unit)? = null
     var onTapPreviewChanged: ((label: String?, centerXNorm: Float, topNorm: Float) -> Unit)? = null
+    var onKeyVisualEffect: ((centerXInGrid: Float, centerYInGrid: Float) -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val feedbackController = KeyboardFeedbackController(context)
@@ -35,7 +36,15 @@ class KeyboardGridView(
         gridHeightProvider = { height },
         findTileAt = ::findTileAt,
         popupIndexAt = popupIndexAt,
-        onFeedback = { tile, action -> feedbackController.performFeedback(tile, action) },
+        onFeedback = { tile, action ->
+            feedbackController.performFeedback(tile, action)
+            if (!sensitiveField && configuration.fallingFlowersEnabled) {
+                onKeyVisualEffect?.invoke(
+                    (tile.left + tile.right) * 0.5f,
+                    (tile.top + tile.bottom) * 0.5f,
+                )
+            }
+        },
         onEvent = { event -> onKeyboardEvent?.invoke(event) },
         onTapPreview = { label, cx, top ->
             if (label != null && !sensitiveField) {

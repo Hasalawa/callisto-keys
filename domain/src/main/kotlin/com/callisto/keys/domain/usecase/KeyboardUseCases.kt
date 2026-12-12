@@ -277,3 +277,10 @@ class SetDisableRemoteForSensitiveContextsUseCase @Inject constructor(
     suspend operator fun invoke(disabled: Boolean): AppResult<Unit> =
         repository.setDisableRemoteForSensitiveContexts(disabled)
 }
+
+class UpdateFallingFlowersEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setFallingFlowersEnabled(enabled)
+}

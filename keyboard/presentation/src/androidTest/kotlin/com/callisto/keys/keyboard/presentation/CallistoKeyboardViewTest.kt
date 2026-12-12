@@ -586,6 +586,69 @@ class CallistoKeyboardViewTest {
         }
     }
 
+    @Test
+    fun keyboardViewSpawnsFallingFlowersWhileTypingAndRespectsToggleAndSensitiveFields() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+
+                // 1. Default fallingFlowersEnabled = true -> tapping a key spawns falling petals with zero relayout
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_k"))
+                assertTrue(keyboardView.flowerOverlayView.activePetalCount > 0)
+                assertEquals(View.VISIBLE, keyboardView.flowerOverlayView.visibility)
+                assertFalse("Spawning flowers must not trigger relayout", keyboardView.isLayoutRequested)
+
+                // 2. Toggling fallingFlowersEnabled = false immediately clears petals and prevents new spawns
+                processor.process(
+                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = false)),
+                )
+                keyboardView.renderState(processor.state.value)
+                assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
+                assertEquals(View.INVISIBLE, keyboardView.flowerOverlayView.visibility)
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_a"))
+                assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
+                assertFalse("Disabled flower toggle must not trigger relayout", keyboardView.isLayoutRequested)
+
+                // 3. Re-enabled effect stays suppressed inside sensitive/password fields
+                processor.process(
+                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = true)),
+                )
+                processor.process(
+                    KeyboardEvent.SessionStarted(
+                        EditorConfiguration(fieldType = EditorFieldType.PASSWORD, isSensitive = true),
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_b"))
+                assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
+
+                keyboardView.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     private fun findTileById(keyboardView: CallistoKeyboardView, id: String): KeyTileView {
         for (i in 0 until keyboardView.gridView.childCount) {
             val child = keyboardView.gridView.getChildAt(i) as? KeyTileView ?: continue

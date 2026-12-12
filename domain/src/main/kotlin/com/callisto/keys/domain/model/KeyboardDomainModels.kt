@@ -259,6 +259,7 @@ data class KeyboardPreferences(
     val keyShapePreset: KeyShapePreset = KeyShapePreset.ROUNDED,
     val fontScalePreset: FontScalePreset = FontScalePreset.MEDIUM,
     val keyPressPreviewEnabled: Boolean = true,
+    val fallingFlowersEnabled: Boolean = true,
     val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
     val soundLevel: SoundLevel = SoundLevel.OFF,
     val customBackgroundImagePath: String? = null,

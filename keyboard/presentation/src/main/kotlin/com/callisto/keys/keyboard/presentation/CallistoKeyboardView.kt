@@ -74,6 +74,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
     private var currentTokens: KeyboardVisualTokens = KeyboardVisualTokens.fromKeyboardTheme(BuiltInThemes.CallistoMidnight)
 
     val toolbarView = KeyboardToolbarView(context)
+    val flowerOverlayView = FallingFlowerOverlayView(context)
     val popupOverlayView = KeyPopupOverlayView(context)
     val gridView = KeyboardGridView(
         context = context,
@@ -91,7 +92,15 @@ class CallistoKeyboardView @JvmOverloads constructor(
         setWillNotDraw(false)
 
         addView(bodyContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(flowerOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(popupOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        gridView.onKeyVisualEffect = { cxInGrid, cyInGrid ->
+            flowerOverlayView.spawnFromKey(
+                originX = gridView.left + cxInGrid,
+                originY = toolbarView.height + cyInGrid,
+            )
+        }
 
         gridView.onTapPreviewChanged = { label, cxNorm, keyTopNorm ->
             if (label != null) {
@@ -154,10 +163,10 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         val overlayW = (measuredW - paddingLeft - paddingRight).coerceAtLeast(0)
         val overlayH = (measuredH - paddingTop - paddingBottom).coerceAtLeast(0)
-        popupOverlayView.measure(
-            MeasureSpec.makeMeasureSpec(overlayW, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(overlayH, MeasureSpec.EXACTLY),
-        )
+        val overlayWidthSpec = MeasureSpec.makeMeasureSpec(overlayW, MeasureSpec.EXACTLY)
+        val overlayHeightSpec = MeasureSpec.makeMeasureSpec(overlayH, MeasureSpec.EXACTLY)
+        flowerOverlayView.measure(overlayWidthSpec, overlayHeightSpec)
+        popupOverlayView.measure(overlayWidthSpec, overlayHeightSpec)
         setMeasuredDimension(measuredW, measuredH)
     }
 
@@ -201,6 +210,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         toolbarView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
+        flowerOverlayView.setEffectEnabled(configuration.fallingFlowersEnabled)
     }
 
     fun renderState(state: KeyboardState) {
@@ -224,12 +234,16 @@ class CallistoKeyboardView @JvmOverloads constructor(
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
+        flowerOverlayView.setEffectEnabled(
+            state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
+        )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
     }
 
     fun cancelActiveTouches() {
         gridView.cancelActiveTouches()
+        flowerOverlayView.clearAndStop()
         popupOverlayView.hideTapPreview()
         popupOverlayView.render(KeyboardState().interactionState)
     }

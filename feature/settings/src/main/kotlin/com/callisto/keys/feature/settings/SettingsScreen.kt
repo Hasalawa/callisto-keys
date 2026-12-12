@@ -433,7 +433,7 @@ internal fun SettingsContent(
                 Spacer(modifier = Modifier.height(10.dp))
                 CallistoSwitch(
                     title = "Falling flower effect",
-                    subtitle = "Animate soft falling flower petals across the keyboard while typing",
+                    subtitle = "Animate falling flowers from the top of the screen while typing",
                     checked = uiState.preferences.fallingFlowersEnabled,
                     onCheckedChange = onFallingFlowersToggled,
                 )

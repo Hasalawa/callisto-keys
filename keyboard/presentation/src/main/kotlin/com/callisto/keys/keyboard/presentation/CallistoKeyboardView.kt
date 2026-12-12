@@ -2,6 +2,9 @@ package com.callisto.keys.keyboard.presentation
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
@@ -29,6 +32,7 @@ import kotlinx.coroutines.cancel
 class CallistoKeyboardView @JvmOverloads constructor(
     context: Context,
     private val externalScope: CoroutineScope? = null,
+    private val fullScreenOverlaySupported: Boolean = false,
 ) : FrameLayout(context) {
 
     var onKeyboardEvent: ((KeyboardEvent) -> Unit)? = null
@@ -82,29 +86,54 @@ class CallistoKeyboardView @JvmOverloads constructor(
         popupIndexAt = { x -> popupOverlayView.optionIndexAt(x) },
     )
 
-    private val bodyContainer = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private inner class KeyboardBodyContainer(context: Context) : LinearLayout(context) {
+        init {
+            orientation = VERTICAL
+            setWillNotDraw(false)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            backgroundRenderer.draw(canvas, width, height, currentTokens)
+            super.onDraw(canvas)
+        }
+    }
+
+    private var fullScreenSkyActive: Boolean = fullScreenOverlaySupported
+
+    private val bodyContainer = KeyboardBodyContainer(context).apply {
         addView(toolbarView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(gridView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    init {
-        setWillNotDraw(false)
-
+    private val keyboardBodyFrame = FrameLayout(context).apply {
         addView(bodyContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(flowerOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(popupOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    val keyboardBodyView: View
+        get() = keyboardBodyFrame
+
+    init {
+        setWillNotDraw(true)
+        setBackgroundColor(Color.TRANSPARENT)
+
+        addView(
+            keyboardBodyFrame,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
+        addView(flowerOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         gridView.onKeyVisualEffect = { cxInGrid, cyInGrid ->
             flowerOverlayView.spawnFromKey(
-                originX = gridView.left + cxInGrid,
-                originY = toolbarView.height + cyInGrid,
+                originX = keyboardBodyFrame.left + bodyContainer.paddingLeft + gridView.left + cxInGrid,
+                originY = keyboardBodyFrame.top + toolbarView.height + cyInGrid,
+                fullScreenSky = fullScreenSkyActive,
             )
         }
 
         gridView.onTapPreviewChanged = { label, cxNorm, keyTopNorm ->
             if (label != null) {
-                val totalH = height.toFloat().coerceAtLeast(1f)
+                val totalH = keyboardBodyFrame.height.toFloat().coerceAtLeast(1f)
                 val toolbarH = toolbarView.height.toFloat()
                 val gridTopNorm = (toolbarH / totalH).coerceIn(0f, 1f)
                 val keyTopPx = toolbarH + (gridView.height * keyTopNorm.coerceIn(0f, 1f))
@@ -115,10 +144,15 @@ class CallistoKeyboardView @JvmOverloads constructor(
             }
         }
 
-        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val navInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            if (view.paddingBottom != navInsets.bottom) {
-                view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, navInsets.bottom)
+            if (bodyContainer.paddingBottom != navInsets.bottom) {
+                bodyContainer.setPadding(
+                    bodyContainer.paddingLeft,
+                    bodyContainer.paddingTop,
+                    bodyContainer.paddingRight,
+                    navInsets.bottom,
+                )
             }
             insets
         }
@@ -139,7 +173,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             backgroundRenderer.syncImageBackground(
                 imagePath = currentTokens.backgroundImagePath,
                 scope = activeScope,
-                onBitmapReady = { invalidate() },
+                onBitmapReady = { bodyContainer.invalidate() },
             )
         }
     }
@@ -152,27 +186,34 @@ class CallistoKeyboardView @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        measureChildWithMargins(bodyContainer, widthMeasureSpec, 0, heightMeasureSpec, 0)
+        measureChildWithMargins(keyboardBodyFrame, widthMeasureSpec, 0, heightMeasureSpec, 0)
+        val bodyW = keyboardBodyFrame.measuredWidth
+        val bodyH = keyboardBodyFrame.measuredHeight
         val measuredW = resolveSize(
-            bodyContainer.measuredWidth + paddingLeft + paddingRight,
+            bodyW + paddingLeft + paddingRight,
             widthMeasureSpec,
         )
-        val measuredH = resolveSize(
-            bodyContainer.measuredHeight + paddingTop + paddingBottom,
-            heightMeasureSpec,
-        )
+        val measuredH = if (fullScreenSkyActive) {
+            val heightMode = MeasureSpec.getMode(heightMeasureSpec)
+            val heightSize = MeasureSpec.getSize(heightMeasureSpec)
+            if (heightMode != MeasureSpec.UNSPECIFIED && heightSize > 0) {
+                heightSize.coerceAtLeast(bodyH + paddingTop + paddingBottom)
+            } else {
+                resources.displayMetrics.heightPixels.coerceAtLeast(bodyH + paddingTop + paddingBottom)
+            }
+        } else {
+            resolveSize(
+                bodyH + paddingTop + paddingBottom,
+                heightMeasureSpec,
+            )
+        }
         val overlayW = (measuredW - paddingLeft - paddingRight).coerceAtLeast(0)
         val overlayH = (measuredH - paddingTop - paddingBottom).coerceAtLeast(0)
-        val overlayWidthSpec = MeasureSpec.makeMeasureSpec(overlayW, MeasureSpec.EXACTLY)
-        val overlayHeightSpec = MeasureSpec.makeMeasureSpec(overlayH, MeasureSpec.EXACTLY)
-        flowerOverlayView.measure(overlayWidthSpec, overlayHeightSpec)
-        popupOverlayView.measure(overlayWidthSpec, overlayHeightSpec)
+        flowerOverlayView.measure(
+            MeasureSpec.makeMeasureSpec(overlayW, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(overlayH, MeasureSpec.EXACTLY),
+        )
         setMeasuredDimension(measuredW, measuredH)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        backgroundRenderer.draw(canvas, width, height, currentTokens)
-        super.onDraw(canvas)
     }
 
     fun applyTheme(themeMode: KeyboardThemeMode) {
@@ -192,15 +233,15 @@ class CallistoKeyboardView @JvmOverloads constructor(
             val isOpaqueSolid = tokens.backgroundType == BackgroundStyleType.SOLID &&
                 tokens.patternType == BackgroundPatternType.NONE &&
                 tokens.keyboardOpacity >= 0.99f
-            setBackgroundColor(
-                if (isOpaqueSolid) tokens.keyboardBackgroundArgb else android.graphics.Color.TRANSPARENT,
+            bodyContainer.setBackgroundColor(
+                if (isOpaqueSolid) tokens.keyboardBackgroundArgb else Color.TRANSPARENT,
             )
-            invalidate()
+            bodyContainer.invalidate()
         }
         backgroundRenderer.syncImageBackground(
             imagePath = tokens.backgroundImagePath,
             scope = activeScope,
-            onBitmapReady = { invalidate() },
+            onBitmapReady = { bodyContainer.invalidate() },
         )
         toolbarView.applyTokens(tokens)
         gridView.applyTokens(tokens)
@@ -210,7 +251,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         toolbarView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
-        flowerOverlayView.setEffectEnabled(configuration.fallingFlowersEnabled)
+        updateFlowerEffectState(enabled = configuration.fallingFlowersEnabled)
     }
 
     fun renderState(state: KeyboardState) {
@@ -234,11 +275,20 @@ class CallistoKeyboardView @JvmOverloads constructor(
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
-        flowerOverlayView.setEffectEnabled(
-            state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
+        updateFlowerEffectState(
+            enabled = state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
         )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
+    }
+
+    private fun updateFlowerEffectState(enabled: Boolean) {
+        flowerOverlayView.setEffectEnabled(enabled)
+        val shouldExpand = fullScreenOverlaySupported && enabled
+        if (fullScreenSkyActive != shouldExpand) {
+            fullScreenSkyActive = shouldExpand
+            requestLayout()
+        }
     }
 
     fun cancelActiveTouches() {

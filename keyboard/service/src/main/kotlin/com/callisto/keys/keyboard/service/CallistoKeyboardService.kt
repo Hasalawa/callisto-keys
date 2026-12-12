@@ -1,6 +1,8 @@
 package com.callisto.keys.keyboard.service
 
 import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
 import android.view.KeyEvent
 import android.view.View
@@ -99,6 +101,7 @@ class CallistoKeyboardService : InputMethodService() {
     private val hardwareKeyHandler = HardwareKeyHandler()
 
     private var keyboardView: CallistoKeyboardView? = null
+    private val insetLocation = IntArray(2)
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
     private var latestTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight
     private var lastObservedNonSensitiveLanguage: LanguageMode = LanguageMode.ENGLISH
@@ -252,9 +255,11 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        window?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val view = CallistoKeyboardView(
             context = this,
             externalScope = serviceScope,
+            fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
                 eventProcessor.process(event)
@@ -399,6 +404,18 @@ class CallistoKeyboardService : InputMethodService() {
             return true
         }
         return super.onKeyUp(keyCode, event)
+    }
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        val bodyView = keyboardView?.keyboardBodyView ?: return
+        if (bodyView.height > 0 && bodyView.isShown) {
+            bodyView.getLocationInWindow(insetLocation)
+            val bodyTop = insetLocation[1].coerceAtLeast(0)
+            outInsets.contentTopInsets = bodyTop
+            outInsets.visibleTopInsets = bodyTop
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+        }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false

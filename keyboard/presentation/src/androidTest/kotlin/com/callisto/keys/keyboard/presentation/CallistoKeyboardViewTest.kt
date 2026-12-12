@@ -643,6 +643,44 @@ class CallistoKeyboardViewTest {
                 assertEquals(0, keyboardView.flowerOverlayView.activePetalCount)
 
                 keyboardView.releaseCachedResources()
+
+                // 4. Full-screen sky mode spans 2400px height while keeping keyboardBodyView compact at the bottom
+                val fullProcessor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val fullScreenKeyboard = CallistoKeyboardView(
+                    context = context,
+                    externalScope = scope,
+                    fullScreenOverlaySupported = true,
+                ).apply {
+                    onKeyboardEvent = { event ->
+                        fullProcessor.process(event)
+                        renderState(fullProcessor.state.value)
+                    }
+                    renderState(fullProcessor.state.value)
+                }
+                fullScreenKeyboard.measure(widthSpec, heightSpec)
+                fullScreenKeyboard.layout(0, 0, fullScreenKeyboard.measuredWidth, fullScreenKeyboard.measuredHeight)
+                val compactBodyHeight = fullScreenKeyboard.keyboardBodyView.measuredHeight
+                assertEquals(2400, fullScreenKeyboard.measuredHeight)
+                assertTrue("Keyboard body must stay compact (<1200), was $compactBodyHeight", compactBodyHeight < 1200)
+                assertEquals(2400 - compactBodyHeight, fullScreenKeyboard.keyboardBodyView.top)
+
+                tapTile(fullScreenKeyboard.gridView, findTileById(fullScreenKeyboard, "key_h"))
+                assertTrue(fullScreenKeyboard.flowerOverlayView.activePetalCount >= 3)
+                assertFalse("Full-screen flower spawn must not trigger relayout", fullScreenKeyboard.isLayoutRequested)
+
+                fullProcessor.process(
+                    KeyboardEvent.ConfigurationUpdated(KeyboardConfiguration(fallingFlowersEnabled = false)),
+                )
+                fullScreenKeyboard.renderState(fullProcessor.state.value)
+                fullScreenKeyboard.measure(widthSpec, heightSpec)
+                fullScreenKeyboard.layout(0, 0, fullScreenKeyboard.measuredWidth, fullScreenKeyboard.measuredHeight)
+                assertEquals(compactBodyHeight, fullScreenKeyboard.measuredHeight)
+                assertEquals(0, fullScreenKeyboard.flowerOverlayView.activePetalCount)
+
+                fullScreenKeyboard.releaseCachedResources()
             }
         } finally {
             scope.cancel()

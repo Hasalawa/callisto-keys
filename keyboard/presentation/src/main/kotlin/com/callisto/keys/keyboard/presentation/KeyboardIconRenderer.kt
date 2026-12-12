@@ -1,0 +1,172 @@
+package com.callisto.keys.keyboard.presentation
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import com.callisto.keys.keyboard.engine.KeyIcon
+
+/**
+ * Renders crisp geometric vector icons for special keyboard keys without allocating
+ * objects during [android.view.View.onDraw].
+ */
+class KeyboardIconRenderer {
+
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    private val path = Path()
+
+    fun drawIcon(
+        canvas: Canvas,
+        icon: KeyIcon,
+        centerX: Float,
+        centerY: Float,
+        iconSize: Float,
+        colorArgb: Int,
+        strokeWidthPx: Float,
+    ) {
+        strokePaint.color = colorArgb
+        strokePaint.strokeWidth = strokeWidthPx
+        fillPaint.color = colorArgb
+
+        val half = iconSize * 0.5f
+        when (icon) {
+            KeyIcon.SHIFT_OFF -> drawShiftArrow(canvas, centerX, centerY, half, filled = false, underline = false)
+            KeyIcon.SHIFT_ON -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = false)
+            KeyIcon.CAPS_LOCK -> drawShiftArrow(canvas, centerX, centerY, half, filled = true, underline = true)
+            KeyIcon.BACKSPACE -> drawBackspace(canvas, centerX, centerY, half)
+            KeyIcon.ENTER_NEWLINE -> drawEnterNewline(canvas, centerX, centerY, half)
+            KeyIcon.ENTER_SEARCH -> drawSearch(canvas, centerX, centerY, half)
+            KeyIcon.ENTER_SEND -> drawSend(canvas, centerX, centerY, half)
+            KeyIcon.ENTER_DONE -> drawCheck(canvas, centerX, centerY, half)
+            KeyIcon.ENTER_GO,
+            KeyIcon.ENTER_NEXT,
+            -> drawForwardArrow(canvas, centerX, centerY, half)
+        }
+    }
+
+    private fun drawShiftArrow(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        h: Float,
+        filled: Boolean,
+        underline: Boolean,
+    ) {
+        val topY = cy - h * 0.85f
+        val midY = cy + h * 0.02f
+        val bottomY = if (underline) cy + h * 0.56f else cy + h * 0.72f
+        val outerW = h * 0.86f
+        val stemW = h * 0.38f
+
+        path.reset()
+        path.moveTo(cx, topY)
+        path.lineTo(cx + outerW, midY)
+        path.lineTo(cx + stemW, midY)
+        path.lineTo(cx + stemW, bottomY)
+        path.lineTo(cx - stemW, bottomY)
+        path.lineTo(cx - stemW, midY)
+        path.lineTo(cx - outerW, midY)
+        path.close()
+
+        canvas.drawPath(path, if (filled) fillPaint else strokePaint)
+
+        if (underline) {
+            val lineY = cy + h * 0.86f
+            canvas.drawLine(cx - stemW * 1.35f, lineY, cx + stemW * 1.35f, lineY, strokePaint)
+        }
+    }
+
+    private fun drawBackspace(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val left = cx - h * 0.95f
+        val right = cx + h * 0.92f
+        val top = cy - h * 0.62f
+        val bottom = cy + h * 0.62f
+        val tipX = left + h * 0.48f
+
+        path.reset()
+        path.moveTo(left, cy)
+        path.lineTo(tipX, top)
+        path.lineTo(right, top)
+        path.lineTo(right, bottom)
+        path.lineTo(tipX, bottom)
+        path.close()
+        canvas.drawPath(path, strokePaint)
+
+        val xCenter = (tipX + right) * 0.52f
+        val r = h * 0.28f
+        canvas.drawLine(xCenter - r, cy - r, xCenter + r, cy + r, strokePaint)
+        canvas.drawLine(xCenter + r, cy - r, xCenter - r, cy + r, strokePaint)
+    }
+
+    private fun drawEnterNewline(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val right = cx + h * 0.78f
+        val left = cx - h * 0.78f
+        val top = cy - h * 0.45f
+        val bottom = cy + h * 0.35f
+        val head = h * 0.32f
+
+        path.reset()
+        path.moveTo(right, top)
+        path.lineTo(right, bottom)
+        path.lineTo(left, bottom)
+        canvas.drawPath(path, strokePaint)
+
+        path.reset()
+        path.moveTo(left + head, bottom - head)
+        path.lineTo(left, bottom)
+        path.lineTo(left + head, bottom + head)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawSearch(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val radius = h * 0.52f
+        val circleX = cx - h * 0.16f
+        val circleY = cy - h * 0.16f
+        canvas.drawCircle(circleX, circleY, radius, strokePaint)
+        canvas.drawLine(
+            circleX + radius * 0.72f,
+            circleY + radius * 0.72f,
+            cx + h * 0.78f,
+            cy + h * 0.78f,
+            strokePaint,
+        )
+    }
+
+    private fun drawSend(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        path.reset()
+        path.moveTo(cx - h * 0.80f, cy - h * 0.65f)
+        path.lineTo(cx + h * 0.85f, cy)
+        path.lineTo(cx - h * 0.80f, cy + h * 0.65f)
+        path.lineTo(cx - h * 0.42f, cy)
+        path.close()
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawCheck(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        path.reset()
+        path.moveTo(cx - h * 0.70f, cy + h * 0.05f)
+        path.lineTo(cx - h * 0.18f, cy + h * 0.56f)
+        path.lineTo(cx + h * 0.76f, cy - h * 0.48f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawForwardArrow(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val left = cx - h * 0.72f
+        val right = cx + h * 0.72f
+        val head = h * 0.40f
+        canvas.drawLine(left, cy, right, cy, strokePaint)
+        path.reset()
+        path.moveTo(right - head, cy - head)
+        path.lineTo(right, cy)
+        path.lineTo(right - head, cy + head)
+        canvas.drawPath(path, strokePaint)
+    }
+}

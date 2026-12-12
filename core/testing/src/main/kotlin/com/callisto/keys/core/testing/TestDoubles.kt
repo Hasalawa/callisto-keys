@@ -1,0 +1,109 @@
+package com.callisto.keys.core.testing
+
+import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.core.common.DispatcherProvider
+import com.callisto.keys.core.common.TimeProvider
+import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.ImeActivationState
+import com.callisto.keys.domain.model.KeyboardHeightPreset
+import com.callisto.keys.domain.model.KeyboardPreferences
+import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.repository.ImeStatusRepository
+import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule(
+    val testDispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+
+    val dispatchers: DispatcherProvider = object : DispatcherProvider {
+        override val main: CoroutineDispatcher = testDispatcher
+        override val io: CoroutineDispatcher = testDispatcher
+        override val default: CoroutineDispatcher = testDispatcher
+    }
+
+    override fun starting(description: Description) {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    override fun finished(description: Description) {
+        Dispatchers.resetMain()
+    }
+}
+
+class FakeTimeProvider(
+    private var nowMs: Long = 1_000L,
+) : TimeProvider {
+    override fun elapsedRealtimeMillis(): Long = nowMs
+
+    fun advanceBy(millis: Long) {
+        nowMs += millis
+    }
+
+    fun setNow(millis: Long) {
+        nowMs = millis
+    }
+}
+
+class FakeKeyboardPreferencesRepository(
+    initial: KeyboardPreferences = KeyboardPreferences(),
+) : KeyboardPreferencesRepository {
+    private val state = MutableStateFlow(initial)
+    override val preferences: Flow<KeyboardPreferences> = state.asStateFlow()
+
+    var failNextWrite: Boolean = false
+
+    override suspend fun setSoundEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(soundEnabled = enabled) }
+
+    override suspend fun setHapticEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(hapticEnabled = enabled) }
+
+    override suspend fun setHeightPreset(preset: KeyboardHeightPreset): AppResult<Unit> =
+        mutate { it.copy(heightPreset = preset) }
+
+    override suspend fun setDefaultLayout(layout: DefaultKeyboardLayout): AppResult<Unit> =
+        mutate { it.copy(defaultLayout = layout) }
+
+    override suspend fun setThemeMode(mode: KeyboardThemeMode): AppResult<Unit> =
+        mutate { it.copy(themeMode = mode) }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean): AppResult<Unit> =
+        mutate { it.copy(onboardingCompleted = completed) }
+
+    private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
+        if (failNextWrite) {
+            failNextWrite = false
+            return AppResult.Failure("Simulated write failure")
+        }
+        state.update(transform)
+        return AppResult.Success(Unit)
+    }
+}
+
+class FakeImeStatusRepository(
+    initial: ImeActivationState = ImeActivationState(isEnabled = false, isSelected = false),
+) : ImeStatusRepository {
+    private val state = MutableStateFlow(initial)
+
+    override fun getActivationState(): ImeActivationState = state.value
+
+    override fun observeActivationState(): Flow<ImeActivationState> = state.asStateFlow()
+
+    fun setState(enabled: Boolean, selected: Boolean) {
+        state.value = ImeActivationState(isEnabled = enabled, isSelected = selected)
+    }
+}

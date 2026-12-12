@@ -1,0 +1,149 @@
+package com.callisto.keys.keyboard.engine
+
+/**
+ * Standard Android InputType and EditorInfo bitmask constants mirrored here so `:keyboard:engine`
+ * remains a pure Kotlin JVM module free of Android framework dependencies.
+ */
+object AndroidInputTypeConstants {
+    const val TYPE_MASK_CLASS = 0x0000000F
+    const val TYPE_MASK_VARIATION = 0x00000FF0
+    const val TYPE_MASK_FLAGS = 0x00FFF000
+
+    const val TYPE_NULL = 0x00000000
+    const val TYPE_CLASS_TEXT = 0x00000001
+    const val TYPE_CLASS_NUMBER = 0x00000002
+    const val TYPE_CLASS_PHONE = 0x00000003
+    const val TYPE_CLASS_DATETIME = 0x00000004
+
+    const val TYPE_TEXT_VARIATION_URI = 0x00000010
+    const val TYPE_TEXT_VARIATION_EMAIL_ADDRESS = 0x00000020
+    const val TYPE_TEXT_VARIATION_PASSWORD = 0x00000080
+    const val TYPE_TEXT_VARIATION_VISIBLE_PASSWORD = 0x00000090
+    const val TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS = 0x000000D0
+    const val TYPE_TEXT_VARIATION_WEB_PASSWORD = 0x000000E0
+
+    const val TYPE_NUMBER_VARIATION_PASSWORD = 0x00000010
+
+    const val TYPE_TEXT_FLAG_CAP_CHARACTERS = 0x00001000
+    const val TYPE_TEXT_FLAG_CAP_WORDS = 0x00002000
+    const val TYPE_TEXT_FLAG_CAP_SENTENCES = 0x00004000
+    const val TYPE_TEXT_FLAG_MULTI_LINE = 0x00020000
+    const val TYPE_TEXT_FLAG_IME_MULTI_LINE = 0x00040000
+    const val TYPE_TEXT_FLAG_NO_SUGGESTIONS = 0x00080000
+
+    const val IME_MASK_ACTION = 0x000000FF
+    const val IME_ACTION_UNSPECIFIED = 0x00000000
+    const val IME_ACTION_NONE = 0x00000001
+    const val IME_ACTION_GO = 0x00000002
+    const val IME_ACTION_SEARCH = 0x00000003
+    const val IME_ACTION_SEND = 0x00000004
+    const val IME_ACTION_NEXT = 0x00000005
+    const val IME_ACTION_DONE = 0x00000006
+    const val IME_ACTION_PREVIOUS = 0x00000007
+    const val IME_FLAG_NO_ENTER_ACTION = 0x40000000
+}
+
+/**
+ * Classifies Android EditorInfo `inputType` and `imeOptions` into a normalized [EditorContext].
+ */
+object InputTypeClassifier {
+
+    fun classify(inputType: Int, imeOptions: Int): EditorContext {
+        if (inputType == AndroidInputTypeConstants.TYPE_NULL) {
+            return EditorContext(
+                fieldType = EditorFieldType.RAW_KEY_INPUT,
+                imeAction = InputActionMapper.mapImeAction(imeOptions, isMultiLine = false),
+                isSensitive = false,
+                isMultiLine = false,
+                initialShiftState = ShiftState.UNSHIFTED,
+            )
+        }
+
+        val inputClass = inputType and AndroidInputTypeConstants.TYPE_MASK_CLASS
+        val variation = inputType and AndroidInputTypeConstants.TYPE_MASK_VARIATION
+        val flags = inputType and AndroidInputTypeConstants.TYPE_MASK_FLAGS
+
+        val isMultiLine = inputClass == AndroidInputTypeConstants.TYPE_CLASS_TEXT &&
+            (flags and (AndroidInputTypeConstants.TYPE_TEXT_FLAG_MULTI_LINE or AndroidInputTypeConstants.TYPE_TEXT_FLAG_IME_MULTI_LINE)) != 0
+
+        val fieldType = when (inputClass) {
+            AndroidInputTypeConstants.TYPE_CLASS_NUMBER,
+            AndroidInputTypeConstants.TYPE_CLASS_DATETIME,
+            -> EditorFieldType.NUMBER
+
+            AndroidInputTypeConstants.TYPE_CLASS_PHONE -> EditorFieldType.PHONE
+
+            AndroidInputTypeConstants.TYPE_CLASS_TEXT -> when (variation) {
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_PASSWORD,
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                -> EditorFieldType.PASSWORD
+
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ->
+                    EditorFieldType.VISIBLE_PASSWORD
+
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+                -> EditorFieldType.EMAIL
+
+                AndroidInputTypeConstants.TYPE_TEXT_VARIATION_URI -> EditorFieldType.URI
+                else -> if (isMultiLine) EditorFieldType.MULTILINE_TEXT else EditorFieldType.TEXT
+            }
+
+            else -> EditorFieldType.TEXT
+        }
+
+        val isNumericPassword = inputClass == AndroidInputTypeConstants.TYPE_CLASS_NUMBER &&
+            variation == AndroidInputTypeConstants.TYPE_NUMBER_VARIATION_PASSWORD
+
+        val isSensitive = isNumericPassword ||
+            fieldType == EditorFieldType.PASSWORD ||
+            fieldType == EditorFieldType.VISIBLE_PASSWORD
+
+        val initialShiftState = when {
+            isSensitive -> ShiftState.UNSHIFTED
+            inputClass != AndroidInputTypeConstants.TYPE_CLASS_TEXT -> ShiftState.UNSHIFTED
+            fieldType == EditorFieldType.EMAIL || fieldType == EditorFieldType.URI -> ShiftState.UNSHIFTED
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0 -> ShiftState.CAPS_LOCK
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_WORDS) != 0 -> ShiftState.SHIFTED
+            (flags and AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0 -> ShiftState.SHIFTED
+            else -> ShiftState.UNSHIFTED
+        }
+
+        val imeAction = InputActionMapper.mapImeAction(imeOptions = imeOptions, isMultiLine = isMultiLine)
+
+        return EditorContext(
+            fieldType = fieldType,
+            imeAction = imeAction,
+            isSensitive = isSensitive,
+            isMultiLine = isMultiLine,
+            initialShiftState = initialShiftState,
+        )
+    }
+}
+
+/**
+ * Maps Android EditorInfo `imeOptions` into [ImeActionType] without forcing unwanted form submissions
+ * on multi-line editors.
+ */
+object InputActionMapper {
+
+    fun mapImeAction(imeOptions: Int, isMultiLine: Boolean): ImeActionType {
+        val noEnterAction = (imeOptions and AndroidInputTypeConstants.IME_FLAG_NO_ENTER_ACTION) != 0
+        if (isMultiLine && noEnterAction) {
+            return ImeActionType.NEWLINE
+        }
+
+        return when (imeOptions and AndroidInputTypeConstants.IME_MASK_ACTION) {
+            AndroidInputTypeConstants.IME_ACTION_GO -> ImeActionType.GO
+            AndroidInputTypeConstants.IME_ACTION_SEARCH -> ImeActionType.SEARCH
+            AndroidInputTypeConstants.IME_ACTION_SEND -> ImeActionType.SEND
+            AndroidInputTypeConstants.IME_ACTION_NEXT -> ImeActionType.NEXT
+            AndroidInputTypeConstants.IME_ACTION_DONE -> ImeActionType.DONE
+            AndroidInputTypeConstants.IME_ACTION_PREVIOUS -> ImeActionType.PREVIOUS
+            AndroidInputTypeConstants.IME_ACTION_NONE ->
+                if (isMultiLine) ImeActionType.NEWLINE else ImeActionType.NONE
+            AndroidInputTypeConstants.IME_ACTION_UNSPECIFIED -> ImeActionType.NEWLINE
+            else -> ImeActionType.NEWLINE
+        }
+    }
+}

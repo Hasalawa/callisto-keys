@@ -12,6 +12,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.state.KeyboardState
+import com.callisto.keys.keyboard.theme.model.BackgroundPatternType
+import com.callisto.keys.keyboard.theme.model.BackgroundStyleType
 import com.callisto.keys.keyboard.theme.model.BuiltInThemes
 import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 import kotlinx.coroutines.CoroutineScope
@@ -76,12 +78,13 @@ class CallistoKeyboardView @JvmOverloads constructor(
         addView(bodyContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(popupOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        gridView.onTapPreviewChanged = { label, cxNorm, _ ->
+        gridView.onTapPreviewChanged = { label, cxNorm, keyTopNorm ->
             if (label != null) {
-                val toolbarHeight = toolbarView.height.toFloat().coerceAtLeast(1f)
-                val gridTopNorm = toolbarHeight / height.toFloat().coerceAtLeast(1f)
-                val keyTopPx = toolbarView.height + (gridView.height * 0.25f)
-                val topNorm = (keyTopPx / height.toFloat().coerceAtLeast(1f)).coerceAtLeast(gridTopNorm)
+                val totalH = height.toFloat().coerceAtLeast(1f)
+                val toolbarH = toolbarView.height.toFloat()
+                val gridTopNorm = (toolbarH / totalH).coerceIn(0f, 1f)
+                val keyTopPx = toolbarH + (gridView.height * keyTopNorm.coerceIn(0f, 1f))
+                val topNorm = (keyTopPx / totalH).coerceIn(gridTopNorm, 1f)
                 popupOverlayView.showTapPreview(label, cxNorm, topNorm)
             } else {
                 popupOverlayView.hideTapPreview()
@@ -124,6 +127,25 @@ class CallistoKeyboardView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        measureChildWithMargins(bodyContainer, widthMeasureSpec, 0, heightMeasureSpec, 0)
+        val measuredW = resolveSize(
+            bodyContainer.measuredWidth + paddingLeft + paddingRight,
+            widthMeasureSpec,
+        )
+        val measuredH = resolveSize(
+            bodyContainer.measuredHeight + paddingTop + paddingBottom,
+            heightMeasureSpec,
+        )
+        val overlayW = (measuredW - paddingLeft - paddingRight).coerceAtLeast(0)
+        val overlayH = (measuredH - paddingTop - paddingBottom).coerceAtLeast(0)
+        popupOverlayView.measure(
+            MeasureSpec.makeMeasureSpec(overlayW, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(overlayH, MeasureSpec.EXACTLY),
+        )
+        setMeasuredDimension(measuredW, measuredH)
+    }
+
     override fun onDraw(canvas: Canvas) {
         backgroundRenderer.draw(canvas, width, height, currentTokens)
         super.onDraw(canvas)
@@ -143,6 +165,12 @@ class CallistoKeyboardView @JvmOverloads constructor(
     fun applyTokens(tokens: KeyboardVisualTokens) {
         if (currentTokens != tokens) {
             currentTokens = tokens
+            val isOpaqueSolid = tokens.backgroundType == BackgroundStyleType.SOLID &&
+                tokens.patternType == BackgroundPatternType.NONE &&
+                tokens.keyboardOpacity >= 0.99f
+            setBackgroundColor(
+                if (isOpaqueSolid) tokens.keyboardBackgroundArgb else android.graphics.Color.TRANSPARENT,
+            )
             invalidate()
         }
         backgroundRenderer.syncImageBackground(

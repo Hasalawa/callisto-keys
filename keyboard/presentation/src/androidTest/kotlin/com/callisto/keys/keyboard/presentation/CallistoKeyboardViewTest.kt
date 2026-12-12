@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -200,7 +201,7 @@ class CallistoKeyboardViewTest {
                 keyboardView.gridView.onTouchEvent(
                     MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, cx, cy, 0),
                 )
-                assertEquals(View.GONE, keyboardView.popupOverlayView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.popupOverlayView.visibility)
             }
 
             // 4. Layout switching (?123 -> NUMBER -> =\< -> SYMBOL -> ABC -> ALPHABET)
@@ -364,10 +365,16 @@ class CallistoKeyboardViewTest {
                 }
 
                 val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
-                val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
                 keyboardView.measure(widthSpec, heightSpec)
                 keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
                 val defaultHeight = keyboardView.measuredHeight
+                val expectedDefaultHeight = keyboardView.toolbarView.measuredHeight +
+                    keyboardView.gridView.measuredHeight +
+                    keyboardView.paddingTop +
+                    keyboardView.paddingBottom
+                assertEquals(expectedDefaultHeight, defaultHeight)
+                assertTrue("IME must wrap keyboard body instead of filling 2400px screen, was $defaultHeight", defaultHeight < 1200)
 
                 processor.process(
                     KeyboardEvent.ConfigurationUpdated(
@@ -418,6 +425,7 @@ class CallistoKeyboardViewTest {
                     keyboardView.measure(widthSpec, heightSpec)
                     keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
                     assertTrue(keyboardView.measuredHeight >= defaultHeight)
+                    assertTrue("Themed height must remain compact under AT_MOST(2400), was ${keyboardView.measuredHeight}", keyboardView.measuredHeight < 1200)
 
                     // Verify English, Sinhala Phonetic, and Sinhala Direct remain interactive after live theme swap.
                     keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.ENGLISH)
@@ -432,8 +440,10 @@ class CallistoKeyboardViewTest {
                     assertEquals("ක", kaTile.keyDefinition?.primaryLabel)
                 }
 
-                // Verify live key press preview popup opens on ACTION_DOWN and closes on ACTION_UP.
+                // Verify live key press preview popup opens on ACTION_DOWN and closes on ACTION_UP without triggering relayout.
                 keyboardView.toolbarView.onLanguageModeClick?.invoke(LanguageMode.ENGLISH)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
                 val qTile = findTileById(keyboardView, "key_q")
                 val cx = (qTile.left + qTile.right) * 0.5f
                 val cy = (qTile.top + qTile.bottom) * 0.5f
@@ -442,10 +452,20 @@ class CallistoKeyboardViewTest {
                     MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx, cy, 0),
                 )
                 assertEquals(View.VISIBLE, keyboardView.popupOverlayView.visibility)
+                assertFalse("Popup overlay show must not force keyboard relayout", keyboardView.isLayoutRequested)
                 keyboardView.gridView.onTouchEvent(
                     MotionEvent.obtain(now, now + 20L, MotionEvent.ACTION_UP, cx, cy, 0),
                 )
-                assertEquals(View.GONE, keyboardView.popupOverlayView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.popupOverlayView.visibility)
+                assertFalse("Popup overlay hide must not force keyboard relayout", keyboardView.isLayoutRequested)
+
+                // Verify rapid multi-character typing never drops keystrokes.
+                val startCommitCount = bridge.committed.size
+                listOf("key_h", "key_e", "key_l", "key_l", "key_o").forEach { keyId ->
+                    tapTile(keyboardView.gridView, findTileById(keyboardView, keyId))
+                }
+                assertEquals(listOf("h", "e", "l", "l", "o"), bridge.committed.drop(startCommitCount))
+                assertFalse("Normal typing must not force keyboard relayout", keyboardView.isLayoutRequested)
 
                 keyboardView.releaseCachedResources()
             }

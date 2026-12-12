@@ -37,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private const val TAG = "CallistoKeyboardService"
@@ -118,6 +119,7 @@ class CallistoKeyboardService : InputMethodService() {
                 observeKeyboardPreferences(),
                 themeRepository.observeActiveTheme(),
             ) { prefs, theme -> prefs to theme }
+                .distinctUntilChanged()
                 .collectLatest { (prefs, theme) ->
                     latestPreferences = prefs
                     latestTheme = theme
@@ -151,7 +153,7 @@ class CallistoKeyboardService : InputMethodService() {
         }
 
         serviceScope.launch {
-            eventProcessor.state.collectLatest { state ->
+            eventProcessor.state.collect { state ->
                 keyboardView?.renderState(state)
                 if (
                     latestPreferences.rememberLastLanguage &&
@@ -260,6 +262,8 @@ class CallistoKeyboardService : InputMethodService() {
         }
         return super.onKeyUp(keyCode, event)
     }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)

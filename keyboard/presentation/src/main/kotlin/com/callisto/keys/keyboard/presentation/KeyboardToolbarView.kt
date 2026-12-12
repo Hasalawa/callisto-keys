@@ -10,6 +10,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import androidx.core.view.AccessibilityDelegateCompat
@@ -41,6 +42,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         triggerHaptic()
         onCycleLanguageClick?.invoke()
     }
+    private val centerSlot = FrameLayout(context)
     private val modeSwitcherContainer = LinearLayout(context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -49,7 +51,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = OVER_SCROLL_NEVER
-            visibility = GONE
+            visibility = INVISIBLE
         }
     }
     private val candidateContainer by lazy(LazyThreadSafetyMode.NONE) {
@@ -112,10 +114,22 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
 
         val globeWidth = (48f * density).toInt()
         addView(globeButton, LayoutParams(globeWidth, LayoutParams.MATCH_PARENT))
-        addView(modeSwitcherContainer, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        addView(statusLabelView, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
-            statusLabelView.visibility = GONE
-        })
+        statusLabelView.visibility = INVISIBLE
+        centerSlot.addView(
+            modeSwitcherContainer,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        centerSlot.addView(
+            statusLabelView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        addView(centerSlot, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
         val buttonWidth = (42f * density).toInt()
         cursorLeftButton.setOnClickListener {
@@ -149,8 +163,13 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         if (!candidateContainerAttached) {
-            val insertIndex = indexOfChild(statusLabelView)
-            addView(candidateScrollView, insertIndex, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            centerSlot.addView(
+                candidateScrollView,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
             candidateContainerAttached = true
         }
         candidateViews = list
@@ -214,18 +233,18 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
 
         when {
             cursorControlActive || sensitive -> {
-                globeButton.visibility = GONE
-                modeSwitcherContainer.visibility = GONE
+                globeButton.visibility = INVISIBLE
+                modeSwitcherContainer.visibility = INVISIBLE
                 if (candidateContainerAttached) {
-                    candidateScrollView.visibility = GONE
+                    candidateScrollView.visibility = INVISIBLE
                 }
                 statusLabelView.visibility = VISIBLE
                 statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
             }
 
             visibleCandidates.isNotEmpty() -> {
-                statusLabelView.visibility = GONE
-                modeSwitcherContainer.visibility = GONE
+                statusLabelView.visibility = INVISIBLE
+                modeSwitcherContainer.visibility = INVISIBLE
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(languageMode.compactLabel)
                 val chips = ensureCandidateStrip()
@@ -253,9 +272,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             }
 
             else -> {
-                statusLabelView.visibility = GONE
+                statusLabelView.visibility = INVISIBLE
                 if (candidateContainerAttached) {
-                    candidateScrollView.visibility = GONE
+                    candidateScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(null)

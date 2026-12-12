@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.TypedValue
+import android.view.MotionEvent
 import android.view.View
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
 import com.callisto.keys.keyboard.engine.layout.PopupOption
@@ -26,6 +27,10 @@ class KeyPopupOverlayView(context: Context) : View(context) {
     private var tapPreviewLabel: String? = null
     private var tapPreviewCenterXNorm: Float = 0.5f
     private var tapPreviewTopNorm: Float = 0.5f
+    private var lastRenderedInteraction: KeyboardInteractionState? = null
+
+    val isShowingPopup: Boolean
+        get() = visibility == VISIBLE && (options.isNotEmpty() || tapPreviewLabel != null)
 
     private val density = resources.displayMetrics.density
     private val containerRect = RectF()
@@ -49,9 +54,11 @@ class KeyPopupOverlayView(context: Context) : View(context) {
     }
 
     init {
-        visibility = GONE
+        visibility = INVISIBLE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+
+    override fun onTouchEvent(event: MotionEvent?): Boolean = false
 
     fun applyTokens(visualTokens: KeyboardVisualTokens) {
         if (tokens != visualTokens) {
@@ -81,14 +88,21 @@ class KeyPopupOverlayView(context: Context) : View(context) {
     fun hideTapPreview() {
         if (tapPreviewLabel == null) return
         tapPreviewLabel = null
-        if (options.isEmpty() && visibility != GONE) {
-            visibility = GONE
+        if (options.isEmpty() && visibility != INVISIBLE) {
+            // Toggle INVISIBLE instead of GONE so hiding the popup never requests an IME window relayout.
+            visibility = INVISIBLE
         } else {
             invalidate()
         }
     }
 
     fun render(interaction: KeyboardInteractionState) {
+        if (lastRenderedInteraction == interaction &&
+            !(interaction.popupOptions.isEmpty() && tapPreviewLabel != null && visibility == VISIBLE)
+        ) {
+            return
+        }
+        lastRenderedInteraction = interaction
         val hadPopup = options.isNotEmpty()
         options = interaction.popupOptions
         highlightedIndex = interaction.highlightedPopupIndex
@@ -99,8 +113,8 @@ class KeyPopupOverlayView(context: Context) : View(context) {
         }
 
         if (options.isEmpty() && tapPreviewLabel == null) {
-            if (hadPopup || visibility != GONE) {
-                visibility = GONE
+            if (hadPopup || visibility != INVISIBLE) {
+                visibility = INVISIBLE
             }
         } else {
             if (visibility != VISIBLE) {
@@ -153,6 +167,20 @@ class KeyPopupOverlayView(context: Context) : View(context) {
                 containerRect.set(left, top, left + bubbleW, top + bubbleH)
             }
         }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(widthMeasureSpec)
+        } else {
+            0
+        }
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+            MeasureSpec.getSize(heightMeasureSpec)
+        } else {
+            0
+        }
+        setMeasuredDimension(w, h)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

@@ -36,6 +36,7 @@ class CallistoKeyboardViewTest {
 
     private class RecordingBridge : TextEditingBridge {
         val committed = mutableListOf<String>()
+        val composingUpdates = mutableListOf<String>()
         var deleteCount = 0
         val keyEvents = mutableListOf<BridgeKeyCode>()
         val actions = mutableListOf<ImeActionType>()
@@ -44,6 +45,13 @@ class CallistoKeyboardViewTest {
             committed.add(text)
             return true
         }
+
+        override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+            composingUpdates.add(text.toString())
+            return true
+        }
+
+        override fun finishComposingText(): Boolean = true
 
         override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
             deleteCount++
@@ -229,6 +237,68 @@ class CallistoKeyboardViewTest {
                 )
                 keyboardView.renderState(processor.state.value)
                 assertTrue(keyboardView.toolbarView.contentDescription.toString().contains("Secure"))
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewSupportsLanguageSwitchingSinhalaDirectAndSuggestionChips() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+
+                // Switch to Sinhala Phonetic via toolbar callback
+                keyboardView.toolbarView.onLanguageModeClick?.invoke(
+                    com.callisto.keys.domain.model.LanguageMode.SINHALA_PHONETIC,
+                )
+                assertEquals(
+                    com.callisto.keys.domain.model.LanguageMode.SINHALA_PHONETIC,
+                    processor.state.value.languageMode,
+                )
+
+                // Tap 'm' 'a' 'm' 'a' -> composes "මම" and populates suggestion chips
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_m"))
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_a"))
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_m"))
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_a"))
+                assertEquals("මම", bridge.composingUpdates.last())
+                assertTrue(processor.state.value.composingState.candidates.isNotEmpty())
+
+                // Click suggestion candidate
+                val firstCandidate = processor.state.value.composingState.candidates.first()
+                keyboardView.toolbarView.onCandidateClick?.invoke(firstCandidate)
+                assertTrue(bridge.committed.contains(firstCandidate.text))
+
+                // Switch to Sinhala Direct -> renders Sinhala Unicode tiles
+                keyboardView.toolbarView.onLanguageModeClick?.invoke(
+                    com.callisto.keys.domain.model.LanguageMode.SINHALA_DIRECT,
+                )
+                val kaTile = findTileById(keyboardView, "si_ka")
+                assertEquals("ක", kaTile.keyDefinition?.primaryLabel)
+                tapTile(keyboardView.gridView, kaTile)
+                assertEquals("ක", bridge.composingUpdates.last())
             }
         } finally {
             scope.cancel()

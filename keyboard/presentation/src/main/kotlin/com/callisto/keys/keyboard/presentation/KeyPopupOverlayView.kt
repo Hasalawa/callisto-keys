@@ -35,6 +35,7 @@ class KeyPopupOverlayView(context: Context) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = CallistoTypefaces.primaryMedium
+        letterSpacing = 0f
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
             17f,

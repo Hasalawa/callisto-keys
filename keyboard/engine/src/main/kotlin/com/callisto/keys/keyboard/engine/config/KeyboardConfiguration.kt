@@ -2,6 +2,8 @@ package com.callisto.keys.keyboard.engine.config
 
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.KeyboardHeightPreset
+import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.SinhalaInputMethod
 
 /**
  * Engine configuration derived from user preferences and validated explicitly before use.
@@ -16,7 +18,22 @@ data class KeyboardConfiguration(
     val repeatInitialDelayMs: Long = 400L,
     val repeatIntervalMs: Long = 55L,
     val cursorSwipeStepDp: Float = 16f,
+    val defaultLanguageMode: LanguageMode = LanguageMode.ENGLISH,
+    val defaultSinhalaInputMethod: SinhalaInputMethod = SinhalaInputMethod.PHONETIC,
+    val sinhalaPhoneticEnabled: Boolean = true,
+    val suggestionsEnabled: Boolean = true,
+    val rememberLastLanguage: Boolean = true,
+    val lastUsedLanguageMode: LanguageMode = LanguageMode.ENGLISH,
+    val phoneticCommitTopSuggestionOnSpace: Boolean = false,
 ) {
+    fun resolveInitialLanguageMode(): LanguageMode {
+        val candidate = if (rememberLastLanguage) lastUsedLanguageMode else defaultLanguageMode
+        return if (!sinhalaPhoneticEnabled && candidate == LanguageMode.SINHALA_PHONETIC) {
+            LanguageMode.SINHALA_DIRECT
+        } else {
+            candidate
+        }
+    }
     /**
      * Validates configuration bounds to protect rendering and touch timing invariants.
      */

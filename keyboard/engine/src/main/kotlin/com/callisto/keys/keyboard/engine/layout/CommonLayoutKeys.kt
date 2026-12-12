@@ -1,5 +1,6 @@
 package com.callisto.keys.keyboard.engine.layout
 
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.ImeActionType
@@ -47,6 +48,7 @@ internal object CommonLayoutKeys {
         modeSwitchLabel: String,
         targetMode: KeyboardMode,
         editor: EditorConfiguration,
+        languageMode: LanguageMode = LanguageMode.ENGLISH,
     ): KeyboardRow {
         val (leftChar, leftLabel, leftOptions) = when (editor.fieldType) {
             EditorFieldType.EMAIL -> Triple(
@@ -66,10 +68,11 @@ internal object CommonLayoutKeys {
             )
         }
 
-        val spaceLabel = if (editor.isSensitive) {
-            "Callisto · Secure"
-        } else {
-            "Callisto Keys"
+        val spaceLabel = when {
+            editor.isSensitive -> "Callisto · Secure"
+            languageMode == LanguageMode.SINHALA_DIRECT -> "සිංහල Direct"
+            languageMode == LanguageMode.SINHALA_PHONETIC -> "සිංහල Phonetic"
+            else -> "Callisto Keys"
         }
 
         val periodOptions = listOf(

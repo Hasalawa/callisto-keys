@@ -1,5 +1,7 @@
 package com.callisto.keys.keyboard.engine.event
 
+import com.callisto.keys.core.language.model.WordCandidate
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.editing.CursorDirection
@@ -27,6 +29,10 @@ sealed interface KeyboardEvent {
 
     data class CursorMove(val direction: CursorDirection) : KeyboardEvent
     data class SelectText(val direction: CursorDirection) : KeyboardEvent
+
+    data object CycleLanguageMode : KeyboardEvent
+    data class SetLanguageMode(val languageMode: LanguageMode) : KeyboardEvent
+    data class CandidateSelected(val candidate: WordCandidate) : KeyboardEvent
 
     data class SessionStarted(
         val editorConfiguration: EditorConfiguration,

@@ -1,5 +1,6 @@
 package com.callisto.keys.keyboard.engine.layout
 
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.event.KeyAction
 import com.callisto.keys.keyboard.engine.state.KeyboardMode
@@ -127,13 +128,26 @@ object KeyboardLayoutEngine {
         shiftState: ShiftState,
         languageTag: String = "en-US",
         editorConfiguration: EditorConfiguration = EditorConfiguration.Default,
+        languageMode: LanguageMode = inferLanguageMode(languageTag),
     ): KeyboardLayout {
         return when (mode) {
-            KeyboardMode.ALPHABET -> AlphabetLayout.build(shiftState, editorConfiguration, languageTag)
+            KeyboardMode.ALPHABET -> {
+                if (languageMode == LanguageMode.SINHALA_DIRECT) {
+                    SinhalaDirectLayout.build(shiftState, editorConfiguration, languageTag)
+                } else {
+                    AlphabetLayout.build(shiftState, editorConfiguration, languageTag)
+                }
+            }
             KeyboardMode.NUMBER -> NumberLayout.build(editorConfiguration, languageTag)
             KeyboardMode.SYMBOL -> SymbolLayout.build(editorConfiguration, languageTag)
             KeyboardMode.NUMBER_PAD -> NumericPadLayout.buildNumberPad(editorConfiguration, languageTag)
             KeyboardMode.PHONE_PAD -> NumericPadLayout.buildPhonePad(editorConfiguration, languageTag)
         }
+    }
+
+    private fun inferLanguageMode(languageTag: String): LanguageMode = when {
+        languageTag.startsWith("si-LK-direct") -> LanguageMode.SINHALA_DIRECT
+        languageTag.startsWith("si") -> LanguageMode.SINHALA_PHONETIC
+        else -> LanguageMode.ENGLISH
     }
 }

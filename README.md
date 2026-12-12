@@ -2,9 +2,9 @@
 
 **Callisto Keys** (`com.callisto.keys`) is a privacy-first, modular, native Android Input Method Editor (IME) built with Kotlin, Jetpack Compose, Clean Architecture, Hilt, DataStore, and a low-latency custom Android View keyboard surface.
 
-## Phase 1 & Phase 2 Capabilities
+## Phase 1–3 Capabilities
 
-Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and an advanced core keyboard engine & interaction system (Phase 2):
+Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an advanced core keyboard engine & interaction system (Phase 2), and a **Sinhala + English Multilingual Typing Engine** (Phase 3):
 
 - **Genuine Android IME (`InputMethodService`)** registered with `BIND_INPUT_METHOD`, `res/xml/method.xml`, and full lifecycle management (`onCreate`, `onCreateInputView`, `onStartInput`, `onStartInputView`, `onFinishInputView`, `onUpdateSelection`, `onKeyDown`/`onKeyUp`, `onConfigurationChanged`, `onDestroy`).
 - **Predictable State Machine (`KeyboardStateReducer`)**: Immutable `KeyboardState` (`mode`, `shiftState`, `languageTag`, `editorConfiguration`, `cursorState`, `interactionState`, `layout`, `configuration`) with layout reference-identity preservation across transient popup/cursor/visibility events.
@@ -21,7 +21,14 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and 
   - Dedicated accessible toolbar cursor buttons (`←` / `→`) plus Spacebar long-press/horizontal drag cursor navigation.
 - **Hardware Keyboard Support (`HardwareKeyHandler`)**: Syncs physical Caps Lock and avoids duplicate character commits on pass-through physical typing.
 - **Responsive UI, Safe Areas & Accessibility**: Portrait height presets (`200dp`–`284dp`), landscape height capping, Android 15 edge-to-edge bottom navigation-bar inset padding, cached `Typeface` instances (`CallistoTypefaces`), `KeyPopupOverlayView`, and `AccessibilityNodeInfoCompat` `Button` roles + `stateDescription`.
-- **Companion Application (Jetpack Compose + Material 3)**: Animated Splash, 2-step Onboarding, Dashboard with live readiness + ephemeral Typing Sandbox + live interactive keyboard preview, Settings (DataStore), and About/Privacy.
+- **Companion Application (Jetpack Compose + Material 3)**: Animated Splash, 2-step Onboarding, Dashboard with live readiness + ephemeral Typing Sandbox + live interactive keyboard preview, Settings (DataStore + Sinhala/Language preferences), and About/Privacy.
+- **Multilingual Typing (`:core:language`)**:
+  - **English QWERTY (`EN`)**: Standard QWERTY layout preserving all Phase 2 Shift, Caps Lock, and editor-aware behaviors.
+  - **Sinhala Direct (`සිං`)**: Dedicated 2-page Sinhala Unicode layout (`SinhalaDirectLayout`) keeping Direct key presses independent of phonetic transliteration.
+  - **Sinhala Phonetic (`සිං Ph`)**: Deterministic longest-valid-match transliteration engine (`RuleBasedSinhalaTransliterationEngine`) updating live composing text via `InputConnection.setComposingText()` and committing cleanly on Space/punctuation/Enter/candidate selection.
+  - **Mixed Sinhala + English Typing**: Compact toolbar switcher (`EN` | `සිං` | `සිං Ph` + Globe cycle key) switches modes mid-sentence without erasing existing text.
+  - **Offline Sinhala Dictionary & Suggestions**: Room (`CallistoDatabase`) + lock-free in-memory `PrefixTrieDictionary` powering fast keystroke candidate suggestions (`OfflineWordCandidateProvider`) without main-thread SQLite I/O.
+  - **Sinhala Unicode Safety**: `SinhalaNormalizationService` (NFC) + `UnicodeGraphemeAnalyzer` preserving Sinhala vowel signs, halant, `ZWJ` conjuncts (`ශ්‍රී`, `ක්‍ර`), `ZWNJ`, and emoji-adjacent clusters during cursor movement and Backspace.
 
 ## Technology Stack
 
@@ -30,7 +37,7 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and 
 - **Architecture**: Clean Architecture + MVVM (`Presentation → Domain ← Data`)
 - **DI**: Hilt 2.56.2 (KSP)
 - **Async**: Kotlin Coroutines & Flow
-- **Persistence**: Jetpack DataStore Preferences (local-only, singleton across app & IME)
+- **Persistence**: Jetpack DataStore Preferences (local-only settings) + Room 2.7.1 (`CallistoDatabase` for offline Sinhala dictionary) + `PrefixTrieDictionary` in-memory prefix index
 - **Minimum SDK**: API 26 (Android 8.0) | **Target / Compile SDK**: API 35 (Android 15)
 - **Testing**: JUnit 4, MockK, Coroutines Test, AndroidX Test, Compose UI Test
 
@@ -41,10 +48,11 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and 
 | `:app` | Android Application | Application class, Hilt entry point, `MainActivity`, navigation graph, splash screen |
 | `:core:common` | Kotlin JVM | `AppResult`, `DispatcherProvider`, `TimeProvider`, privacy-safe `CallistoLogger` |
 | `:core:designsystem` | Android Library | `CallistoColorTokens`, `KeyboardVisualTokens`, `CallistoTheme`, UI components, `ImeSystemActions` |
+| `:core:language` | Kotlin JVM | `RuleBasedSinhalaTransliterationEngine`, `SinhalaTransliterationRules`, `SinhalaNormalizationService`, `SinhalaSeedDictionary`, `PrefixTrieDictionary`, `OfflineWordCandidateProvider` |
 | `:core:preferences` | Android Library | Singleton `DataStore<Preferences>` & `CallistoPreferencesDataSource` |
 | `:core:testing` | Android Library | `MainDispatcherRule`, `FakeTimeProvider`, fake repositories for tests |
-| `:domain` | Kotlin JVM | Pure domain models, repository interfaces, and use cases (zero Android imports) |
-| `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `AndroidImeStatusRepository`, Hilt `DataModule` |
+| `:domain` | Kotlin JVM | Pure domain models (`LanguageMode`, `SinhalaInputMethod`, etc.), repository interfaces, and use cases (zero Android imports) |
+| `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `RoomSinhalaDictionaryRepository`, `CallistoDatabase`, `AndroidImeStatusRepository`, Hilt `DataModule` |
 | `:keyboard:engine` | Kotlin JVM | Modular engine (`config/`, `state/`, `layout/`, `editing/`, `event/`, `gesture/`) |
 | `:keyboard:presentation` | Android Library | `CallistoKeyboardView`, `KeyboardToolbarView`, `KeyboardGridView`, `KeyTileView`, `KeyPopupOverlayView`, `KeyboardTouchCoordinator`, `CallistoKeyboardPreview` |
 | `:keyboard:service` | Android Library | `CallistoKeyboardService`, `AndroidInputConnectionBridge`, `EditorInfoMapper`, IME manifest & `method.xml` |
@@ -56,7 +64,7 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and 
 
 ```powershell
 # Clean and run all unit tests
-.\gradlew.bat clean testDebugUnitTest :keyboard:engine:test :domain:test :core:common:test --console=plain
+.\gradlew.bat clean testDebugUnitTest :core:language:test :keyboard:engine:test :domain:test :core:common:test --console=plain
 
 # Run Android lint across all modules
 .\gradlew.bat lintDebug --console=plain
@@ -82,14 +90,11 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1) and 
 - [Dynamic Keyboard Layouts](docs/KEYBOARD_LAYOUTS.md)
 - [Keyboard Interactions & Editing](docs/KEYBOARD_INTERACTIONS.md)
 - [Privacy Architecture](docs/PRIVACY.md)
+- [Sinhala Transliteration Engine](docs/SINHALA_TRANSLITERATION.md)
+- [Offline Sinhala Dictionary](docs/SINHALA_DICTIONARY.md)
 - [Testing & Verification Report](docs/TESTING.md)
 
-## Current Scope & Phase 3 Roadmap
+## Current Scope & Future Roadmap (Phase 4+)
 
-Phase 2 deliberately excludes language-specific transliteration and predictive AI features:
-- No Sinhala phonetic / Wijesekara conversion or Sinhala predictive dictionary yet (Phase 3).
-- No English autocorrect, next-word suggestions, clipboard history, voice typing, swipe/glide typing, or GIF/emoji search yet.
-
-**Phase 3 Roadmap**:
-- `PhoneticComposerMiddleware` inside `:keyboard:engine` for Sinhala phonetic + Wijesekara input (bypassed on sensitive fields).
-- Suggestion candidate bar inside `KeyboardToolbarView` and offline dictionary lookup.
+Phase 3 deliberately excludes predictive AI and cloud features:
+- No cloud/AI-powered next-word predictions, English autocorrect, voice typing, clipboard manager, swipe/glide typing, or cloud dictionary synchronization yet.

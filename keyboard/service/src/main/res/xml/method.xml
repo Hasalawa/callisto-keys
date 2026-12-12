@@ -7,4 +7,9 @@
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
         android:label="@string/ime_subtype_en_us" />
+    <subtype
+        android:imeSubtypeLocale="si_LK"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="false"
+        android:label="@string/ime_subtype_si_lk" />
 </input-method>

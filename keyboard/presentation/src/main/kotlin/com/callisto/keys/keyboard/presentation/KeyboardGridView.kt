@@ -70,7 +70,7 @@ class KeyboardGridView(
     }
 
     fun renderLayout(newLayout: KeyboardLayout) {
-        if (layoutModel === newLayout) return
+        if (layoutModel === newLayout || layoutModel == newLayout) return
         val structureChanged = hasStructureChanged(layoutModel, newLayout)
         layoutModel = newLayout
         if (structureChanged) {

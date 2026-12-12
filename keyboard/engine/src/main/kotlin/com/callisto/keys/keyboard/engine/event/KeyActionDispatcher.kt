@@ -18,6 +18,8 @@ class KeyActionDispatcher(
         for (action in actions) {
             when (action) {
                 is KeyAction.CommitText -> editingController.insertText(action.text)
+                is KeyAction.SetComposingText -> editingController.setComposingText(action.text)
+                KeyAction.FinishComposingText -> editingController.finishComposingText()
                 is KeyAction.CommitPunctuation -> editingController.insertPunctuation(action.text)
                 KeyAction.DeleteBackward -> editingController.deleteBackward(editorConfiguration)
                 KeyAction.DeleteSelection -> editingController.deleteSelection()
@@ -35,6 +37,8 @@ class KeyActionDispatcher(
                     editor = editorConfiguration,
                 )
                 is KeyAction.SwitchMode,
+                KeyAction.CycleLanguageMode,
+                is KeyAction.SetLanguageMode,
                 KeyAction.Shift,
                 KeyAction.CapsLockToggle,
                 KeyAction.NoOp,

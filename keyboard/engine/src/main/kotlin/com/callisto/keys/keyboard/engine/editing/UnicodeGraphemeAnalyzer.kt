@@ -15,6 +15,7 @@ package com.callisto.keys.keyboard.engine.editing
 object UnicodeGraphemeAnalyzer {
 
     private const val ZWJ = 0x200D
+    private const val ZWNJ = 0x200C
     private const val COMBINING_ENCLOSING_KEYCAP = 0x20E3
 
     /**
@@ -136,7 +137,13 @@ object UnicodeGraphemeAnalyzer {
     }
 
     private fun isClusterExtender(cp: Int): Boolean {
-        if (isVariationSelector(cp) || isEmojiModifier(cp) || isTagChar(cp) || cp == COMBINING_ENCLOSING_KEYCAP) {
+        if (
+            cp == ZWNJ ||
+            isVariationSelector(cp) ||
+            isEmojiModifier(cp) ||
+            isTagChar(cp) ||
+            cp == COMBINING_ENCLOSING_KEYCAP
+        ) {
             return true
         }
         return when (Character.getType(cp)) {

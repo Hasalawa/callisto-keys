@@ -1,10 +1,25 @@
 package com.callisto.keys.keyboard.engine.state
 
+import com.callisto.keys.core.language.model.WordCandidate
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayout
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
 import com.callisto.keys.keyboard.engine.layout.PopupOption
+
+/**
+ * Active phonetic or direct Sinhala composition state paired with offline suggestions.
+ */
+data class ComposingState(
+    val latinBuffer: String = "",
+    val directBuffer: String = "",
+    val activeComposingText: String = "",
+    val candidates: List<WordCandidate> = emptyList(),
+) {
+    val isComposing: Boolean
+        get() = latinBuffer.isNotEmpty() || directBuffer.isNotEmpty() || activeComposingText.isNotEmpty()
+}
 
 /**
  * Transient interaction state separated from layout identity so popup/visibility updates
@@ -30,15 +45,18 @@ data class KeyboardInteractionState(
 data class KeyboardState(
     val mode: KeyboardMode = KeyboardMode.ALPHABET,
     val shiftState: ShiftState = ShiftState.OFF,
-    val languageTag: String = "en-US",
+    val languageMode: LanguageMode = LanguageMode.ENGLISH,
+    val languageTag: String = languageMode.languageTag,
     val editorConfiguration: EditorConfiguration = EditorConfiguration.Default,
     val cursorState: CursorState = CursorState(),
+    val composingState: ComposingState = ComposingState(),
     val interactionState: KeyboardInteractionState = KeyboardInteractionState(),
     val layout: KeyboardLayout = KeyboardLayoutEngine.buildLayout(
         mode = KeyboardMode.ALPHABET,
         shiftState = ShiftState.OFF,
-        languageTag = "en-US",
+        languageTag = LanguageMode.ENGLISH.languageTag,
         editorConfiguration = EditorConfiguration.Default,
+        languageMode = LanguageMode.ENGLISH,
     ),
     val configuration: KeyboardConfiguration = KeyboardConfiguration(),
 ) {

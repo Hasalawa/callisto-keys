@@ -1,5 +1,6 @@
 package com.callisto.keys.keyboard.engine.layout
 
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.event.KeyAction
 import com.callisto.keys.keyboard.engine.state.KeyboardMode
@@ -94,10 +95,17 @@ object AlphabetLayout {
             add(CommonLayoutKeys.backspaceKey())
         }
 
+        val inferredLanguageMode = if (languageTag.startsWith("si-LK-phonetic")) {
+            LanguageMode.SINHALA_PHONETIC
+        } else {
+            LanguageMode.ENGLISH
+        }
+
         val bottomRow = CommonLayoutKeys.buildBottomRow(
             modeSwitchLabel = "?123",
             targetMode = KeyboardMode.NUMBER,
             editor = editor,
+            languageMode = inferredLanguageMode,
         )
 
         return KeyboardLayout(

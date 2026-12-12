@@ -2,4 +2,5 @@
 <resources>
     <string name="ime_name">Callisto Keys</string>
     <string name="ime_subtype_en_us">English (US) · QWERTY</string>
+    <string name="ime_subtype_si_lk">Sinhala · Direct &amp; Phonetic</string>
 </resources>

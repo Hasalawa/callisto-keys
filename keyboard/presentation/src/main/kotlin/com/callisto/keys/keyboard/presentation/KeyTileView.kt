@@ -52,10 +52,12 @@ class KeyTileView(
     private val primaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = CallistoTypefaces.primaryMedium
+        letterSpacing = 0f
     }
     private val secondaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
         typeface = CallistoTypefaces.secondaryRegular
+        letterSpacing = 0f
     }
 
     init {
@@ -116,7 +118,7 @@ class KeyTileView(
         val textSp = when {
             key.visualStyle == KeyVisualStyle.SPACEBAR -> 12f
             key.visualStyle != KeyVisualStyle.STANDARD -> visualTokens.functionalLabelSp
-            key.primaryLabel.length > 1 -> visualTokens.functionalLabelSp
+            key.primaryLabel.all { it.code < 128 } && key.primaryLabel.length > 1 -> visualTokens.functionalLabelSp
             else -> visualTokens.primaryLabelSp
         }
         primaryTextPaint.textSize = TypedValue.applyDimension(

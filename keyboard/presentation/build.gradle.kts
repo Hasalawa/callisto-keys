@@ -30,6 +30,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:language"))
     implementation(project(":domain"))
     implementation(project(":keyboard:engine"))
     implementation(libs.androidx.core.ktx)

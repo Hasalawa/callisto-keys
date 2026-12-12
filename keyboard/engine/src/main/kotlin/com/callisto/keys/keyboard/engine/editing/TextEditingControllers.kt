@@ -163,6 +163,10 @@ class TextEditingController(
 
     fun insertText(text: String): Boolean = bridge.commitText(text, 1)
 
+    fun setComposingText(text: String): Boolean = bridge.setComposingText(text, 1)
+
+    fun finishComposingText(): Boolean = bridge.finishComposingText()
+
     fun insertPunctuation(punctuation: String): Boolean = bridge.commitText(punctuation, 1)
 
     fun insertSpace(): Boolean = bridge.commitText(" ", 1)

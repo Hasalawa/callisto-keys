@@ -19,6 +19,8 @@ enum class BridgeKeyCode {
  */
 interface TextEditingBridge {
     fun commitText(text: String, newCursorPosition: Int = 1): Boolean
+    fun setComposingText(text: CharSequence, newCursorPosition: Int = 1): Boolean
+    fun finishComposingText(): Boolean
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean
     fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean
     fun getTextBeforeCursor(maxChars: Int): CharSequence?

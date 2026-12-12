@@ -44,6 +44,8 @@ import com.callisto.keys.core.designsystem.LocalCallistoPalette
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.SinhalaInputMethod
 
 @Composable
 fun SettingsScreen(
@@ -60,6 +62,12 @@ fun SettingsScreen(
         onHeightSelected = viewModel::onHeightSelected,
         onDefaultLayoutSelected = viewModel::onDefaultLayoutSelected,
         onThemeSelected = viewModel::onThemeSelected,
+        onDefaultLanguageSelected = viewModel::onDefaultLanguageSelected,
+        onDefaultSinhalaMethodSelected = viewModel::onDefaultSinhalaInputMethodSelected,
+        onSinhalaPhoneticToggled = viewModel::onSinhalaPhoneticToggled,
+        onSuggestionsToggled = viewModel::onSuggestionsToggled,
+        onRememberLastLanguageToggled = viewModel::onRememberLastLanguageToggled,
+        onPhoneticCommitTopSuggestionToggled = viewModel::onPhoneticCommitTopSuggestionToggled,
         onDismissError = viewModel::clearError,
     )
 }
@@ -73,6 +81,12 @@ internal fun SettingsContent(
     onHeightSelected: (KeyboardHeightPreset) -> Unit,
     onDefaultLayoutSelected: (DefaultKeyboardLayout) -> Unit,
     onThemeSelected: (KeyboardThemeMode) -> Unit,
+    onDefaultLanguageSelected: (LanguageMode) -> Unit,
+    onDefaultSinhalaMethodSelected: (SinhalaInputMethod) -> Unit,
+    onSinhalaPhoneticToggled: (Boolean) -> Unit,
+    onSuggestionsToggled: (Boolean) -> Unit,
+    onRememberLastLanguageToggled: (Boolean) -> Unit,
+    onPhoneticCommitTopSuggestionToggled: (Boolean) -> Unit,
     onDismissError: () -> Unit,
 ) {
     val palette = LocalCallistoPalette.current
@@ -226,6 +240,106 @@ internal fun SettingsContent(
                     )
                 }
             }
+        }
+
+        CallistoSurfaceCard {
+            CallistoSectionHeader(
+                title = "LANGUAGE & SINHALA TYPING",
+                subtitle = "Configure English, Sinhala Direct, and Singlish phonetic preferences",
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "Default Keyboard Language",
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            LanguageMode.entries.forEach { mode ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDefaultLanguageSelected(mode) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = uiState.preferences.defaultLanguageMode == mode,
+                        onClick = { onDefaultLanguageSelected(mode) },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = palette.accent,
+                            unselectedColor = palette.textSecondary,
+                        ),
+                    )
+                    Text(
+                        text = mode.displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.textPrimary,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Default Sinhala Input Method",
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            SinhalaInputMethod.entries.forEach { method ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onDefaultSinhalaMethodSelected(method) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = uiState.preferences.defaultSinhalaInputMethod == method,
+                        onClick = { onDefaultSinhalaMethodSelected(method) },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = palette.accent,
+                            unselectedColor = palette.textSecondary,
+                        ),
+                    )
+                    Text(
+                        text = method.displayName,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.textPrimary,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            TogglePreferenceRow(
+                title = "Enable Sinhala phonetic mode",
+                subtitle = "Allow live Singlish-to-Sinhala transliteration via QWERTY keys",
+                checked = uiState.preferences.sinhalaPhoneticEnabled,
+                onCheckedChange = onSinhalaPhoneticToggled,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TogglePreferenceRow(
+                title = "Offline word suggestions",
+                subtitle = "Display ranked Sinhala candidates in the keyboard toolbar",
+                checked = uiState.preferences.suggestionsEnabled,
+                onCheckedChange = onSuggestionsToggled,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TogglePreferenceRow(
+                title = "Remember last-used language",
+                subtitle = "Start non-password fields with your most recently active mode",
+                checked = uiState.preferences.rememberLastLanguage,
+                onCheckedChange = onRememberLastLanguageToggled,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            TogglePreferenceRow(
+                title = "Commit top suggestion on Space",
+                subtitle = "Use the highest-ranked dictionary candidate when pressing Space in Phonetic mode",
+                checked = uiState.preferences.phoneticCommitTopSuggestionOnSpace,
+                onCheckedChange = onPhoneticCommitTopSuggestionToggled,
+            )
         }
 
         CallistoSurfaceCard {

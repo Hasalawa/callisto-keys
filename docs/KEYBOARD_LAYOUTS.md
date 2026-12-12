@@ -6,7 +6,8 @@
 
 | Mode | Trigger | Purpose |
 | --- | --- | --- |
-| `KeyboardMode.ALPHABET` | Default text, email, URI, password, multiline editors | 3 QWERTY rows + Shift + Backspace + bottom utility row (`?123`, context key, Spacebar, `.`, Enter/Action) |
+| `KeyboardMode.ALPHABET` (EN / Phonetic) | Default English or Sinhala Phonetic mode | 3 QWERTY rows + Shift + Backspace + bottom utility row (`?123`, context key, Spacebar, `.`, Enter/Action) |
+| `KeyboardMode.ALPHABET` (Sinhala Direct) | `LanguageMode.SINHALA_DIRECT` | Dedicated 2-page Sinhala Unicode layout (`SinhalaDirectLayout`) with independent vowels, consonants, vowel signs, long-press Mahaprana/Sanyaka popups, and halant/ZWJ/ZWNJ joiners |
 | `KeyboardMode.NUMBER` | `?123` key | Digits `0`–`9`, common symbols & arithmetic operators (`@ # $ _ & - + ( ) / * " ' : ; ! ?`), `=\<` symbol switch, `ABC` |
 | `KeyboardMode.SYMBOL` | `=\<` key from `NUMBER` | Brackets (`{ } [ ] < >`), currency (`$ € £ ¥ ₹`), math/special symbols (`~ ` \| \ ^ ± × ÷ ° • √ π`), `123`, `ABC` |
 | `KeyboardMode.NUMBER_PAD` | `TYPE_CLASS_NUMBER` / `TYPE_CLASS_DATETIME` | Clean 4×4 numeric keypad free of unrelated text punctuation |
@@ -26,3 +27,9 @@
 - **URI (`EditorFieldType.URI`)**: Left bottom key switches to `/` with long-press URL helpers (`/`, `https://`, `www.`, `.com`, `:`).
 - **Password / Visible Password / Numeric Password (`isSensitive = true`)**: Forces `ShiftState.OFF`, disables auto-capitalization, sets Spacebar label to `Callisto · Secure`, and marks `KeyboardToolbarView` with `CALLISTO · SECURE INPUT`.
 - **Action Key**: Dynamically switches icon/label/accessibility between `Search`, `Send`, `Go`, `Next`, `Done`, `Prev`, and `Enter` (`\n`) while respecting `IME_FLAG_NO_ENTER_ACTION` on multiline editors.
+
+## 4. Sinhala Direct Layout (`SinhalaDirectLayout`)
+
+- **Page 1 (`ShiftState.OFF`)**: Frequent vowel signs (`්`, `ා`, `ි`, `ු`, `ෙ`), independent vowels (`අ`, `ඉ`, `එ`), and primary consonants (`ක`, `ග`, `ත`, `ද`, `න`, `ප`, `බ`, `ම`, `ය`, `ර`, `ල`, `ව`, `ස`, `හ`, `ට`, `ඩ`, `ච`, `ජ`) with secondary long-press popups for aspirates, `ං`, `ඃ`, `්‍ර`, `්‍ය`, and ZWJ/ZWNJ joiners.
+- **Page 2 (`ShiftState.ONESHOT` / `CAPS_LOCK`)**: Additional dependent vowel signs (`ැ`, `ෑ`, `ී`, `ූ`, `ේ`, `ො`, `ෝ`, `ෘ`), independent vowels (`ආ`, `ඇ`, `ඈ`, `ඊ`, `උ`, `ඌ`, `ඒ`, `ඔ`, `ඕ`), Mahaprana/sibilant/sanyaka letters (`ශ`, `ෂ`, `ළ`, `ණ`, `ඳ`, `ඬ`, `ෆ`), with one-shot Shift returning automatically to Page 1 after a single selection.
+- Zero `letterSpacing` (`0f`) is enforced on `KeyTileView`, `KeyPopupOverlayView`, and `KeyboardToolbarView` so HarfBuzz shapes Sinhala ligatures and vowel signs accurately.

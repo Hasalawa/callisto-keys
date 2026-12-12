@@ -15,6 +15,8 @@ import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.SinhalaInputMethod
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,6 +42,13 @@ object CallistoPreferenceKeys {
     val DEFAULT_LAYOUT = stringPreferencesKey("default_layout")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+    val DEFAULT_LANGUAGE_MODE = stringPreferencesKey("default_language_mode")
+    val DEFAULT_SINHALA_INPUT_METHOD = stringPreferencesKey("default_sinhala_input_method")
+    val SINHALA_PHONETIC_ENABLED = booleanPreferencesKey("sinhala_phonetic_enabled")
+    val SUGGESTIONS_ENABLED = booleanPreferencesKey("suggestions_enabled")
+    val REMEMBER_LAST_LANGUAGE = booleanPreferencesKey("remember_last_language")
+    val LAST_USED_LANGUAGE_MODE = stringPreferencesKey("last_used_language_mode")
+    val PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE = booleanPreferencesKey("phonetic_commit_top_suggestion_on_space")
 }
 
 /**
@@ -68,6 +77,18 @@ class CallistoPreferencesDataSource @Inject constructor(
                 defaultLayout = DefaultKeyboardLayout.fromName(prefs[CallistoPreferenceKeys.DEFAULT_LAYOUT]),
                 themeMode = KeyboardThemeMode.fromName(prefs[CallistoPreferenceKeys.THEME_MODE]),
                 onboardingCompleted = prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] ?: false,
+                defaultLanguageMode = LanguageMode.fromName(prefs[CallistoPreferenceKeys.DEFAULT_LANGUAGE_MODE]),
+                defaultSinhalaInputMethod = SinhalaInputMethod.fromName(
+                    prefs[CallistoPreferenceKeys.DEFAULT_SINHALA_INPUT_METHOD],
+                ),
+                sinhalaPhoneticEnabled = prefs[CallistoPreferenceKeys.SINHALA_PHONETIC_ENABLED] ?: true,
+                suggestionsEnabled = prefs[CallistoPreferenceKeys.SUGGESTIONS_ENABLED] ?: true,
+                rememberLastLanguage = prefs[CallistoPreferenceKeys.REMEMBER_LAST_LANGUAGE] ?: true,
+                lastUsedLanguageMode = LanguageMode.fromName(
+                    prefs[CallistoPreferenceKeys.LAST_USED_LANGUAGE_MODE],
+                ),
+                phoneticCommitTopSuggestionOnSpace =
+                    prefs[CallistoPreferenceKeys.PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE] ?: false,
             )
         }
 
@@ -93,6 +114,34 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setDefaultLanguageMode(mode: LanguageMode) {
+        dataStore.edit { it[CallistoPreferenceKeys.DEFAULT_LANGUAGE_MODE] = mode.name }
+    }
+
+    suspend fun setDefaultSinhalaInputMethod(method: SinhalaInputMethod) {
+        dataStore.edit { it[CallistoPreferenceKeys.DEFAULT_SINHALA_INPUT_METHOD] = method.name }
+    }
+
+    suspend fun setSinhalaPhoneticEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SINHALA_PHONETIC_ENABLED] = enabled }
+    }
+
+    suspend fun setSuggestionsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setRememberLastLanguage(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.REMEMBER_LAST_LANGUAGE] = enabled }
+    }
+
+    suspend fun setLastUsedLanguageMode(mode: LanguageMode) {
+        dataStore.edit { it[CallistoPreferenceKeys.LAST_USED_LANGUAGE_MODE] = mode.name }
+    }
+
+    suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.PHONETIC_COMMIT_TOP_SUGGESTION_ON_SPACE] = enabled }
     }
 }
 

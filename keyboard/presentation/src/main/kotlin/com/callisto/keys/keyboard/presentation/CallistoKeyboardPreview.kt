@@ -46,6 +46,8 @@ fun CallistoKeyboardPreview(
     val processor = remember {
         val noopBridge = object : TextEditingBridge {
             override fun commitText(text: String, newCursorPosition: Int) = true
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int) = true
+            override fun finishComposingText() = true
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = true
             override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = true
             override fun getTextBeforeCursor(maxChars: Int): CharSequence? = null

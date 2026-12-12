@@ -26,7 +26,13 @@
 
 ## 3. InputConnection Safety (`AndroidInputConnectionBridge`)
 
-`AndroidInputConnectionBridge` wraps every `InputConnection` call (`commitText`, `deleteSurroundingText`, `deleteSurroundingTextInCodePoints`, `getTextBeforeCursor`, `getTextAfterCursor`, `getSelectedText`, `setSelection`, `sendKeyEvent`, `performEditorAction`) in null-safe `runCatching` guards and never logs user text or retrieved surrounding characters.
+`AndroidInputConnectionBridge` wraps every `InputConnection` call (`commitText`, `setComposingText`, `finishComposingText`, `deleteSurroundingText`, `deleteSurroundingTextInCodePoints`, `getTextBeforeCursor`, `getTextAfterCursor`, `getSelectedText`, `setSelection`, `sendKeyEvent`, `performEditorAction`) in null-safe `runCatching` guards and never logs user text or retrieved surrounding characters.
+
+## 3.1 Multilingual Composing & Language Switching Lifecycle
+
+- **`SINHALA_PHONETIC`**: Letters update `ComposingState.latinBuffer`, compute Sinhala Unicode via `TransliterationEngine`, and push live underlined previews via `setComposingText(text, 1)` without inserting duplicate characters. Space, punctuation, Enter, candidate chip tap, cursor movement, or mode switch commit or finish composing cleanly before continuing.
+- **`SINHALA_DIRECT`**: Keys emit Sinhala Unicode directly from `SinhalaDirectLayout`; optional prefix dictionary suggestions update `KeyboardToolbarView` candidates cleanly.
+- **Language Persistence**: `CallistoKeyboardService` seeds `SinhalaDictionaryRepository` asynchronously on `dispatcherProvider.io` at startup and persists `lastUsedLanguageMode` across sessions when `rememberLastLanguage` is enabled (never inside sensitive password fields).
 
 ## 4. Manifest & Subtype Registration
 
@@ -34,4 +40,4 @@ Registered in `keyboard/service/src/main/AndroidManifest.xml`:
 - `android:permission="android.permission.BIND_INPUT_METHOD"` (system-enforced binding permission; never requested from user).
 - `android:exported="true"`.
 - `<intent-filter>` with `android.view.InputMethod`.
-- `<meta-data android:name="android.view.im" android:resource="@xml/method" />`.
+- `<meta-data android:name="android.view.im" android:resource="@xml/method" />` declaring `en_US` (`English (US) · QWERTY`) and `si_LK` (`Sinhala · Direct & Phonetic`) subtypes.

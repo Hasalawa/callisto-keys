@@ -7,11 +7,19 @@ import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLayoutUseCase
+import com.callisto.keys.domain.usecase.UpdateDefaultSinhalaInputMethodUseCase
 import com.callisto.keys.domain.usecase.UpdateHapticFeedbackUseCase
 import com.callisto.keys.domain.usecase.UpdateKeyboardHeightUseCase
+import com.callisto.keys.domain.usecase.UpdatePhoneticCommitTopSuggestionOnSpaceUseCase
+import com.callisto.keys.domain.usecase.UpdateRememberLastLanguageUseCase
+import com.callisto.keys.domain.usecase.UpdateSinhalaPhoneticEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateSoundFeedbackUseCase
+import com.callisto.keys.domain.usecase.UpdateSuggestionsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateThemeModeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -36,6 +44,12 @@ class SettingsViewModel @Inject constructor(
     private val updateKeyboardHeight: UpdateKeyboardHeightUseCase,
     private val updateDefaultLayout: UpdateDefaultLayoutUseCase,
     private val updateThemeMode: UpdateThemeModeUseCase,
+    private val updateDefaultLanguageMode: UpdateDefaultLanguageModeUseCase,
+    private val updateDefaultSinhalaInputMethod: UpdateDefaultSinhalaInputMethodUseCase,
+    private val updateSinhalaPhoneticEnabled: UpdateSinhalaPhoneticEnabledUseCase,
+    private val updateSuggestionsEnabled: UpdateSuggestionsEnabledUseCase,
+    private val updateRememberLastLanguage: UpdateRememberLastLanguageUseCase,
+    private val updatePhoneticCommitTopSuggestionOnSpace: UpdatePhoneticCommitTopSuggestionOnSpaceUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -78,6 +92,30 @@ class SettingsViewModel @Inject constructor(
 
     fun onThemeSelected(mode: KeyboardThemeMode) = runMutation {
         updateThemeMode(mode)
+    }
+
+    fun onDefaultLanguageSelected(mode: LanguageMode) = runMutation {
+        updateDefaultLanguageMode(mode)
+    }
+
+    fun onDefaultSinhalaInputMethodSelected(method: SinhalaInputMethod) = runMutation {
+        updateDefaultSinhalaInputMethod(method)
+    }
+
+    fun onSinhalaPhoneticToggled(enabled: Boolean) = runMutation {
+        updateSinhalaPhoneticEnabled(enabled)
+    }
+
+    fun onSuggestionsToggled(enabled: Boolean) = runMutation {
+        updateSuggestionsEnabled(enabled)
+    }
+
+    fun onRememberLastLanguageToggled(enabled: Boolean) = runMutation {
+        updateRememberLastLanguage(enabled)
+    }
+
+    fun onPhoneticCommitTopSuggestionToggled(enabled: Boolean) = runMutation {
+        updatePhoneticCommitTopSuggestionOnSpace(enabled)
     }
 
     fun clearError() {

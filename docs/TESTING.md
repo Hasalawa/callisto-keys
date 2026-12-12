@@ -5,60 +5,61 @@
 Executed via:
 
 ```powershell
-.\gradlew.bat clean testDebugUnitTest :keyboard:engine:test :domain:test :core:common:test --console=plain
+.\gradlew.bat testDebugUnitTest :core:language:test :keyboard:engine:test :domain:test :core:common:test --console=plain
 ```
 
-All **39 unit tests** passed with 0 failures, 0 errors, and 0 skipped tests:
+All **57 unit tests** across **13 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
 
 | Module | Test Suites | Tests | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- | --- |
-| `:keyboard:engine` | `InputClassificationTest` (5), `KeyboardLayoutEngineTest` (5), `KeyboardStateReducerTest` (7), `KeyEventProcessorAndGestureTest` (5), `TextEditingControllersTest` (6), `UnicodeGraphemeAnalyzerTest` (7) | 35 | 35 | 0 | 0 |
+| `:core:language` | `SinhalaTransliterationEngineTest` (6), `SinhalaDictionaryAndSuggestionsTest` (4) | 10 | 10 | 0 | 0 |
+| `:keyboard:engine` | `InputClassificationTest` (5), `KeyboardLayoutEngineTest` (5), `KeyboardStateReducerTest` (7), `KeyEventProcessorAndGestureTest` (5), `MultilingualTypingFlowTest` (7), `TextEditingControllersTest` (6), `UnicodeGraphemeAnalyzerTest` (8) | 43 | 43 | 0 | 0 |
 | `:data` | `KeyboardPreferencesRepositoryImplTest` | 1 | 1 | 0 | 0 |
 | `:feature:onboarding` | `OnboardingViewModelTest` | 1 | 1 | 0 | 0 |
 | `:feature:dashboard` | `DashboardViewModelTest` | 1 | 1 | 0 | 0 |
 | `:feature:settings` | `SettingsViewModelTest` | 1 | 1 | 0 | 0 |
 
-### Covered Phase 2 Engine & Editing Behaviors
-- **State Reducer (`KeyboardStateReducerTest`)**: Initial state, single-tap `ONESHOT` auto-reset, double-tap `CAPS_LOCK` within/outside window, Shift/Caps Lock survival across mode switches, punctuation consistency, session reset vs `restarting`, layout identity reuse on transient popup/cursor events, Spacebar cursor drag events.
-- **Layout Engine (`KeyboardLayoutEngineTest`)**: Alphabet, Number, Symbol, `NUMBER_PAD`, `PHONE_PAD` generation, proportional row width calculations (`computeKeyWidthsPx`) across phone and tablet widths, invalid `KeySize` / `KeyboardLayout` / `KeyboardConfiguration` validation.
-- **Event Pipeline, Gestures & Hardware Keys (`KeyEventProcessorAndGestureTest`)**: End-to-end event dispatch to mocked `TextEditingBridge`, `TestScope` virtual-time verification of `LongPressHandler` and `RepeatHandler` (initial delay, interval repeat, immediate cancellation), cursor drag step accumulator, and `HardwareKeyHandler` pass-through + Caps Lock sync.
-- **Unicode & Text Editing (`UnicodeGraphemeAnalyzerTest`, `TextEditingControllersTest`)**: Surrogate pairs (`😀`), combining marks (`e\u0301`), variation selectors (`❤️`), skin-tone modifiers (`👍🏽`), keycap sequences (`1️⃣`), ZWJ emoji (`👩‍💻`, `👨‍👩‍👧‍👦`), adjacent Regional Indicator flag pairs (`🇱🇰🇺🇸`), selection deletion, sensitive-field lookbehind capping, `InputConnection` failure fallbacks, cursor movement + DPAD fallback, selection extension, and editor action fallback.
+### Key Phase 3 Behaviors Covered by Unit Tests
+- **Sinhala Phonetic Transliteration (`SinhalaTransliterationEngineTest`, `MultilingualTypingFlowTest`)**: Verified exact outputs for `amma → අම්මා`, `api → අපි`, `mama → මම`, `oyata → ඔයාට`, `kohomada → කොහොමද`, `sinhala → සිංහල`, `gedara → ගෙදර`, `hari → හරි`, `yanawa → යනවා`, progressive composing updates, Rakaransaya/conjuncts (`ක්‍රම`, `ප්‍රශ්න`, `ශ්‍රී`), `nangi` / `malli`, Backspace recalculation during composition, and post-commit grapheme deletion.
+- **Offline Dictionary & Suggestions (`SinhalaDictionaryAndSuggestionsTest`)**: Verified `PrefixTrieDictionary` ranking, Sinhala Direct prefix matching, candidate suppression when disabled or in English mode, and dynamic entry insertion.
+- **Sinhala Unicode Safety (`UnicodeGraphemeAnalyzerTest`)**: Verified consonant + vowel signs (`මා`), `ZWJ` conjuncts (`ශ්‍රී`, `ක්‍ර`), `ZWNJ` breaks, emoji adjacent to Sinhala clusters (`මම 😀`, `😀මා`), and cursor movement across Sinhala graphemes.
+- **Multilingual Mode & Security (`MultilingualTypingFlowTest`, `SettingsViewModelTest`)**: Verified `මම today office යනවා.` mixed sentence flow without text loss, Sinhala Direct 2-page shift + candidate selection, field-switching composing reset, multiline Enter handling, password-field transliteration/suggestion blocking, and DataStore language preferences.
 
 ## 2. Static Analysis & Build Validation
 
-- **Android Lint (`.\gradlew.bat lintDebug`)**: Passed (`BUILD SUCCESSFUL`, **0 issues** across all 10 Android modules).
-- **Debug APK (`.\gradlew.bat assembleDebug`)**: Built `app/build/outputs/apk/debug/app-debug.apk`.
-- **Merged Manifest Audit** (`app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml`):
-  - `CallistoKeyboardService` registered with `android:permission="android.permission.BIND_INPUT_METHOD"`, `android:exported="true"`, `android.view.InputMethod` intent-filter, and `@xml/method`.
-  - Zero `INTERNET`, `ACCESS_NETWORK_STATE`, `BIND_ACCESSIBILITY_SERVICE`, or `SYSTEM_ALERT_WINDOW` permissions.
+- **Android Lint (`.\gradlew.bat lintDebug`)**: Passed (`BUILD SUCCESSFUL`, **0 lint errors**; only Gradle dependency/API version warnings).
+- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk`.
+- **AndroidTest APKs**:
+  - `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
+  - `keyboard/presentation/build/outputs/apk/androidTest/debug/presentation-debug-androidTest.apk`
+- **Merged Manifest Audit**: `CallistoKeyboardService` registered with `BIND_INPUT_METHOD`, `exported="true"`, `android.view.InputMethod`, and `@xml/method` (`en_US` + `si_LK` subtypes); zero `INTERNET` or invasive permissions.
 
 ## 3. Instrumentation Tests (Android 15 / API 35 x86_64 Emulator)
 
-Executed on an Android 15 (`android-35-ext15`, `1080x2400`, `420dpi`) emulator:
+Executed on an Android 15 (`android-35;google_apis;x86_64`, `1080x2400`, `420dpi`) emulator:
 
 - **`:keyboard:presentation` (`CallistoKeyboardViewTest`)**:
   ```powershell
   adb shell am instrument -w -r com.callisto.keys.keyboard.presentation.test/androidx.test.runner.AndroidJUnitRunner
   ```
-  Result: `OK (1 test)` in `5.306s`. Verifies `CallistoKeyboardView` inflation/layout, `MotionEvent` key taps, Shift `ONESHOT` + `AccessibilityNodeInfoCompat` (`Button` role + `stateDescription`), long-press popup overlay visibility & release commit, `?123 → =\< → ABC` layout switching, coroutine Backspace continuous repeat & immediate stop on `ACTION_UP`, toolbar cursor left button dispatch, and sensitive password toolbar state.
+  Result: **`OK (2 tests)` in `4.495s`**. Verifies Phase 2 touch/long-press/repeat/Shift/layout/accessibility behaviors AND Phase 3 toolbar language switching (`EN` / `සිං` / `සිං Ph`), live phonetic composing (`mama → මම`), candidate suggestion chip tapping, and `SinhalaDirectLayout` tile rendering + Unicode insertion (`ක`).
 - **`:app` (`CallistoAppInstrumentationTest` via `HiltTestRunner`)**:
   ```powershell
   adb shell am instrument -w -r com.callisto.keys.test/com.callisto.keys.HiltTestRunner
   ```
-  Result: `OK (1 test)` in `43.214s` (Phase 1 regression: Splash → Onboarding → Dashboard → Settings persistence → About & Privacy).
+  Result: **`OK (1 test)` in `11.452s`** (Splash → Onboarding → Dashboard → Settings persistence → About & Privacy).
 
-## 4. Measured Performance & Live External-App Verification
+## 4. Measured Performance & Live Multi-App Verification
 
 - **Measured Rendering Timings (`CallistoPerf` logcat tag on emulator)**:
-  - `cold_inflate_measure_ms = 2614.13 ms` (first-in-process debuggable ART classload + `CallistoKeyboardView` construction + measure/layout; improved from `4158.31 ms` prior to caching `CallistoTypefaces`)
-  - `warm_inflate_measure_ms = 185.79 ms`
-  - `mode_switch_layout_ms = 19.77 ms` (`ALPHABET → NUMBER` tap + measure + layout)
-- **Live External Application (`com.google.android.settings.intelligence` / `SearchActivity`)**:
-  - Verified `dumpsys input_method` showed `mCurId=com.callisto.keys/.keyboard.service.CallistoKeyboardService`, `mBoundToMethod=true`, `mInputShown=true`, `mIsInputViewShown=true`.
-  - Verified `Window InputMethod` owned by `com.callisto.keys` (`1080x902` at `[0,1498,1080,2400]`, including `63px` bottom navigation-bar safe inset).
-  - Tapped Shift + `c a l l i s t o` + Space + `?123` + `2 3` + Backspace → Toolbar Cursor Left → `1` → Toolbar Cursor Right + physical `KEYCODE_9`.
-  - Confirmed via `uiautomator dump` that `open_search_view_edit_text` contained exact text `"Callisto 129"` (proving real external-app text insertion, mid-string cursor movement, and zero duplicate hardware key insertion).
+  - `cold_inflate_measure_ms = 1590.78 ms`
+  - `warm_inflate_measure_ms = 28.19 ms` (lazy-allocated suggestion strip + layout equality guard)
+  - `mode_switch_layout_ms = 27.91 ms`
+- **Live Verification Across 3 External Android Applications**:
+  1. **Files Search (`com.google.android.documentsui`)** — **Sinhala Phonetic (`සිං Ph`)**: Verified live `setComposingText` + suggestion strip rendering + Space commit inserting `කොහොමද සිංහල` (`\u0D9A\u0DDC\u0DC4\u0DDC\u0DB8\u0DAF \u0DC3\u0DD2\u0D82\u0DC4\u0DBD`) into `search_src_text`.
+  2. **Settings Search (`com.google.android.settings.intelligence`)** — **Sinhala Direct (`සිං`) + Unicode Backspace**: Tapped direct Sinhala keys `ම ම Space ග ෙ ද ර Space` followed by two Backspace taps (deleting trailing space and `ර`), leaving `මම ගෙද` (`\u0DB8\u0DB8 \u0D9C\u0DD9\u0DAF`).
+  3. **Contacts (`com.google.android.contacts`)** — **Mixed Sinhala + English (`සිං Ph` ↔ `EN` ↔ `සිං Ph`)**: Switched modes mid-input without erasing text and verified `මම today යනවා ` (`\u0DB8\u0DB8 today \u0DBA\u0DB1\u0DC0\u0DCF `) inside `First name` plus `PHONE_PAD` typing (`-6-6454964649`) in the Phone field and toolbar cursor navigation.
 - **Runtime Memory & Privacy Audit**:
-  - `adb shell dumpsys meminfo com.callisto.keys` (active IME service): `TOTAL PSS: 99236` kB (~96.9 MB), `Views: 64`, `ViewRootImpl: 1`.
+  - `adb shell dumpsys meminfo com.callisto.keys`: `TOTAL PSS: 101339` kB (~98.9 MB), `Views: 75`, `ViewRootImpl: 1`.
   - `adb logcat -d -b crash`: 0 crashes for `com.callisto.keys`.
-  - `adb logcat -d` audit: Only lifecycle metadata (`IME service created`, `onStartInput field=TEXT action=SEARCH sensitive=false restarting=false`); zero typed characters logged.
+  - `adb logcat -d -s CallistoKeyboardService:D InputConnBridge:W`: Only editor metadata (`field`, `action`, `sensitive`, `restarting`); zero typed characters logged.

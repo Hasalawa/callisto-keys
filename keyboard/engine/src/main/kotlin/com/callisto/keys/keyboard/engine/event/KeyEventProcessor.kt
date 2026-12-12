@@ -2,6 +2,7 @@ package com.callisto.keys.keyboard.engine.event
 
 import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
+import com.callisto.keys.keyboard.engine.state.KeyboardLanguageServices
 import com.callisto.keys.keyboard.engine.state.KeyboardState
 import com.callisto.keys.keyboard.engine.state.KeyboardStateReducer
 import javax.inject.Inject
@@ -16,6 +17,7 @@ class KeyEventProcessor @Inject constructor(
     private val dispatcher: KeyActionDispatcher,
     private val timeProvider: TimeProvider,
     private val layoutEngine: KeyboardLayoutEngine = KeyboardLayoutEngine,
+    private val languageServices: KeyboardLanguageServices = KeyboardLanguageServices.Default,
 ) {
     private val _state = MutableStateFlow(KeyboardState())
     val state: StateFlow<KeyboardState> = _state.asStateFlow()
@@ -27,6 +29,7 @@ class KeyEventProcessor @Inject constructor(
             event = event,
             nowMillis = timeProvider.elapsedRealtimeMillis(),
             layoutEngine = layoutEngine,
+            languageServices = languageServices,
         )
         if (result.state !== current) {
             _state.value = result.state

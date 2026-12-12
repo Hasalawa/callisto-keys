@@ -61,4 +61,34 @@ class UnicodeGraphemeAnalyzerTest {
         val twoFlags = "🇱🇰🇺🇸" // 8 UTF-16 chars -> last flag is 4 chars
         assertEquals(4, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength(twoFlags))
     }
+
+    @Test
+    fun `treats Sinhala dependent vowel signs conjuncts ZWJ and emoji adjacencies safely`() {
+        // Consonant + vowel sign ("මා" = \u0DB8 + \u0DCF = 2 chars)
+        val maa = "අම්\u0DB8\u0DCF"
+        assertEquals(2, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength(maa))
+        assertEquals(1, UnicodeGraphemeAnalyzer.firstGraphemeClusterLength(maa)) // "අ"
+
+        // Consonant + halant + ZWJ + ර + ී ("ශ්‍රී" = 5 UTF-16 chars)
+        val shrii = "\u0DC1\u0DCA\u200D\u0DBB\u0DD3"
+        assertEquals(5, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength("සිරි$shrii"))
+        assertEquals(5, UnicodeGraphemeAnalyzer.firstGraphemeClusterLength("${shrii}ලංකා"))
+
+        // Consonant + halant + ZWJ + ර ("ක්‍ර" = 4 UTF-16 chars)
+        val kra = "\u0D9A\u0DCA\u200D\u0DBB"
+        assertEquals(4, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength("ස$kra"))
+        assertEquals(4, UnicodeGraphemeAnalyzer.firstGraphemeClusterLength("${kra}ම"))
+
+        // ZWNJ preserves break before next consonant
+        val zwnj = "\u0D9A\u0DCA\u200C\u0DBB"
+        assertEquals(1, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength(zwnj))
+        assertEquals(3, UnicodeGraphemeAnalyzer.firstGraphemeClusterLength(zwnj))
+
+        // Emoji adjacent to Sinhala text
+        val sinhalaThenEmoji = "මම 😀"
+        assertEquals(2, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength(sinhalaThenEmoji))
+        val emojiThenSinhala = "😀\u0DB8\u0DCF"
+        assertEquals(2, UnicodeGraphemeAnalyzer.firstGraphemeClusterLength(emojiThenSinhala))
+        assertEquals(2, UnicodeGraphemeAnalyzer.lastGraphemeClusterLength(emojiThenSinhala))
+    }
 }

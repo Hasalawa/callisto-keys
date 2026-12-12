@@ -8,6 +8,8 @@ import com.callisto.keys.domain.model.ImeActivationState
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -83,6 +85,27 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun setOnboardingCompleted(completed: Boolean): AppResult<Unit> =
         mutate { it.copy(onboardingCompleted = completed) }
+
+    override suspend fun setDefaultLanguageMode(mode: LanguageMode): AppResult<Unit> =
+        mutate { it.copy(defaultLanguageMode = mode) }
+
+    override suspend fun setDefaultSinhalaInputMethod(method: SinhalaInputMethod): AppResult<Unit> =
+        mutate { it.copy(defaultSinhalaInputMethod = method) }
+
+    override suspend fun setSinhalaPhoneticEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(sinhalaPhoneticEnabled = enabled) }
+
+    override suspend fun setSuggestionsEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(suggestionsEnabled = enabled) }
+
+    override suspend fun setRememberLastLanguage(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(rememberLastLanguage = enabled) }
+
+    override suspend fun setLastUsedLanguageMode(mode: LanguageMode): AppResult<Unit> =
+        mutate { it.copy(lastUsedLanguageMode = mode) }
+
+    override suspend fun setPhoneticCommitTopSuggestionOnSpace(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(phoneticCommitTopSuggestionOnSpace = enabled) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

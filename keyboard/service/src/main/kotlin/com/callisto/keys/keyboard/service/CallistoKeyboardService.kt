@@ -8,8 +8,14 @@ import android.view.inputmethod.EditorInfo
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
+import com.callisto.keys.core.language.dictionary.WordCandidateProvider
+import com.callisto.keys.core.language.engine.TransliterationEngine
+import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
+import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
 import com.callisto.keys.domain.model.KeyboardPreferences
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.domain.usecase.UpdateLastUsedLanguageModeUseCase
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.editing.TextEditingController
 import com.callisto.keys.keyboard.engine.event.HardwareKeyHandler
@@ -18,6 +24,8 @@ import com.callisto.keys.keyboard.engine.event.HardwareKeyResult
 import com.callisto.keys.keyboard.engine.event.KeyActionDispatcher
 import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
+import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
+import com.callisto.keys.keyboard.engine.state.KeyboardLanguageServices
 import com.callisto.keys.keyboard.presentation.CallistoKeyboardView
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -41,6 +49,21 @@ class CallistoKeyboardService : InputMethodService() {
     lateinit var observeKeyboardPreferences: ObserveKeyboardPreferencesUseCase
 
     @Inject
+    lateinit var updateLastUsedLanguageMode: UpdateLastUsedLanguageModeUseCase
+
+    @Inject
+    lateinit var transliterationEngine: TransliterationEngine
+
+    @Inject
+    lateinit var wordCandidateProvider: WordCandidateProvider
+
+    @Inject
+    lateinit var normalizationService: SinhalaNormalizationService
+
+    @Inject
+    lateinit var dictionaryRepository: SinhalaDictionaryRepository
+
+    @Inject
     lateinit var dispatcherProvider: DispatcherProvider
 
     @Inject
@@ -56,10 +79,15 @@ class CallistoKeyboardService : InputMethodService() {
 
     private var keyboardView: CallistoKeyboardView? = null
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
+    private var lastObservedNonSensitiveLanguage: LanguageMode = LanguageMode.ENGLISH
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatcherProvider.main)
+        serviceScope.launch(dispatcherProvider.io) {
+            dictionaryRepository.ensureSeeded()
+        }
+
         inputConnectionBridge = AndroidInputConnectionBridge(
             inputConnectionProvider = { currentInputConnection },
             logger = logger,
@@ -69,16 +97,30 @@ class CallistoKeyboardService : InputMethodService() {
         eventProcessor = KeyEventProcessor(
             dispatcher = actionDispatcher,
             timeProvider = timeProvider,
+            layoutEngine = KeyboardLayoutEngine,
+            languageServices = KeyboardLanguageServices(
+                transliterationEngine = transliterationEngine,
+                candidateProvider = wordCandidateProvider,
+                normalizationService = normalizationService,
+            ),
         )
 
         serviceScope.launch {
             observeKeyboardPreferences().collectLatest { prefs ->
                 latestPreferences = prefs
+                lastObservedNonSensitiveLanguage = prefs.lastUsedLanguageMode
                 val config = KeyboardConfiguration(
                     heightPreset = prefs.heightPreset,
                     defaultLayout = prefs.defaultLayout,
                     soundEnabled = prefs.soundEnabled,
                     hapticEnabled = prefs.hapticEnabled,
+                    defaultLanguageMode = prefs.defaultLanguageMode,
+                    defaultSinhalaInputMethod = prefs.defaultSinhalaInputMethod,
+                    sinhalaPhoneticEnabled = prefs.sinhalaPhoneticEnabled,
+                    suggestionsEnabled = prefs.suggestionsEnabled,
+                    rememberLastLanguage = prefs.rememberLastLanguage,
+                    lastUsedLanguageMode = prefs.lastUsedLanguageMode,
+                    phoneticCommitTopSuggestionOnSpace = prefs.phoneticCommitTopSuggestionOnSpace,
                 )
                 eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
                 keyboardView?.applyTheme(prefs.themeMode)
@@ -89,6 +131,16 @@ class CallistoKeyboardService : InputMethodService() {
         serviceScope.launch {
             eventProcessor.state.collectLatest { state ->
                 keyboardView?.renderState(state)
+                if (
+                    latestPreferences.rememberLastLanguage &&
+                    !state.editorConfiguration.isSensitive &&
+                    state.languageMode != lastObservedNonSensitiveLanguage
+                ) {
+                    lastObservedNonSensitiveLanguage = state.languageMode
+                    launch {
+                        updateLastUsedLanguageMode(state.languageMode)
+                    }
+                }
             }
         }
 

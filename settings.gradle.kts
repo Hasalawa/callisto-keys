@@ -24,6 +24,7 @@ rootProject.name = "callisto-keys"
 include(":app")
 include(":core:common")
 include(":core:designsystem")
+include(":core:language")
 include(":core:preferences")
 include(":core:testing")
 include(":domain")

@@ -30,6 +30,24 @@ class AndroidInputConnectionBridge(
         }.getOrDefault(false)
     }
 
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+        val ic = inputConnectionProvider() ?: return false
+        return runCatching {
+            ic.setComposingText(text, newCursorPosition)
+        }.onFailure { error ->
+            logger.warn(TAG, "setComposingText failed", error)
+        }.getOrDefault(false)
+    }
+
+    override fun finishComposingText(): Boolean {
+        val ic = inputConnectionProvider() ?: return false
+        return runCatching {
+            ic.finishComposingText()
+        }.onFailure { error ->
+            logger.warn(TAG, "finishComposingText failed", error)
+        }.getOrDefault(false)
+    }
+
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
         val ic = inputConnectionProvider() ?: return false
         return runCatching {

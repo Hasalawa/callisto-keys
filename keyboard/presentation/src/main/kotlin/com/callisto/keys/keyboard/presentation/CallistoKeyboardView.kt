@@ -32,6 +32,15 @@ class CallistoKeyboardView @JvmOverloads constructor(
             toolbarView.onCursorMoveClick = { dir ->
                 value?.invoke(KeyboardEvent.CursorMove(dir))
             }
+            toolbarView.onCycleLanguageClick = {
+                value?.invoke(KeyboardEvent.CycleLanguageMode)
+            }
+            toolbarView.onLanguageModeClick = { mode ->
+                value?.invoke(KeyboardEvent.SetLanguageMode(mode))
+            }
+            toolbarView.onCandidateClick = { candidate ->
+                value?.invoke(KeyboardEvent.CandidateSelected(candidate))
+            }
         }
 
     private var ownedScope: CoroutineScope? = null
@@ -107,9 +116,13 @@ class CallistoKeyboardView @JvmOverloads constructor(
     }
 
     fun renderState(state: KeyboardState) {
-        toolbarView.setModeIndicator(
+        toolbarView.renderState(
             sensitive = state.editorConfiguration.isSensitive,
             cursorControlActive = state.cursorState.isCursorControlActive,
+            languageMode = state.languageMode,
+            phoneticEnabled = state.configuration.sinhalaPhoneticEnabled,
+            candidates = state.composingState.candidates,
+            suggestionsEnabled = state.configuration.suggestionsEnabled,
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.updateConfiguration(state.configuration)

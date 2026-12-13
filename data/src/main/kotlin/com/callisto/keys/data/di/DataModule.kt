@@ -7,20 +7,26 @@ import com.callisto.keys.core.ai.provider.DisabledAIProvider
 import com.callisto.keys.core.ai.repository.DefaultSuggestionRepository
 import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
 import com.callisto.keys.core.ai.repository.SuggestionRepository
+import com.callisto.keys.core.clipboard.repository.ClipboardHistoryRepository
+import com.callisto.keys.core.clipboard.repository.TextSnippetRepository
 import com.callisto.keys.core.language.dictionary.OfflineWordCandidateProvider
 import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEngine
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
 import com.callisto.keys.data.local.CallistoDatabase
+import com.callisto.keys.data.local.ClipboardHistoryDao
 import com.callisto.keys.data.local.CustomThemeDao
 import com.callisto.keys.data.local.KeyboardBackgroundImageStorage
 import com.callisto.keys.data.local.PersonalDictionaryDao
 import com.callisto.keys.data.local.SinhalaDictionaryDao
+import com.callisto.keys.data.local.TextSnippetDao
 import com.callisto.keys.data.repository.AndroidImeStatusRepository
 import com.callisto.keys.data.repository.KeyboardPreferencesRepositoryImpl
+import com.callisto.keys.data.repository.RoomClipboardHistoryRepository
 import com.callisto.keys.data.repository.RoomPersonalDictionaryRepository
 import com.callisto.keys.data.repository.RoomSinhalaDictionaryRepository
+import com.callisto.keys.data.repository.RoomTextSnippetRepository
 import com.callisto.keys.data.repository.RoomThemeRepository
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
@@ -98,6 +104,18 @@ abstract class DataModule {
         impl: DefaultSuggestionRepository,
     ): SuggestionRepository
 
+    @Binds
+    @Singleton
+    abstract fun bindClipboardHistoryRepository(
+        impl: RoomClipboardHistoryRepository,
+    ): ClipboardHistoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTextSnippetRepository(
+        impl: RoomTextSnippetRepository,
+    ): TextSnippetRepository
+
     companion object {
         @Provides
         @Singleton
@@ -110,6 +128,7 @@ abstract class DataModule {
         ).addMigrations(
             CallistoDatabase.MIGRATION_1_2,
             CallistoDatabase.MIGRATION_2_3,
+            CallistoDatabase.MIGRATION_3_4,
         ).build()
 
         @Provides
@@ -126,5 +145,15 @@ abstract class DataModule {
         fun providePersonalDictionaryDao(
             database: CallistoDatabase,
         ): PersonalDictionaryDao = database.personalDictionaryDao()
+
+        @Provides
+        fun provideClipboardHistoryDao(
+            database: CallistoDatabase,
+        ): ClipboardHistoryDao = database.clipboardHistoryDao()
+
+        @Provides
+        fun provideTextSnippetDao(
+            database: CallistoDatabase,
+        ): TextSnippetDao = database.textSnippetDao()
     }
 }

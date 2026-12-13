@@ -41,6 +41,10 @@
 - **Voice Typing & Guarded InputConnection Commit (`Phase 6`)**:
   - Tapping the toolbar Microphone (`ToolbarMicButton`) checks `RECORD_AUDIO` via `VoicePermissionManager`; if missing, launches `VoicePermissionActivity` cleanly via package-scoped `com.callisto.keys.action.REQUEST_VOICE_PERMISSION`.
   - When granted, `VoiceSessionController` starts `AndroidSpeechRecognitionProvider` (`SpeechRecognizer`), streams `LISTENING`, `PARTIAL_RESULT` live previews, and `FINAL_RESULT` into `FixedToolbarSlot`, and commits text via `AndroidInputConnectionBridge.commitText` only after `VoicePrivacyGuard.canCommitTranscript` confirms the original editor `inputSessionToken` is still active and non-sensitive.
+- **Clipboard Panel Integration (`Phase 7`)**:
+  - `ToolbarClipboardButton` (`KeyIcon.CLIPBOARD`) sits beside the microphone button in `KeyboardToolbarView`. `CallistoKeyboardView` swaps `gridView` ↔ `KeyboardClipboardPanelView` (`VISIBLE`/`INVISIBLE`) inside a shared `panelHostFrame` without changing keyboard height or shifting `onComputeInsets`.
+  - Tapping Search inside the clipboard panel switches `FixedToolbarSlot` to `clipboardSearchScrollView` while keeping `gridView` interactive so `CallistoKeyboardService.handleClipboardSearchEvent` can filter English, Sinhala Direct, and mixed-script entries live without modifying the target app's editor.
+  - `CallistoKeyboardService` starts `AndroidClipboardDataSource` observation only between `onStartInputView` and `onFinishInputView`/`onDestroy`, runs background expiry maintenance on `Dispatchers.IO`, and guards `ClipboardPasteRequest` execution via `ClipboardSecurityManager.canPaste(expectedSessionToken, currentInputSessionToken, isSensitive)`.
 
 ## 4. Manifest & Subtype Registration
 

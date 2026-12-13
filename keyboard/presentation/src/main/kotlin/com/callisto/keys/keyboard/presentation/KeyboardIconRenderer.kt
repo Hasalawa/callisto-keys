@@ -54,6 +54,7 @@ class KeyboardIconRenderer {
             KeyIcon.CURSOR_LEFT -> drawChevron(canvas, centerX, centerY, half, left = true)
             KeyIcon.CURSOR_RIGHT -> drawChevron(canvas, centerX, centerY, half, left = false)
             KeyIcon.MICROPHONE -> drawMicrophone(canvas, centerX, centerY, half)
+            KeyIcon.CLIPBOARD -> drawClipboard(canvas, centerX, centerY, half)
         }
     }
 
@@ -209,5 +210,25 @@ class KeyboardIconRenderer {
         val standBottom = cy + h * 0.78f
         canvas.drawLine(cx, standTop, cx, standBottom, strokePaint)
         canvas.drawLine(cx - h * 0.42f, standBottom, cx + h * 0.42f, standBottom, strokePaint)
+    }
+
+    private fun drawClipboard(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val boardW = h * 0.72f
+        val boardTop = cy - h * 0.60f
+        val boardBottom = cy + h * 0.84f
+        val corner = h * 0.18f
+        rect.set(cx - boardW, boardTop, cx + boardW, boardBottom)
+        canvas.drawRoundRect(rect, corner, corner, strokePaint)
+
+        val clipW = h * 0.36f
+        val clipTop = cy - h * 0.84f
+        val clipBottom = cy - h * 0.46f
+        rect.set(cx - clipW, clipTop, cx + clipW, clipBottom)
+        canvas.drawRoundRect(rect, corner * 0.7f, corner * 0.7f, fillPaint)
+
+        // Two subtle lines inside the clipboard page
+        val lineW = h * 0.42f
+        canvas.drawLine(cx - lineW, cy - h * 0.06f, cx + lineW, cy - h * 0.06f, strokePaint)
+        canvas.drawLine(cx - lineW, cy + h * 0.34f, cx + lineW * 0.65f, cy + h * 0.34f, strokePaint)
     }
 }

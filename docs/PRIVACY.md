@@ -26,7 +26,13 @@ Callisto Keys treats every keystroke as strictly private user data:
 3. **Local-Only Personal Dictionary**: Custom words saved via `PersonalDictionaryScreen` remain strictly inside Room (`personal_dictionary_entries`) in app-private storage, with zero cloud sync or upload.
 4. **Logcat Verification**: Live Android 15 IME runtime inspection across `com.callisto.keys` log output recorded `TypedTextLeakMatches=0` and zero crashes.
 
-## 3. Permission Audit
+## 4. Phase 7 Smart Clipboard & Snippet Privacy
+
+1. **Android 10+ Focus & `EXTRA_IS_SENSITIVE` Compliance**: `AndroidClipboardDataSource` attaches `ClipboardManager.OnPrimaryClipChangedListener` only while the IME input view is active (`onStartInputView` → `onFinishInputView`), catches `SecurityException` cleanly when OS focus restricts reads, and honors `ClipDescription.EXTRA_IS_SENSITIVE` (`android.content.extra.IS_SENSITIVE` fallback below API 33) unconditionally.
+2. **Sensitive Content Heuristics & Password Blocking**: When `clipboardExcludeSensitive` is enabled (default `true`), `ClipboardSecurityManager` skips OTPs, Luhn payment card numbers, JWTs, API/Bearer tokens, and password-like tokens. Clipboard controls are hidden and auto-paste is refused in password/sensitive fields (`EditorConfiguration.isSensitive`).
+3. **Local-Only Database & Zero Cloud/AI Sharing**: `clipboard_history` and `text_snippets` live exclusively in app-private `callisto_keys.db` with `android:allowBackup="false"`, zero `INTERNET` permission, zero AI ingestion, and zero clipboard text in logs (`ClipboardSecurityManager.safeLogSummary` emits outcome/count metadata only).
+
+## 5. Permission Audit
 
 | Permission / Query | Declared On | Purpose & Governance |
 | --- | --- | --- |

@@ -26,6 +26,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:ai"))
+    implementation(project(":core:clipboard"))
     implementation(project(":core:language"))
     implementation(project(":core:preferences"))
     implementation(project(":domain"))

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
@@ -63,6 +64,7 @@ import com.callisto.keys.core.designsystem.component.CallistoSettingsItem
 import com.callisto.keys.core.designsystem.component.CallistoSlider
 import com.callisto.keys.core.designsystem.component.CallistoSwitch
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -79,6 +81,7 @@ fun SettingsScreen(
     onOpenThemeStore: () -> Unit = {},
     onOpenThemeStudio: () -> Unit = {},
     onOpenPersonalDictionary: () -> Unit = {},
+    onOpenSnippetManager: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -104,6 +107,7 @@ fun SettingsScreen(
         onOpenThemeStore = onOpenThemeStore,
         onOpenThemeStudio = onOpenThemeStudio,
         onOpenPersonalDictionary = onOpenPersonalDictionary,
+        onOpenSnippetManager = onOpenSnippetManager,
         onOpenAbout = onOpenAbout,
         onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
@@ -157,6 +161,16 @@ fun SettingsScreen(
                 .setPackage(context.packageName)
             runCatching { context.startActivity(intent) }
         },
+        onClipboardHistoryToggled = viewModel::onClipboardHistoryToggled,
+        onClipboardCapturePausedToggled = viewModel::onClipboardCapturePausedToggled,
+        onClipboardMaxHistorySelected = viewModel::onClipboardMaxHistorySelected,
+        onClipboardAutoCleanupDaysSelected = viewModel::onClipboardAutoCleanupDaysSelected,
+        onClipboardExcludeSensitiveToggled = viewModel::onClipboardExcludeSensitiveToggled,
+        onClipboardClearOnDisableToggled = viewModel::onClipboardClearOnDisableToggled,
+        onClipboardViewDensitySelected = viewModel::onClipboardViewDensitySelected,
+        onClipboardShowTimestampsToggled = viewModel::onClipboardShowTimestampsToggled,
+        onClipboardShowPinnedFirstToggled = viewModel::onClipboardShowPinnedFirstToggled,
+        onClearClipboardHistory = viewModel::onClearClipboardHistory,
         onRestoreAllDefaults = viewModel::onRestoreAllDefaults,
         onDismissMessage = viewModel::clearError,
     )
@@ -169,6 +183,7 @@ internal fun SettingsContent(
     onOpenThemeStore: () -> Unit,
     onOpenThemeStudio: () -> Unit,
     onOpenPersonalDictionary: () -> Unit,
+    onOpenSnippetManager: () -> Unit,
     onOpenAbout: () -> Unit,
     onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
@@ -214,12 +229,23 @@ internal fun SettingsContent(
     onVoiceAutoPunctuationToggled: (Boolean) -> Unit,
     onVoicePreferOfflineToggled: (Boolean) -> Unit,
     onRequestMicrophoneAccess: () -> Unit,
+    onClipboardHistoryToggled: (Boolean) -> Unit,
+    onClipboardCapturePausedToggled: (Boolean) -> Unit,
+    onClipboardMaxHistorySelected: (Int) -> Unit,
+    onClipboardAutoCleanupDaysSelected: (Int) -> Unit,
+    onClipboardExcludeSensitiveToggled: (Boolean) -> Unit,
+    onClipboardClearOnDisableToggled: (Boolean) -> Unit,
+    onClipboardViewDensitySelected: (ClipboardViewDensity) -> Unit,
+    onClipboardShowTimestampsToggled: (Boolean) -> Unit,
+    onClipboardShowPinnedFirstToggled: (Boolean) -> Unit,
+    onClearClipboardHistory: (Boolean) -> Unit,
     onRestoreAllDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
     val palette = LocalCallistoPalette.current
     val scrollState = rememberScrollState()
     var showResetDialog by remember { mutableStateOf(false) }
+    var showClearClipboardDialog by remember { mutableStateOf(false) }
 
     val showAppearance = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.APPEARANCE
@@ -229,6 +255,8 @@ internal fun SettingsContent(
         uiState.selectedCategory == SettingsCategory.AI
     val showVoice = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.VOICE
+    val showClipboard = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.CLIPBOARD
     val showLanguages = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.LANGUAGES
     val showPersonalization = uiState.selectedCategory == SettingsCategory.ALL ||
@@ -743,6 +771,121 @@ internal fun SettingsContent(
             }
         }
 
+        if (showClipboard) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "SMART CLIPBOARD & SNIPPETS",
+                    subtitle = "Local-only clipboard history, privacy guards, and reusable Sinhala & English snippets",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Enable clipboard history",
+                    subtitle = "Save copied text while Callisto Keys is open in an active non-password field",
+                    checked = uiState.preferences.clipboardHistoryEnabled,
+                    onCheckedChange = onClipboardHistoryToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Pause clipboard capture",
+                    subtitle = "Temporarily stop recording new copies while keeping pinned & saved clips accessible",
+                    checked = uiState.preferences.clipboardCapturePaused,
+                    onCheckedChange = onClipboardCapturePausedToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Maximum history items",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = listOf(50, 100, 150, 200),
+                    selected = listOf(50, 100, 150, 200).minByOrNull {
+                        kotlin.math.abs(it - uiState.preferences.clipboardMaxHistoryItems)
+                    } ?: 100,
+                    labelProvider = { "$it" },
+                    onSelect = onClipboardMaxHistorySelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Auto-clean unpinned items after",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                val cleanupOptions = listOf(1, 3, 7, 14, 30, 0)
+                CallistoSegmentedControl(
+                    options = cleanupOptions,
+                    selected = cleanupOptions.minByOrNull {
+                        kotlin.math.abs(it - uiState.preferences.clipboardAutoCleanupDays)
+                    } ?: 7,
+                    labelProvider = { if (it == 0) "Off" else "${it}d" },
+                    onSelect = onClipboardAutoCleanupDaysSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Exclude sensitive & password-like clips",
+                    subtitle = "Skip Android EXTRA_IS_SENSITIVE clips, OTP codes, payment cards, API keys, and tokens",
+                    checked = uiState.preferences.clipboardExcludeSensitive,
+                    onCheckedChange = onClipboardExcludeSensitiveToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Clear history when disabled",
+                    subtitle = "Automatically wipe saved clipboard entries if you turn off clipboard history",
+                    checked = uiState.preferences.clipboardClearOnDisable,
+                    onCheckedChange = onClipboardClearOnDisableToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Clipboard panel density",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = ClipboardViewDensity.entries,
+                    selected = uiState.preferences.clipboardViewDensity,
+                    labelProvider = { it.displayName },
+                    onSelect = onClipboardViewDensitySelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Show timestamps",
+                    subtitle = "Display relative copy time next to clipboard entries",
+                    checked = uiState.preferences.clipboardShowTimestamps,
+                    onCheckedChange = onClipboardShowTimestampsToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Show pinned items first",
+                    subtitle = "Keep pinned items anchored at the top of the Recent tab",
+                    checked = uiState.preferences.clipboardShowPinnedFirst,
+                    onCheckedChange = onClipboardShowPinnedFirstToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSettingsItem(
+                    title = "Manage Text Snippets",
+                    subtitle = "Create, edit, search, and categorize reusable Sinhala & English phrases",
+                    leadingIcon = Icons.Outlined.ContentPaste,
+                    trailingBadge = "Snippets",
+                    onClick = onOpenSnippetManager,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoButton(
+                    text = "Clear Clipboard History",
+                    onClick = { showClearClipboardDialog = true },
+                    primary = false,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Clipboard items and snippets stay strictly local in private app storage with system backup disabled and are never sent to AI or logs. On Android 10+, the OS allows clipboard reads only when Callisto Keys holds active IME/app focus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+        }
+
         if (showLanguages) {
             CallistoSurfaceCard {
                 CallistoSectionHeader(
@@ -905,6 +1048,21 @@ internal fun SettingsContent(
                 onRestoreAllDefaults()
             },
             onDismiss = { showResetDialog = false },
+        )
+    }
+
+    if (showClearClipboardDialog) {
+        CallistoDialog(
+            title = "Clear Clipboard History?",
+            message = "Delete all saved clipboard history items, including pinned clips? Saved Text Snippets will not be deleted.",
+            confirmText = "Clear All",
+            dismissText = "Cancel",
+            destructive = true,
+            onConfirm = {
+                showClearClipboardDialog = false
+                onClearClipboardHistory(true)
+            },
+            onDismiss = { showClearClipboardDialog = false },
         )
     }
 }

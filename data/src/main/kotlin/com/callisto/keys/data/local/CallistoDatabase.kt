@@ -11,14 +11,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DictionaryMetadataEntity::class,
         CustomThemeEntity::class,
         PersonalDictionaryEntity::class,
+        ClipboardItemEntity::class,
+        TextSnippetEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class CallistoDatabase : RoomDatabase() {
     abstract fun sinhalaDictionaryDao(): SinhalaDictionaryDao
     abstract fun customThemeDao(): CustomThemeDao
     abstract fun personalDictionaryDao(): PersonalDictionaryDao
+    abstract fun clipboardHistoryDao(): ClipboardHistoryDao
+    abstract fun textSnippetDao(): TextSnippetDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -75,6 +79,59 @@ abstract class CallistoDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_personal_dictionary_normalizedWord_language` ON `personal_dictionary` (`normalizedWord`, `language`)",
+                )
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `clipboard_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `contentType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `contentHash` TEXT NOT NULL,
+                        `source` TEXT,
+                        `previewText` TEXT NOT NULL,
+                        `isSensitive` INTEGER NOT NULL,
+                        `characterCount` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_clipboard_history_contentHash` ON `clipboard_history` (`contentHash`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_clipboard_history_isPinned_updatedAt` ON `clipboard_history` (`isPinned`, `updatedAt`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_clipboard_history_createdAt` ON `clipboard_history` (`createdAt`)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `text_snippets` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `usageCount` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_text_snippets_category_updatedAt` ON `text_snippets` (`category`, `updatedAt`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_text_snippets_title` ON `text_snippets` (`title`)",
                 )
             }
         }

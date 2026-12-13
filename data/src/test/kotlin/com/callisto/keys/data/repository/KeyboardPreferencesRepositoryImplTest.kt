@@ -5,6 +5,7 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.VoiceLanguagePreference
@@ -67,6 +68,15 @@ class KeyboardPreferencesRepositoryImplTest {
         assertTrue(repository.setVoiceAutoCapitalization(false) is AppResult.Success)
         assertTrue(repository.setVoiceAutoPunctuation(false) is AppResult.Success)
         assertTrue(repository.setVoicePreferOffline(true) is AppResult.Success)
+        assertTrue(repository.setClipboardHistoryEnabled(false) is AppResult.Success)
+        assertTrue(repository.setClipboardCapturePaused(true) is AppResult.Success)
+        assertTrue(repository.setClipboardMaxHistoryItems(999) is AppResult.Success) // clamped to 200
+        assertTrue(repository.setClipboardAutoCleanupDays(14) is AppResult.Success)
+        assertTrue(repository.setClipboardExcludeSensitive(false) is AppResult.Success)
+        assertTrue(repository.setClipboardClearOnDisable(true) is AppResult.Success)
+        assertTrue(repository.setClipboardViewDensity(ClipboardViewDensity.COMPACT) is AppResult.Success)
+        assertTrue(repository.setClipboardShowTimestamps(false) is AppResult.Success)
+        assertTrue(repository.setClipboardShowPinnedFirst(false) is AppResult.Success)
 
         val updated = repository.preferences.first()
         assertEquals(true, updated.soundEnabled)
@@ -83,5 +93,14 @@ class KeyboardPreferencesRepositoryImplTest {
         assertEquals(false, updated.voiceAutoCapitalization)
         assertEquals(false, updated.voiceAutoPunctuation)
         assertEquals(true, updated.voicePreferOffline)
+        assertEquals(false, updated.clipboardHistoryEnabled)
+        assertEquals(true, updated.clipboardCapturePaused)
+        assertEquals(200, updated.clipboardMaxHistoryItems)
+        assertEquals(14, updated.clipboardAutoCleanupDays)
+        assertEquals(false, updated.clipboardExcludeSensitive)
+        assertEquals(true, updated.clipboardClearOnDisable)
+        assertEquals(ClipboardViewDensity.COMPACT, updated.clipboardViewDensity)
+        assertEquals(false, updated.clipboardShowTimestamps)
+        assertEquals(false, updated.clipboardShowPinnedFirst)
     }
 }

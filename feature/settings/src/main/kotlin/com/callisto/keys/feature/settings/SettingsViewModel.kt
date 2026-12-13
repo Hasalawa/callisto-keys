@@ -3,6 +3,7 @@ package com.callisto.keys.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.callisto.keys.core.ai.repository.SuggestionRepository
+import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.language.VoiceLanguageResolver
@@ -10,6 +11,7 @@ import com.callisto.keys.core.voice.model.VoiceLanguageResolution
 import com.callisto.keys.core.voice.model.VoiceProviderCapabilities
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
@@ -43,6 +45,15 @@ import com.callisto.keys.domain.usecase.SetVoicePreferOfflineUseCase
 import com.callisto.keys.domain.usecase.SetVoiceShowPartialResultsUseCase
 import com.callisto.keys.domain.usecase.SetVoiceStopBehaviorUseCase
 import com.callisto.keys.domain.usecase.SetVoiceTypingEnabledUseCase
+import com.callisto.keys.domain.usecase.SetClipboardAutoCleanupDaysUseCase
+import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
+import com.callisto.keys.domain.usecase.SetClipboardClearOnDisableUseCase
+import com.callisto.keys.domain.usecase.SetClipboardExcludeSensitiveUseCase
+import com.callisto.keys.domain.usecase.SetClipboardHistoryEnabledUseCase
+import com.callisto.keys.domain.usecase.SetClipboardMaxHistoryItemsUseCase
+import com.callisto.keys.domain.usecase.SetClipboardShowPinnedFirstUseCase
+import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
+import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -87,6 +98,7 @@ enum class SettingsCategory(val displayName: String) {
     TYPING("Typing"),
     AI("AI"),
     VOICE("Voice"),
+    CLIPBOARD("Clip"),
     LANGUAGES("Lang"),
     PERSONALIZATION("More"),
 }
@@ -154,6 +166,16 @@ class SettingsViewModel @Inject constructor(
     private val setVoiceAutoCapitalization: SetVoiceAutoCapitalizationUseCase,
     private val setVoiceAutoPunctuation: SetVoiceAutoPunctuationUseCase,
     private val setVoicePreferOffline: SetVoicePreferOfflineUseCase,
+    private val setClipboardHistoryEnabled: SetClipboardHistoryEnabledUseCase,
+    private val setClipboardCapturePaused: SetClipboardCapturePausedUseCase,
+    private val setClipboardMaxHistoryItems: SetClipboardMaxHistoryItemsUseCase,
+    private val setClipboardAutoCleanupDays: SetClipboardAutoCleanupDaysUseCase,
+    private val setClipboardExcludeSensitive: SetClipboardExcludeSensitiveUseCase,
+    private val setClipboardClearOnDisable: SetClipboardClearOnDisableUseCase,
+    private val setClipboardViewDensity: SetClipboardViewDensityUseCase,
+    private val setClipboardShowTimestamps: SetClipboardShowTimestampsUseCase,
+    private val setClipboardShowPinnedFirst: SetClipboardShowPinnedFirstUseCase,
+    private val clipboardManager: CallistoClipboardManager,
     private val suggestionRepository: SuggestionRepository,
     private val voiceInputManager: VoiceInputManager,
     private val voiceLanguageResolver: VoiceLanguageResolver,
@@ -409,6 +431,60 @@ class SettingsViewModel @Inject constructor(
 
     fun onVoicePreferOfflineToggled(preferOffline: Boolean) = runMutation {
         setVoicePreferOffline(preferOffline)
+    }
+
+    fun onClipboardHistoryToggled(enabled: Boolean) = runMutation {
+        setClipboardHistoryEnabled(enabled)
+    }
+
+    fun onClipboardCapturePausedToggled(paused: Boolean) = runMutation {
+        setClipboardCapturePaused(paused)
+    }
+
+    fun onClipboardMaxHistorySelected(maxItems: Int) = runMutation {
+        setClipboardMaxHistoryItems(maxItems)
+    }
+
+    fun onClipboardAutoCleanupDaysSelected(days: Int) = runMutation {
+        setClipboardAutoCleanupDays(days)
+    }
+
+    fun onClipboardExcludeSensitiveToggled(exclude: Boolean) = runMutation {
+        setClipboardExcludeSensitive(exclude)
+    }
+
+    fun onClipboardClearOnDisableToggled(clearOnDisable: Boolean) = runMutation {
+        setClipboardClearOnDisable(clearOnDisable)
+    }
+
+    fun onClipboardViewDensitySelected(density: ClipboardViewDensity) = runMutation {
+        setClipboardViewDensity(density)
+    }
+
+    fun onClipboardShowTimestampsToggled(show: Boolean) = runMutation {
+        setClipboardShowTimestamps(show)
+    }
+
+    fun onClipboardShowPinnedFirstToggled(showPinnedFirst: Boolean) = runMutation {
+        setClipboardShowPinnedFirst(showPinnedFirst)
+    }
+
+    fun onClearClipboardHistory(includePinned: Boolean) {
+        if (includePinned) {
+            clipboardManager.clearAllHistoryIncludingPinned()
+        } else {
+            clipboardManager.confirmClearHistory(preservePinned = true)
+        }
+        _uiState.update {
+            it.copy(
+                statusMessage = if (includePinned) {
+                    "All clipboard history cleared"
+                } else {
+                    "Recent clipboard history cleared (pinned kept)"
+                },
+                errorMessage = null,
+            )
+        }
     }
 
     fun onRestoreAllDefaults() {

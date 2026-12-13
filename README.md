@@ -2,9 +2,9 @@
 
 **Callisto Keys** (`com.callisto.keys`) is a privacy-first, modular, native Android Input Method Editor (IME) built with Kotlin, Jetpack Compose, Clean Architecture, Hilt, DataStore, and a low-latency custom Android View keyboard surface.
 
-## Phase 1–6 Capabilities
+## Phase 1–7 Capabilities
 
-Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an advanced core keyboard engine & interaction system (Phase 2), a **Sinhala + English Multilingual Typing Engine** (Phase 3), **Premium UI, Themes & Keyboard Customization** (Phase 4), **AI-Powered Smart Suggestions & Intelligent Autocorrection** (Phase 5), and **Multilingual Voice Typing & Speech-to-Text** (Phase 6), alongside customizable full-screen Falling Flowers & Hearts typing overlays:
+Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an advanced core keyboard engine & interaction system (Phase 2), a **Sinhala + English Multilingual Typing Engine** (Phase 3), **Premium UI, Themes & Keyboard Customization** (Phase 4), **AI-Powered Smart Suggestions & Intelligent Autocorrection** (Phase 5), **Multilingual Voice Typing & Speech-to-Text** (Phase 6), and a **Privacy-First Smart Clipboard Manager & Text Snippets System** (Phase 7), alongside customizable full-screen Falling Flowers & Hearts typing overlays:
 
 - **Genuine Android IME (`InputMethodService`)** registered with `BIND_INPUT_METHOD`, `res/xml/method.xml`, and full lifecycle management (`onCreate`, `onCreateInputView`, `onStartInput`, `onStartInputView`, `onFinishInputView`, `onUpdateSelection`, `onKeyDown`/`onKeyUp`, `onConfigurationChanged`, `onDestroy`).
 - **Predictable State Machine (`KeyboardStateReducer`)**: Immutable `KeyboardState` (`mode`, `shiftState`, `languageTag`, `editorConfiguration`, `cursorState`, `interactionState`, `layout`, `configuration`) with layout reference-identity preservation across transient popup/cursor/visibility events.
@@ -45,15 +45,19 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
   - **Speech Recognition Abstraction**: `AndroidSpeechRecognitionProvider` behind `SpeechRecognitionProvider`, routing optional API 31+ `createOnDeviceSpeechRecognizer` cleanly without falsely claiming offline packs when unavailable.
   - **Guarded Permission & InputConnection Insertion**: Runtime-only `RECORD_AUDIO` via `VoicePermissionActivity`, monotonic `sessionId` stale-callback rejection, `VoiceTextProcessor` Sinhala NFC + mixed-script preservation, session-token field-switch protection, and password/sensitive blocking.
 - **Falling Flowers & Hearts Visual Overlay**: Toggleable zero-relayout full-screen falling blossom and heart particles rendered over `onComputeInsets` touch-passthrough windows.
+- **Smart Clipboard Manager & Custom Text Snippets (`:core:clipboard`)**:
+  - **Keyboard Clipboard Panel (`KeyboardClipboardPanelView`)**: Accessible from `ToolbarClipboardButton` inside `CallistoKeyboardView` at the exact keyboard body height (zero height jump, full Phase 4 theme support), offering `Recent`, `Pinned`, `★ Fav`, and `Snippets` tabs, inline keyboard-driven search (`English`, `සිංහල`, mixed), manual `+` clip read, pause toggle, 2-step clear confirmation, and single-item delete + undo.
+  - **Privacy & Sensitive Protection**: Lifecycle-scoped `ClipboardManager` observation respecting Android 10+ focus restrictions and `ClipDescription.EXTRA_IS_SENSITIVE`, best-effort heuristic exclusion for OTPs/cards/JWTs/API keys/password-like tokens, zero AI or log leakage, and automatic password-field paste blocking.
+  - **Room v4 Persistence (`MIGRATION_3_4`) & Settings**: Separate `clipboard_history` (configurable cap, auto-expiry preserving pinned items) and `text_snippets` tables managed via `SettingsScreen` (`Clip` category) and `SnippetManagerScreen`.
 
 ## Technology Stack
 
 - **Language**: Kotlin 2.1.20 (JVM 17)
 - **UI**: Jetpack Compose (Material 3 + dual Light/Dark `CallistoTheme`) for companion app + Custom Android Views (`CallistoKeyboardView`) for the IME surface
-- **Architecture**: Clean Architecture + MVVM (`Presentation → Domain ← Data`) across 18 Gradle modules
+- **Architecture**: Clean Architecture + MVVM (`Presentation → Domain ← Data`) across 19 Gradle modules
 - **DI**: Hilt 2.56.2 (KSP)
 - **Async**: Kotlin Coroutines & Flow
-- **Persistence**: Jetpack DataStore Preferences (local-only settings) + Room 2.7.1 (`CallistoDatabase` v3 with `MIGRATION_1_2` and `MIGRATION_2_3` for Sinhala dictionary, custom themes, and personal dictionary) + `PrefixTrieDictionary` + `EnglishPrefixTrie` + downsampled local wallpaper storage (`KeyboardBackgroundImageStorage`)
+- **Persistence**: Jetpack DataStore Preferences (local-only settings) + Room 2.7.1 (`CallistoDatabase` v4 with `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4` for Sinhala dictionary, custom themes, personal dictionary, clipboard history, and text snippets) + `PrefixTrieDictionary` + `EnglishPrefixTrie` + downsampled local wallpaper storage (`KeyboardBackgroundImageStorage`)
 - **Minimum SDK**: API 26 (Android 8.0) | **Target / Compile SDK**: API 35 (Android 15)
 - **Testing**: JUnit 4, MockK, Coroutines Test, AndroidX Test, Compose UI Test
 
@@ -63,6 +67,7 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
 | --- | --- | --- |
 | `:app` | Android Application | Application class, Hilt entry point, `MainActivity`, navigation graph, splash screen |
 | `:core:ai` | Kotlin JVM | Unified `SuggestionEngine`, `EnglishSeedDictionary` (`EnglishPrefixTrie`), `AutocorrectionEngine`, `NextWordPredictor`, `GrammarCorrectionEngine`, `SuggestionRanker`, `SuggestionCache`, `ContextBuilder`, `AIPrivacyManager`, `PersonalDictionaryRepository`, `SuggestionRepository`, provider-neutral `AIProvider` |
+| `:core:clipboard` | Android Library | `CallistoClipboardManager`, `ClipboardHistoryManager`, `ClipboardValidator`, `ClipboardSecurityManager`, `ClipboardFormatter`, `AndroidClipboardDataSource`, repository contracts |
 | `:core:common` | Kotlin JVM | `AppResult`, `DispatcherProvider`, `TimeProvider`, privacy-safe `CallistoLogger` |
 | `:core:designsystem` | Android Library | `CallistoColorTokens`, `KeyboardVisualTokens`, dual light/dark `CallistoTheme`, reusable UI components (`CallistoButton`, `CallistoSlider`, `CallistoColorPicker`, `CallistoThemePreview`, etc.), `ImeSystemActions` |
 | `:core:language` | Kotlin JVM | `RuleBasedSinhalaTransliterationEngine`, `SinhalaTransliterationRules`, `SinhalaNormalizationService`, `SinhalaSeedDictionary`, `PrefixTrieDictionary`, `OfflineWordCandidateProvider` |
@@ -70,14 +75,14 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
 | `:core:testing` | Android Library | `MainDispatcherRule`, `FakeTimeProvider`, fake repositories for tests |
 | `:core:voice` | Android Library | `VoiceInputManager`, `VoiceInputEngine`, `VoiceSessionController`, `VoiceTextProcessor`, `VoiceLanguageResolver`, `VoicePrivacyGuard`, `VoicePermissionManager`, `AndroidSpeechRecognitionProvider` |
 | `:domain` | Kotlin JVM | Pure domain models (`LanguageMode`, `SinhalaInputMethod`, etc.), repository interfaces, and use cases (zero Android imports) |
-| `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `RoomSinhalaDictionaryRepository`, `RoomPersonalDictionaryRepository`, `RoomThemeRepository`, `CallistoDatabase`, `AndroidImeStatusRepository`, Hilt `DataModule` |
+| `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `RoomSinhalaDictionaryRepository`, `RoomPersonalDictionaryRepository`, `RoomClipboardHistoryRepository`, `RoomTextSnippetRepository`, `RoomThemeRepository`, `CallistoDatabase` (v4), `AndroidImeStatusRepository`, Hilt `DataModule` |
 | `:keyboard:engine` | Kotlin JVM | Modular engine (`config/`, `state/`, `layout/`, `editing/`, `event/`, `gesture/`) |
 | `:keyboard:theme` | Kotlin JVM | Pure-Kotlin theme engine (`KeyboardTheme`, `BuiltInThemes`, `ThemeContrastValidator`, `ThemeManager`, `ThemeRepository`, `BackgroundImageImporter`) |
 | `:keyboard:presentation` | Android Library | `CallistoKeyboardView`, `KeyboardBackgroundRenderer`, `KeyboardToolbarView`, `KeyboardGridView`, `KeyTileView`, `KeyPopupOverlayView`, `KeyboardTouchCoordinator`, `CallistoKeyboardPreview` |
 | `:keyboard:service` | Android Library | `CallistoKeyboardService`, `AndroidInputConnectionBridge`, `EditorInfoMapper`, IME manifest & `method.xml` |
 | `:feature:onboarding` | Android Library | `OnboardingScreen`, `OnboardingViewModel` |
 | `:feature:dashboard` | Android Library | `DashboardScreen`, `DashboardViewModel` |
-| `:feature:settings` | Android Library | Categorized `SettingsScreen` (Appearance, Typing, AI & Smart, Languages, Personal), `PersonalDictionaryScreen`, `AboutScreen`, `SettingsViewModel`, `PersonalDictionaryViewModel` |
+| `:feature:settings` | Android Library | Categorized `SettingsScreen` (`All`, `Themes`, `Typing`, `AI`, `Voice`, `Clip`, `Lang`, `More`), `PersonalDictionaryScreen`, `SnippetManagerScreen`, `AboutScreen`, ViewModels |
 | `:feature:themes` | Android Library | `ThemeStoreScreen`, `ThemeStoreViewModel`, `CustomThemeStudioScreen`, `CustomThemeStudioViewModel` |
 
 ## Development Setup & Build Instructions
@@ -114,12 +119,13 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
 - [Privacy Architecture](docs/PRIVACY.md)
 - [AI & Smart Suggestion System](docs/AI_SYSTEM.md)
 - [Voice Typing & Speech-to-Text](docs/VOICE_TYPING.md)
+- [Smart Clipboard & Text Snippets](docs/CLIPBOARD.md)
 - [Sinhala Transliteration Engine](docs/SINHALA_TRANSLITERATION.md)
 - [Offline Sinhala Dictionary](docs/SINHALA_DICTIONARY.md)
 - [Testing & Verification Report](docs/TESTING.md)
 
 ## Current Scope & Future Roadmap
 
-Phase 6 deliberately scopes out:
-- Always-on wake-word assistants, OS device-control voice commands, audio/voice message file storage, automatic spoken-language translation, clipboard history manager, GIF search, advanced emoji search, and swipe/glide typing.
-- Live Sinhala spoken recognition and on-device offline speech packs depend on the physical Android device's installed Google/OEM Speech Services packs.
+Phase 7 deliberately scopes out:
+- Image/video/file clipboard history, cloud clipboard synchronization, cross-device clipboard sharing, automatic cloud backup, AI clipboard summaries/rewriting, always-on wake-word assistants, GIF search, advanced emoji search, and swipe/glide typing.
+- Live Sinhala spoken recognition and on-device offline speech packs depend on the physical Android device's installed Google/OEM Speech Services packs. Background clipboard capture on Android 10+ is restricted by OS focus rules when Callisto Keys is not active in the foreground.

@@ -56,6 +56,7 @@ data class KeyboardConfiguration(
     val disableRemoteForSensitiveContexts: Boolean = true,
     val voiceTypingEnabled: Boolean = true,
     val voiceLanguagePreference: VoiceLanguagePreference = VoiceLanguagePreference.DEVICE_DEFAULT,
+    val clipboardHistoryEnabled: Boolean = true,
 ) {
     fun toPreferences(): KeyboardPreferences = KeyboardPreferences(
         soundEnabled = soundEnabled,
@@ -91,6 +92,7 @@ data class KeyboardConfiguration(
         disableRemoteForSensitiveContexts = disableRemoteForSensitiveContexts,
         voiceTypingEnabled = voiceTypingEnabled,
         voiceLanguagePreference = voiceLanguagePreference,
+        clipboardHistoryEnabled = clipboardHistoryEnabled,
     )
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

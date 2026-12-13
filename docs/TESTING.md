@@ -2,16 +2,17 @@
 
 ## 1. Automated Unit Tests
 
-Executed after final edits via:
+Executed via:
 
 ```powershell
-.\gradlew.bat clean testDebugUnitTest :core:ai:test :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test lintDebug assembleDebug assembleDebugAndroidTest :keyboard:presentation:assembleDebugAndroidTest --console=plain
+.\gradlew.bat testDebugUnitTest :core:ai:test :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test lintDebug assembleDebug assembleDebugAndroidTest :keyboard:presentation:assembleDebugAndroidTest --console=plain
 ```
 
-All **96 unit tests** across **29 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
+All **108 unit tests** across **35 test suites** passed with **0 failures, 0 errors, and 0 skipped tests** (11 new `:core:clipboard` tests + 1 new `SnippetManagerViewModelTest` + expanded `KeyboardPreferencesRepositoryImplTest` and `SettingsViewModelTest`):
 
 | Module | Test Suites | Tests | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- | --- |
+| `:core:clipboard` | `ClipboardValidatorTest` (3), `ClipboardSecurityManagerTest` (4), `ClipboardHistoryManagerTest` (2), `ClipboardManagerOrchestrationTest` (1), `ClipboardPasteGuardTest` (1) | 11 | 11 | 0 | 0 |
 | `:core:voice` | `VoiceStateMachineAndEngineTest` (3), `VoiceTextProcessorTest` (2), `VoicePrivacyAndInputConnectionTest` (1), `VoicePermissionAndLanguageResolverTest` (2), `VoiceProviderLifecycleTest` (1) | 9 | 9 | 0 | 0 |
 | `:core:ai` | `EnglishAndMixedSuggestionsTest` (5), `AutocorrectionEngineTest` (3), `GrammarAndRewriteEngineTest` (2), `AIPrivacyManagerTest` (3), `AIProviderAndOrchestrationTest` (3) | 16 | 16 | 0 | 0 |
 | `:keyboard:theme` | `BuiltInThemesAndContrastTest` (1), `ThemeManagerTest` (4) | 5 | 5 | 0 | 0 |
@@ -20,10 +21,17 @@ All **96 unit tests** across **29 test suites** passed with **0 failures, 0 erro
 | `:data` | `KeyboardPreferencesRepositoryImplTest` | 1 | 1 | 0 | 0 |
 | `:feature:onboarding` | `OnboardingViewModelTest` | 1 | 1 | 0 | 0 |
 | `:feature:dashboard` | `DashboardViewModelTest` | 1 | 1 | 0 | 0 |
-| `:feature:settings` | `PersonalDictionaryViewModelTest` (1), `SettingsViewModelTest` (1) | 2 | 2 | 0 | 0 |
+| `:feature:settings` | `PersonalDictionaryViewModelTest` (1), `SettingsViewModelTest` (1), `SnippetManagerViewModelTest` (1) | 3 | 3 | 0 | 0 |
 | `:feature:themes` | `ThemeStoreViewModelTest` (1), `CustomThemeStudioViewModelTest` (1) | 2 | 2 | 0 | 0 |
 
-### Key Phase 5–6 & Regression Coverage
+### Key Phase 7 Verification Highlights
+- **Clipboard Engine (`:core:clipboard` — 11 tests)**: Verifies English, Sinhala, mixed-language, and emoji validation (`codePointCount`, 20 KB UTF-8 cap, CRLF normalization preserving ZWJ/ZWNJ), `EXTRA_IS_SENSITIVE` metadata & OTP/card/JWT/API-key/password heuristics, duplicate SHA-256 timestamp refresh, pin limit & expiration preservation, clear-unpinned vs clear-all, debounced Sinhala/English search, clear-on-disable, metadata-only log summaries, and `ClipboardPasteRequest` session-token & password-field guards.
+- **Room v3 → v4 Migration & OS Clipboard (`CallistoDatabaseMigrationTest` — Android 15 Emulator)**: `OK (2 tests)` in `8.018s`, verifying real SQLite v3 data survival across `MIGRATION_3_4`, `ClipboardHistoryDao` & `TextSnippetDao` CRUD/Sinhala search/expiry pruning, and Android 15 `ClipboardManager` read/write + `ClipDescription.EXTRA_IS_SENSITIVE` detection.
+- **IME Presentation (`CallistoKeyboardViewTest` — Android 15 Emulator)**: `OK (7 tests)` in `19.41s`, verifying Phase 7 clipboard panel toggling, constant keyboard body height, `MinimalLight` theme styling, Sinhala/emoji paste callbacks, snippet insertion, search toolbar mode, and sensitive-field hiding alongside all Phase 1–6 tests.
+- **End-to-End Companion App (`CallistoAppInstrumentationTest` — Android 15 Emulator)**: `OK (1 test)` in `62.226s`, covering Onboarding, Theme Store, Custom Theme Studio, Settings, Personal Dictionary, Clipboard settings, and multiline Sinhala `SnippetManagerScreen` creation.
+- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`19,179,783` bytes), `FatalCount=0`, `LeakedClipLines=0` across emulator `logcat`.
+
+### Previous Phase 5–6 Baseline Coverage
 - **Voice Typing Engine (`:core:voice` — 9 tests)**: Verifies finite-state transitions (`IDLE -> INITIALIZING -> LISTENING -> PARTIAL_RESULT -> FINAL_RESULT -> IDLE`), rapid double-tap debouncing, stale `sessionId` callback rejection, duplicate final callback deduping, manual confirmation mode, `VoiceTextProcessor` Sinhala NFC & mixed-script preservation + English formatting, sensitive field blocking, input session-switch cancellation, permission grant/denial/permanent-denial/revocation transitions, explicit Sinhala unsupported reporting, and metadata-only log sanitization.
 - **Smart Suggestions & AI Engine (`:core:ai` — 16 tests)**: Verifies English prefix matching, Sinhala dictionary & Singlish phonetic ranking, mixed Sinhala-English next-word predictions, typo correction (`OFF`/`CONSERVATIVE`/`BALANCED`, 3+ repeated character collapse, personal-word protection), English grammar/rewrite styles, password/sensitive/opt-out privacy blocks, LRU cache deduplication, timeouts, network errors, HTTP error handling, and `CancellationException` propagation.
 - **Engine Phase 5 Flow (`KeyboardEnginePhase5FlowTest` — 6 tests)**: Verifies `how` -> `are` -> `you`/`we`/`they` next-word flow, Balanced autocorrect on Space + immediate Backspace undo, `IME_FLAG_NO_PERSONALIZED_LEARNING` / `TYPE_TEXT_FLAG_NO_SUGGESTIONS` sensitive guarding, suggestion dismissal, and Sentence Assist text replacement.

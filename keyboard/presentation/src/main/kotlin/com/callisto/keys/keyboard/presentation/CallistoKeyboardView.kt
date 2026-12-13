@@ -9,6 +9,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.callisto.keys.core.clipboard.model.ClipboardItem
+import com.callisto.keys.core.clipboard.model.ClipboardState
+import com.callisto.keys.core.clipboard.model.ClipboardTab
+import com.callisto.keys.core.clipboard.model.TextSnippet
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
 import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
 import com.callisto.keys.domain.model.KeyboardPreferences
@@ -93,6 +97,85 @@ class CallistoKeyboardView @JvmOverloads constructor(
         get() = toolbarView.onVoiceRetryOrPermissionClick
         set(value) { toolbarView.onVoiceRetryOrPermissionClick = value }
 
+    var onClipboardToggleClick: (() -> Unit)?
+        get() = toolbarView.onClipboardToggleClick
+        set(value) { toolbarView.onClipboardToggleClick = value }
+
+    var onClipboardSearchDoneClick: (() -> Unit)?
+        get() = toolbarView.onClipboardSearchDoneClick
+        set(value) { toolbarView.onClipboardSearchDoneClick = value }
+
+    var onClipboardSearchClearClick: (() -> Unit)?
+        get() = toolbarView.onClipboardSearchClearClick
+        set(value) {
+            toolbarView.onClipboardSearchClearClick = value
+            clipboardPanelView.onSearchClearClick = value
+        }
+
+    var onClipboardSearchQuickPasteClick: ((ClipboardItem) -> Unit)?
+        get() = toolbarView.onClipboardSearchQuickPasteClick
+        set(value) { toolbarView.onClipboardSearchQuickPasteClick = value }
+
+    var onClipboardSearchQuickSnippetClick: ((TextSnippet) -> Unit)?
+        get() = toolbarView.onClipboardSearchQuickSnippetClick
+        set(value) { toolbarView.onClipboardSearchQuickSnippetClick = value }
+
+    var onClipboardTabSelected: ((ClipboardTab) -> Unit)?
+        get() = clipboardPanelView.onTabSelected
+        set(value) { clipboardPanelView.onTabSelected = value }
+
+    var onClipboardSearchToggleClick: (() -> Unit)?
+        get() = clipboardPanelView.onSearchToggleClick
+        set(value) { clipboardPanelView.onSearchToggleClick = value }
+
+    var onClipboardManualCaptureClick: (() -> Unit)?
+        get() = clipboardPanelView.onManualCaptureClick
+        set(value) { clipboardPanelView.onManualCaptureClick = value }
+
+    var onClipboardTogglePauseClick: (() -> Unit)?
+        get() = clipboardPanelView.onTogglePauseClick
+        set(value) { clipboardPanelView.onTogglePauseClick = value }
+
+    var onClipboardClearRequestedClick: (() -> Unit)?
+        get() = clipboardPanelView.onClearRequestedClick
+        set(value) { clipboardPanelView.onClearRequestedClick = value }
+
+    var onClipboardClearConfirmedClick: ((Boolean) -> Unit)?
+        get() = clipboardPanelView.onClearConfirmedClick
+        set(value) { clipboardPanelView.onClearConfirmedClick = value }
+
+    var onClipboardClearCancelledClick: (() -> Unit)?
+        get() = clipboardPanelView.onClearCancelledClick
+        set(value) { clipboardPanelView.onClearCancelledClick = value }
+
+    var onClipboardCloseClick: (() -> Unit)?
+        get() = clipboardPanelView.onCloseClick
+        set(value) { clipboardPanelView.onCloseClick = value }
+
+    var onClipboardPasteItemClick: ((ClipboardItem) -> Unit)?
+        get() = clipboardPanelView.onPasteItemClick
+        set(value) { clipboardPanelView.onPasteItemClick = value }
+
+    var onClipboardPasteSnippetClick: ((TextSnippet) -> Unit)?
+        get() = clipboardPanelView.onPasteSnippetClick
+        set(value) { clipboardPanelView.onPasteSnippetClick = value }
+
+    var onClipboardPinToggleClick: ((ClipboardItem) -> Unit)?
+        get() = clipboardPanelView.onPinToggleClick
+        set(value) { clipboardPanelView.onPinToggleClick = value }
+
+    var onClipboardFavoriteToggleClick: ((ClipboardItem) -> Unit)?
+        get() = clipboardPanelView.onFavoriteToggleClick
+        set(value) { clipboardPanelView.onFavoriteToggleClick = value }
+
+    var onClipboardDeleteItemClick: ((ClipboardItem) -> Unit)?
+        get() = clipboardPanelView.onDeleteItemClick
+        set(value) { clipboardPanelView.onDeleteItemClick = value }
+
+    var onClipboardUndoDeleteClick: (() -> Unit)?
+        get() = clipboardPanelView.onUndoDeleteClick
+        set(value) { clipboardPanelView.onUndoDeleteClick = value }
+
     private var ownedScope: CoroutineScope? = null
     private val activeScope: CoroutineScope
         get() = externalScope ?: (ownedScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
@@ -103,6 +186,9 @@ class CallistoKeyboardView @JvmOverloads constructor(
     private var currentTokens: KeyboardVisualTokens = KeyboardVisualTokens.fromKeyboardTheme(BuiltInThemes.CallistoMidnight)
 
     val toolbarView = KeyboardToolbarView(context)
+    val clipboardPanelView = KeyboardClipboardPanelView(context).apply {
+        visibility = INVISIBLE
+    }
     val flowerOverlayView = FallingFlowerOverlayView(context)
     val popupOverlayView = KeyPopupOverlayView(context)
     val gridView = KeyboardGridView(
@@ -125,9 +211,14 @@ class CallistoKeyboardView @JvmOverloads constructor(
 
     private var fullScreenSkyActive: Boolean = fullScreenOverlaySupported
 
+    private val panelHostFrame = FrameLayout(context).apply {
+        addView(gridView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(clipboardPanelView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
     private val bodyContainer = KeyboardBodyContainer(context).apply {
         addView(toolbarView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(gridView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(panelHostFrame, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private val keyboardBodyFrame = FrameLayout(context).apply {
@@ -269,12 +360,14 @@ class CallistoKeyboardView @JvmOverloads constructor(
             onBitmapReady = { bodyContainer.invalidate() },
         )
         toolbarView.applyTokens(tokens)
+        clipboardPanelView.applyTokens(tokens)
         gridView.applyTokens(tokens)
         popupOverlayView.applyTokens(tokens)
     }
 
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         toolbarView.setHapticEnabled(configuration.hapticEnabled)
+        clipboardPanelView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
         updateFlowerEffectState(
             flowersEnabled = configuration.fallingFlowersEnabled,
@@ -302,6 +395,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             voiceTypingEnabled = state.configuration.voiceTypingEnabled,
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
+        clipboardPanelView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
         updateFlowerEffectState(
@@ -310,6 +404,10 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
+        if (state.editorConfiguration.isSensitive && clipboardPanelView.visibility == VISIBLE) {
+            clipboardPanelView.visibility = INVISIBLE
+            gridView.visibility = VISIBLE
+        }
     }
 
     fun renderVoiceState(
@@ -321,6 +419,27 @@ class CallistoKeyboardView @JvmOverloads constructor(
             voiceTypingEnabled = voiceTypingEnabled,
             sensitive = sensitive,
             voiceSnapshot = snapshot,
+        )
+    }
+
+    fun renderClipboardState(
+        clipboardState: ClipboardState,
+        sensitive: Boolean,
+    ) {
+        val showClipboardCards = !sensitive && clipboardState.isPanelOpen && !clipboardState.isSearchActive
+        if (showClipboardCards) {
+            gridView.cancelActiveTouches()
+            popupOverlayView.hideTapPreview()
+            gridView.visibility = INVISIBLE
+            clipboardPanelView.visibility = VISIBLE
+        } else {
+            clipboardPanelView.visibility = INVISIBLE
+            gridView.visibility = VISIBLE
+        }
+        clipboardPanelView.renderState(clipboardState)
+        toolbarView.renderClipboardState(
+            clipboardState = clipboardState,
+            sensitive = sensitive,
         )
     }
 

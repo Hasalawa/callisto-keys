@@ -14,6 +14,12 @@ import com.callisto.keys.core.ai.model.AISuggestion
 import com.callisto.keys.core.ai.model.RewriteStyle
 import com.callisto.keys.core.ai.model.SuggestionSource
 import com.callisto.keys.core.ai.model.SuggestionType
+import com.callisto.keys.core.clipboard.model.ClipboardCategory
+import com.callisto.keys.core.clipboard.model.ClipboardItem
+import com.callisto.keys.core.clipboard.model.ClipboardState
+import com.callisto.keys.core.clipboard.model.ClipboardTab
+import com.callisto.keys.core.clipboard.model.SnippetCategory
+import com.callisto.keys.core.clipboard.model.TextSnippet
 import com.callisto.keys.core.common.SystemTimeProvider
 import com.callisto.keys.core.voice.state.VoiceInputState
 import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
@@ -806,6 +812,108 @@ class CallistoKeyboardViewTest {
                 )
                 assertEquals(View.INVISIBLE, keyboardView.toolbarView.micButtonView.visibility)
                 assertFalse("Sensitive mic hide must not force relayout", keyboardView.isLayoutRequested)
+
+                keyboardView.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewRendersClipboardPanelTabsSearchAndThemeWithoutHeightJumpOrRelayoutDuringTyping() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                var pastedItem: ClipboardItem? = null
+                var pastedSnippet: TextSnippet? = null
+                val sampleItem = ClipboardItem(
+                    id = 1L,
+                    content = "මම ගෙදර යනවා 👋",
+                    category = ClipboardCategory.GENERAL,
+                    createdAt = 1000L,
+                    updatedAt = 2000L,
+                    isPinned = true,
+                    contentHash = "h1",
+                    previewText = "මම ගෙදර යනවා 👋",
+                    characterCount = 15,
+                )
+                val sampleSnippet = TextSnippet(
+                    id = 2L,
+                    title = "Colombo Office",
+                    content = "No. 42, Galle Road\nColombo 03",
+                    category = SnippetCategory.ADDRESS,
+                    createdAt = 1000L,
+                    updatedAt = 2000L,
+                    isFavorite = true,
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    onClipboardPasteItemClick = { pastedItem = it }
+                    onClipboardPasteSnippetClick = { pastedSnippet = it }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                val baselineBodyHeight = keyboardView.keyboardBodyView.height
+
+                // Clipboard toolbar button is visible and opening clipboard panel keeps body height constant
+                assertEquals(View.VISIBLE, keyboardView.toolbarView.clipboardButtonView.visibility)
+                val openState = ClipboardState(
+                    isPanelOpen = true,
+                    activeTab = ClipboardTab.RECENT,
+                    recentItems = listOf(sampleItem),
+                    pinnedItems = listOf(sampleItem),
+                    snippets = listOf(sampleSnippet),
+                )
+                keyboardView.renderClipboardState(openState, sensitive = false)
+                assertEquals(View.VISIBLE, keyboardView.clipboardPanelView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.gridView.visibility)
+
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+
+                // Apply Minimal Light Phase 4 theme cleanly to clipboard panel
+                keyboardView.applyKeyboardTheme(BuiltInThemes.MinimalLight)
+
+                // Trigger paste callbacks on item and snippets tab
+                keyboardView.onClipboardPasteItemClick?.invoke(sampleItem)
+                assertEquals("මම ගෙදර යනවා 👋", pastedItem?.content)
+
+                keyboardView.renderClipboardState(
+                    openState.copy(activeTab = ClipboardTab.SNIPPETS),
+                    sensitive = false,
+                )
+                keyboardView.onClipboardPasteSnippetClick?.invoke(sampleSnippet)
+                assertEquals("No. 42, Galle Road\nColombo 03", pastedSnippet?.content)
+
+                // Search mode keeps gridView visible for typing and shows search bar in toolbar without height jump
+                keyboardView.renderClipboardState(
+                    openState.copy(isSearchActive = true, searchQuery = "Colombo"),
+                    sensitive = false,
+                )
+                assertEquals(View.VISIBLE, keyboardView.gridView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.clipboardPanelView.visibility)
+
+                // Sensitive field hides clipboard toolbar button & closes panel cleanly
+                keyboardView.renderClipboardState(openState, sensitive = true)
+                assertEquals(View.INVISIBLE, keyboardView.toolbarView.clipboardButtonView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.clipboardPanelView.visibility)
 
                 keyboardView.releaseCachedResources()
             }

@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -92,6 +93,15 @@ object CallistoPreferenceKeys {
     val VOICE_AUTO_CAPITALIZATION = booleanPreferencesKey("voice_auto_capitalization")
     val VOICE_AUTO_PUNCTUATION = booleanPreferencesKey("voice_auto_punctuation")
     val VOICE_PREFER_OFFLINE = booleanPreferencesKey("voice_prefer_offline")
+    val CLIPBOARD_HISTORY_ENABLED = booleanPreferencesKey("clipboard_history_enabled")
+    val CLIPBOARD_CAPTURE_PAUSED = booleanPreferencesKey("clipboard_capture_paused")
+    val CLIPBOARD_MAX_HISTORY_ITEMS = intPreferencesKey("clipboard_max_history_items")
+    val CLIPBOARD_AUTO_CLEANUP_DAYS = intPreferencesKey("clipboard_auto_cleanup_days")
+    val CLIPBOARD_EXCLUDE_SENSITIVE = booleanPreferencesKey("clipboard_exclude_sensitive")
+    val CLIPBOARD_CLEAR_ON_DISABLE = booleanPreferencesKey("clipboard_clear_on_disable")
+    val CLIPBOARD_VIEW_DENSITY = stringPreferencesKey("clipboard_view_density")
+    val CLIPBOARD_SHOW_TIMESTAMPS = booleanPreferencesKey("clipboard_show_timestamps")
+    val CLIPBOARD_SHOW_PINNED_FIRST = booleanPreferencesKey("clipboard_show_pinned_first")
 }
 
 /**
@@ -184,6 +194,19 @@ class CallistoPreferencesDataSource @Inject constructor(
                 voiceAutoCapitalization = prefs[CallistoPreferenceKeys.VOICE_AUTO_CAPITALIZATION] ?: true,
                 voiceAutoPunctuation = prefs[CallistoPreferenceKeys.VOICE_AUTO_PUNCTUATION] ?: true,
                 voicePreferOffline = prefs[CallistoPreferenceKeys.VOICE_PREFER_OFFLINE] ?: false,
+                clipboardHistoryEnabled = prefs[CallistoPreferenceKeys.CLIPBOARD_HISTORY_ENABLED] ?: true,
+                clipboardCapturePaused = prefs[CallistoPreferenceKeys.CLIPBOARD_CAPTURE_PAUSED] ?: false,
+                clipboardMaxHistoryItems = (prefs[CallistoPreferenceKeys.CLIPBOARD_MAX_HISTORY_ITEMS] ?: 100)
+                    .coerceIn(20, 200),
+                clipboardAutoCleanupDays = (prefs[CallistoPreferenceKeys.CLIPBOARD_AUTO_CLEANUP_DAYS] ?: 7)
+                    .coerceIn(0, 365),
+                clipboardExcludeSensitive = prefs[CallistoPreferenceKeys.CLIPBOARD_EXCLUDE_SENSITIVE] ?: true,
+                clipboardClearOnDisable = prefs[CallistoPreferenceKeys.CLIPBOARD_CLEAR_ON_DISABLE] ?: false,
+                clipboardViewDensity = ClipboardViewDensity.fromName(
+                    prefs[CallistoPreferenceKeys.CLIPBOARD_VIEW_DENSITY],
+                ),
+                clipboardShowTimestamps = prefs[CallistoPreferenceKeys.CLIPBOARD_SHOW_TIMESTAMPS] ?: true,
+                clipboardShowPinnedFirst = prefs[CallistoPreferenceKeys.CLIPBOARD_SHOW_PINNED_FIRST] ?: true,
             )
         }
 
@@ -426,6 +449,46 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setVoicePreferOffline(preferOffline: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.VOICE_PREFER_OFFLINE] = preferOffline }
+    }
+
+    suspend fun setClipboardHistoryEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_HISTORY_ENABLED] = enabled }
+    }
+
+    suspend fun setClipboardCapturePaused(paused: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_CAPTURE_PAUSED] = paused }
+    }
+
+    suspend fun setClipboardMaxHistoryItems(maxItems: Int) {
+        dataStore.edit {
+            it[CallistoPreferenceKeys.CLIPBOARD_MAX_HISTORY_ITEMS] = maxItems.coerceIn(20, 200)
+        }
+    }
+
+    suspend fun setClipboardAutoCleanupDays(days: Int) {
+        dataStore.edit {
+            it[CallistoPreferenceKeys.CLIPBOARD_AUTO_CLEANUP_DAYS] = days.coerceIn(0, 365)
+        }
+    }
+
+    suspend fun setClipboardExcludeSensitive(exclude: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_EXCLUDE_SENSITIVE] = exclude }
+    }
+
+    suspend fun setClipboardClearOnDisable(clearOnDisable: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_CLEAR_ON_DISABLE] = clearOnDisable }
+    }
+
+    suspend fun setClipboardViewDensity(density: ClipboardViewDensity) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_VIEW_DENSITY] = density.name }
+    }
+
+    suspend fun setClipboardShowTimestamps(show: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_SHOW_TIMESTAMPS] = show }
+    }
+
+    suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_SHOW_PINNED_FIRST] = showPinnedFirst }
     }
 }
 

@@ -294,6 +294,20 @@ enum class VoiceStopBehavior(val displayName: String) {
 }
 
 /**
+ * Controls card padding and spacing inside the keyboard clipboard panel.
+ */
+enum class ClipboardViewDensity(val displayName: String) {
+    COMPACT("Compact"),
+    COMFORTABLE("Comfortable"),
+    ;
+
+    companion object {
+        fun fromName(value: String?): ClipboardViewDensity =
+            entries.firstOrNull { it.name == value } ?: COMFORTABLE
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -342,6 +356,15 @@ data class KeyboardPreferences(
     val voiceAutoCapitalization: Boolean = true,
     val voiceAutoPunctuation: Boolean = true,
     val voicePreferOffline: Boolean = false,
+    val clipboardHistoryEnabled: Boolean = true,
+    val clipboardCapturePaused: Boolean = false,
+    val clipboardMaxHistoryItems: Int = 100,
+    val clipboardAutoCleanupDays: Int = 7,
+    val clipboardExcludeSensitive: Boolean = true,
+    val clipboardClearOnDisable: Boolean = false,
+    val clipboardViewDensity: ClipboardViewDensity = ClipboardViewDensity.COMFORTABLE,
+    val clipboardShowTimestamps: Boolean = true,
+    val clipboardShowPinnedFirst: Boolean = true,
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

@@ -119,6 +119,24 @@ class CallistoAppInstrumentationTest {
             composeRule.onAllNodesWithText("Keyboard Settings").fetchSemanticsNodes().isNotEmpty()
         }
 
+        // Verify Clipboard settings section and Text Snippets manager screen E2E
+        composeRule.onNodeWithText("Enable clipboard history").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Manage Text Snippets").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Snippet title").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Snippet title").performTextReplacement("Welcome Si")
+        composeRule.onNodeWithText("Snippet text (supports Sinhala & multiple lines)")
+            .performTextReplacement("ආයුබෝවන්\nCallisto")
+        composeRule.onNodeWithText("Save Snippet").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Welcome Si").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Keyboard Settings").fetchSemanticsNodes().isNotEmpty()
+        }
+
         // Navigate back to Dashboard and verify updated preview reflects active theme + Tall (284dp)
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {

@@ -2,6 +2,7 @@ package com.callisto.keys.domain.repository
 
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -69,4 +70,13 @@ interface KeyboardPreferencesRepository {
     suspend fun setVoiceAutoCapitalization(enabled: Boolean): AppResult<Unit>
     suspend fun setVoiceAutoPunctuation(enabled: Boolean): AppResult<Unit>
     suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit>
+    suspend fun setClipboardHistoryEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setClipboardCapturePaused(paused: Boolean): AppResult<Unit>
+    suspend fun setClipboardMaxHistoryItems(maxItems: Int): AppResult<Unit>
+    suspend fun setClipboardAutoCleanupDays(days: Int): AppResult<Unit>
+    suspend fun setClipboardExcludeSensitive(exclude: Boolean): AppResult<Unit>
+    suspend fun setClipboardClearOnDisable(clearOnDisable: Boolean): AppResult<Unit>
+    suspend fun setClipboardViewDensity(density: ClipboardViewDensity): AppResult<Unit>
+    suspend fun setClipboardShowTimestamps(show: Boolean): AppResult<Unit>
+    suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit>
 }

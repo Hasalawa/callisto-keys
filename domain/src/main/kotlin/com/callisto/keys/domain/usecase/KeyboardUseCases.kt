@@ -2,6 +2,7 @@ package com.callisto.keys.domain.usecase
 
 import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -348,4 +349,67 @@ class SetVoicePreferOfflineUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(preferOffline: Boolean): AppResult<Unit> =
         repository.setVoicePreferOffline(preferOffline)
+}
+
+class SetClipboardHistoryEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setClipboardHistoryEnabled(enabled)
+}
+
+class SetClipboardCapturePausedUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(paused: Boolean): AppResult<Unit> =
+        repository.setClipboardCapturePaused(paused)
+}
+
+class SetClipboardMaxHistoryItemsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(maxItems: Int): AppResult<Unit> =
+        repository.setClipboardMaxHistoryItems(maxItems)
+}
+
+class SetClipboardAutoCleanupDaysUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(days: Int): AppResult<Unit> =
+        repository.setClipboardAutoCleanupDays(days)
+}
+
+class SetClipboardExcludeSensitiveUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(exclude: Boolean): AppResult<Unit> =
+        repository.setClipboardExcludeSensitive(exclude)
+}
+
+class SetClipboardClearOnDisableUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(clearOnDisable: Boolean): AppResult<Unit> =
+        repository.setClipboardClearOnDisable(clearOnDisable)
+}
+
+class SetClipboardViewDensityUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(density: ClipboardViewDensity): AppResult<Unit> =
+        repository.setClipboardViewDensity(density)
+}
+
+class SetClipboardShowTimestampsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(show: Boolean): AppResult<Unit> =
+        repository.setClipboardShowTimestamps(show)
+}
+
+class SetClipboardShowPinnedFirstUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(showPinnedFirst: Boolean): AppResult<Unit> =
+        repository.setClipboardShowPinnedFirst(showPinnedFirst)
 }

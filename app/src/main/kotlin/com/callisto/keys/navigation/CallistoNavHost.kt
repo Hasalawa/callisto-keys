@@ -14,6 +14,7 @@ import com.callisto.keys.feature.onboarding.OnboardingScreen
 import com.callisto.keys.feature.settings.AboutScreen
 import com.callisto.keys.feature.settings.PersonalDictionaryScreen
 import com.callisto.keys.feature.settings.SettingsScreen
+import com.callisto.keys.feature.settings.SnippetManagerScreen
 import com.callisto.keys.feature.themes.CustomThemeStudioScreen
 import com.callisto.keys.feature.themes.ThemeStoreScreen
 
@@ -23,6 +24,7 @@ object CallistoRoutes {
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
     const val PERSONAL_DICTIONARY = "personal_dictionary"
+    const val SNIPPET_MANAGER = "snippet_manager"
     const val THEME_STORE = "theme_store"
     const val THEME_STUDIO = "theme_studio"
     const val THEME_STUDIO_ROUTE = "theme_studio?themeId={themeId}&sourceId={sourceId}"
@@ -90,12 +92,19 @@ fun CallistoNavHost(
                 onOpenThemeStore = { navController.navigate(CallistoRoutes.THEME_STORE) },
                 onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
                 onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
+                onOpenSnippetManager = { navController.navigate(CallistoRoutes.SNIPPET_MANAGER) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
             )
         }
 
         composable(CallistoRoutes.PERSONAL_DICTIONARY) {
             PersonalDictionaryScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(CallistoRoutes.SNIPPET_MANAGER) {
+            SnippetManagerScreen(
                 onBack = { navController.popBackStack() },
             )
         }

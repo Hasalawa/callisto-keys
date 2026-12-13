@@ -4,6 +4,17 @@ import com.callisto.keys.core.ai.cache.SuggestionCache
 import com.callisto.keys.core.ai.privacy.AIPrivacyManager
 import com.callisto.keys.core.ai.provider.DisabledAIProvider
 import com.callisto.keys.core.ai.repository.DefaultSuggestionRepository
+import com.callisto.keys.core.clipboard.datasource.ClipboardReadResult
+import com.callisto.keys.core.clipboard.datasource.RawClipboardClip
+import com.callisto.keys.core.clipboard.datasource.SystemClipboardDataSource
+import com.callisto.keys.core.clipboard.history.ClipboardClock
+import com.callisto.keys.core.clipboard.history.ClipboardHistoryManager
+import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
+import com.callisto.keys.core.clipboard.model.ClipboardItemType
+import com.callisto.keys.core.clipboard.repository.InMemoryClipboardHistoryRepository
+import com.callisto.keys.core.clipboard.repository.InMemoryTextSnippetRepository
+import com.callisto.keys.core.clipboard.security.ClipboardSecurityManager
+import com.callisto.keys.core.clipboard.validation.ClipboardValidator
 import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.testing.FakeBackgroundImageImporter
@@ -24,6 +35,7 @@ import com.callisto.keys.core.voice.provider.SpeechRecognitionCallback
 import com.callisto.keys.core.voice.provider.SpeechRecognitionProvider
 import com.callisto.keys.core.voice.repository.DefaultVoiceInputRepository
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -55,6 +67,15 @@ import com.callisto.keys.domain.usecase.SetVoicePreferOfflineUseCase
 import com.callisto.keys.domain.usecase.SetVoiceShowPartialResultsUseCase
 import com.callisto.keys.domain.usecase.SetVoiceStopBehaviorUseCase
 import com.callisto.keys.domain.usecase.SetVoiceTypingEnabledUseCase
+import com.callisto.keys.domain.usecase.SetClipboardAutoCleanupDaysUseCase
+import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
+import com.callisto.keys.domain.usecase.SetClipboardClearOnDisableUseCase
+import com.callisto.keys.domain.usecase.SetClipboardExcludeSensitiveUseCase
+import com.callisto.keys.domain.usecase.SetClipboardHistoryEnabledUseCase
+import com.callisto.keys.domain.usecase.SetClipboardMaxHistoryItemsUseCase
+import com.callisto.keys.domain.usecase.SetClipboardShowPinnedFirstUseCase
+import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
+import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -140,6 +161,23 @@ class SettingsViewModelTest {
             textProcessor = textProcessor,
             privacyGuard = privacyGuard,
         )
+        val clipHistoryRepo = InMemoryClipboardHistoryRepository()
+        val clipSecurity = ClipboardSecurityManager()
+        val stubSysClip = object : SystemClipboardDataSource {
+            override fun readPrimaryClip() = ClipboardReadResult.Available(RawClipboardClip("x", ClipboardItemType.PLAIN_TEXT))
+            override fun writePlainText(label: String, text: String) = true
+            override fun startObserving(onClipChanged: () -> Unit) = Unit
+            override fun stopObserving() = Unit
+        }
+        val clipboardMgr = CallistoClipboardManager(
+            systemClipboard = stubSysClip,
+            historyRepository = clipHistoryRepo,
+            snippetRepository = InMemoryTextSnippetRepository(),
+            historyManager = ClipboardHistoryManager(clipHistoryRepo, ClipboardValidator(), clipSecurity, ClipboardClock { 1_000L }),
+            securityManager = clipSecurity,
+            dispatchers = mainDispatcherRule.dispatchers,
+            logger = NoOpCallistoLogger,
+        )
 
         val viewModel = SettingsViewModel(
             observeKeyboardPreferences = ObserveKeyboardPreferencesUseCase(prefsRepo),
@@ -187,6 +225,16 @@ class SettingsViewModelTest {
             setVoiceAutoCapitalization = SetVoiceAutoCapitalizationUseCase(prefsRepo),
             setVoiceAutoPunctuation = SetVoiceAutoPunctuationUseCase(prefsRepo),
             setVoicePreferOffline = SetVoicePreferOfflineUseCase(prefsRepo),
+            setClipboardHistoryEnabled = SetClipboardHistoryEnabledUseCase(prefsRepo),
+            setClipboardCapturePaused = SetClipboardCapturePausedUseCase(prefsRepo),
+            setClipboardMaxHistoryItems = SetClipboardMaxHistoryItemsUseCase(prefsRepo),
+            setClipboardAutoCleanupDays = SetClipboardAutoCleanupDaysUseCase(prefsRepo),
+            setClipboardExcludeSensitive = SetClipboardExcludeSensitiveUseCase(prefsRepo),
+            setClipboardClearOnDisable = SetClipboardClearOnDisableUseCase(prefsRepo),
+            setClipboardViewDensity = SetClipboardViewDensityUseCase(prefsRepo),
+            setClipboardShowTimestamps = SetClipboardShowTimestampsUseCase(prefsRepo),
+            setClipboardShowPinnedFirst = SetClipboardShowPinnedFirstUseCase(prefsRepo),
+            clipboardManager = clipboardMgr,
             suggestionRepository = suggestionRepo,
             voiceInputManager = voiceManager,
             voiceLanguageResolver = voiceResolver,
@@ -231,6 +279,15 @@ class SettingsViewModelTest {
         viewModel.onVoiceAutoCapitalizationToggled(false)
         viewModel.onVoiceAutoPunctuationToggled(false)
         viewModel.onVoicePreferOfflineToggled(true)
+        viewModel.onClipboardHistoryToggled(false)
+        viewModel.onClipboardCapturePausedToggled(true)
+        viewModel.onClipboardMaxHistorySelected(150)
+        viewModel.onClipboardAutoCleanupDaysSelected(30)
+        viewModel.onClipboardExcludeSensitiveToggled(false)
+        viewModel.onClipboardClearOnDisableToggled(true)
+        viewModel.onClipboardViewDensitySelected(ClipboardViewDensity.COMPACT)
+        viewModel.onClipboardShowTimestampsToggled(false)
+        viewModel.onClipboardShowPinnedFirstToggled(false)
         advanceUntilIdle()
 
         val prefs = viewModel.uiState.value.preferences
@@ -251,6 +308,17 @@ class SettingsViewModelTest {
         assertFalse(prefs.voiceAutoCapitalization)
         assertFalse(prefs.voiceAutoPunctuation)
         assertTrue(prefs.voicePreferOffline)
+        assertFalse(prefs.clipboardHistoryEnabled)
+        assertTrue(prefs.clipboardCapturePaused)
+        assertEquals(150, prefs.clipboardMaxHistoryItems)
+        assertEquals(30, prefs.clipboardAutoCleanupDays)
+        assertFalse(prefs.clipboardExcludeSensitive)
+        assertTrue(prefs.clipboardClearOnDisable)
+        assertEquals(ClipboardViewDensity.COMPACT, prefs.clipboardViewDensity)
+        assertFalse(prefs.clipboardShowTimestamps)
+        assertFalse(prefs.clipboardShowPinnedFirst)
+        viewModel.onClearClipboardHistory(includePinned = true)
+        assertEquals("All clipboard history cleared", viewModel.uiState.value.statusMessage)
         viewModel.onClearSuggestionCache()
         assertEquals("Suggestion cache cleared", viewModel.uiState.value.statusMessage)
         assertTrue(prefs.soundEnabled)
@@ -282,5 +350,6 @@ class SettingsViewModelTest {
         viewModel.onSoundToggled(true)
         advanceUntilIdle()
         assertNotNull(viewModel.uiState.value.errorMessage)
+        clipboardMgr.release()
     }
 }

@@ -14,6 +14,7 @@ import com.callisto.keys.core.ai.engine.SuggestionEngine
 import com.callisto.keys.core.ai.engine.SuggestionTrigger
 import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
 import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
+import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
@@ -26,6 +27,7 @@ import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
+import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
 import com.callisto.keys.domain.usecase.UpdateLastUsedLanguageModeUseCase
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -33,6 +35,7 @@ import com.callisto.keys.keyboard.engine.editing.TextEditingController
 import com.callisto.keys.keyboard.engine.event.HardwareKeyHandler
 import com.callisto.keys.keyboard.engine.event.HardwareKeyInput
 import com.callisto.keys.keyboard.engine.event.HardwareKeyResult
+import com.callisto.keys.keyboard.engine.event.KeyAction
 import com.callisto.keys.keyboard.engine.event.KeyActionDispatcher
 import com.callisto.keys.keyboard.engine.event.KeyEventProcessor
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
@@ -103,6 +106,12 @@ class CallistoKeyboardService : InputMethodService() {
 
     @Inject
     lateinit var voiceInputManager: VoiceInputManager
+
+    @Inject
+    lateinit var clipboardManager: CallistoClipboardManager
+
+    @Inject
+    lateinit var updateClipboardCapturePaused: SetClipboardCapturePausedUseCase
 
     private lateinit var serviceScope: CoroutineScope
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
@@ -206,6 +215,32 @@ class CallistoKeyboardService : InputMethodService() {
         }
 
         serviceScope.launch {
+            clipboardManager.state.collect { clipState ->
+                val state = eventProcessor.state.value
+                keyboardView?.renderClipboardState(
+                    clipboardState = clipState,
+                    sensitive = state.editorConfiguration.isSensitive,
+                )
+            }
+        }
+
+        serviceScope.launch {
+            clipboardManager.pasteEvents.collect { pasteReq ->
+                val state = eventProcessor.state.value
+                if (
+                    clipboardManager.securityManager.canPaste(
+                        expectedSessionToken = pasteReq.inputSessionToken,
+                        currentSessionToken = currentInputSessionToken,
+                        isSensitiveField = state.editorConfiguration.isSensitive,
+                    )
+                ) {
+                    inputConnectionBridge.finishComposingText()
+                    inputConnectionBridge.commitText(pasteReq.text, 1)
+                }
+            }
+        }
+
+        serviceScope.launch {
             combine(
                 observeKeyboardPreferences(),
                 themeRepository.observeActiveTheme(),
@@ -249,7 +284,9 @@ class CallistoKeyboardService : InputMethodService() {
                         disableRemoteForSensitiveContexts = prefs.disableRemoteForSensitiveContexts,
                         voiceTypingEnabled = prefs.voiceTypingEnabled,
                         voiceLanguagePreference = prefs.voiceLanguagePreference,
+                        clipboardHistoryEnabled = prefs.clipboardHistoryEnabled,
                     )
+                    clipboardManager.onPreferencesChanged(prefs)
                     voiceInputManager.updateContext(
                         inputSessionToken = currentInputSessionToken,
                         isSensitiveField = eventProcessor.state.value.editorConfiguration.isSensitive,
@@ -323,7 +360,9 @@ class CallistoKeyboardService : InputMethodService() {
             fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
-                eventProcessor.process(event)
+                if (!handleClipboardSearchEvent(event)) {
+                    eventProcessor.process(event)
+                }
                 if (event is KeyboardEvent.RequestSentenceAssist && latestPreferences.allowRemoteAiProcessing) {
                     val curState = eventProcessor.state.value
                     val selected = curState.composingState.selectedTextPreview
@@ -375,10 +414,73 @@ class CallistoKeyboardService : InputMethodService() {
             onVoiceRetryOrPermissionClick = {
                 handleVoicePermissionOrRetry()
             }
+            onClipboardToggleClick = {
+                clipboardManager.togglePanel()
+            }
+            onClipboardSearchDoneClick = {
+                clipboardManager.toggleSearchMode()
+            }
+            onClipboardSearchClearClick = {
+                clipboardManager.clearSearch()
+            }
+            onClipboardSearchQuickPasteClick = { item ->
+                clipboardManager.pasteItem(item)
+            }
+            onClipboardSearchQuickSnippetClick = { snippet ->
+                clipboardManager.pasteSnippet(snippet)
+            }
+            onClipboardTabSelected = { tab ->
+                clipboardManager.selectTab(tab)
+            }
+            onClipboardSearchToggleClick = {
+                clipboardManager.toggleSearchMode()
+            }
+            onClipboardManualCaptureClick = {
+                clipboardManager.captureCurrentClipboard(manualTrigger = true)
+            }
+            onClipboardTogglePauseClick = {
+                serviceScope.launch {
+                    updateClipboardCapturePaused(!latestPreferences.clipboardCapturePaused)
+                }
+            }
+            onClipboardClearRequestedClick = {
+                clipboardManager.requestClearConfirmation()
+            }
+            onClipboardClearConfirmedClick = { preservePinned ->
+                clipboardManager.confirmClearHistory(preservePinned)
+            }
+            onClipboardClearCancelledClick = {
+                clipboardManager.cancelClearConfirmation()
+            }
+            onClipboardCloseClick = {
+                clipboardManager.closePanel()
+            }
+            onClipboardPasteItemClick = { item ->
+                clipboardManager.pasteItem(item)
+            }
+            onClipboardPasteSnippetClick = { snippet ->
+                clipboardManager.pasteSnippet(snippet)
+            }
+            onClipboardPinToggleClick = { item ->
+                clipboardManager.togglePin(item)
+            }
+            onClipboardFavoriteToggleClick = { item ->
+                clipboardManager.toggleFavorite(item)
+            }
+            onClipboardDeleteItemClick = { item ->
+                clipboardManager.deleteItem(item)
+            }
+            onClipboardUndoDeleteClick = {
+                clipboardManager.undoDelete()
+            }
             renderState(eventProcessor.state.value)
             renderVoiceState(
                 snapshot = voiceInputManager.snapshot.value,
                 voiceTypingEnabled = latestPreferences.voiceTypingEnabled,
+                sensitive = eventProcessor.state.value.editorConfiguration.isSensitive,
+            )
+            renderClipboardState(
+                clipboardState = clipboardManager.state.value,
                 sensitive = eventProcessor.state.value.editorConfiguration.isSensitive,
             )
         }
@@ -396,6 +498,10 @@ class CallistoKeyboardService : InputMethodService() {
             currentInputSessionToken
         }
         currentInputSessionToken = token
+        clipboardManager.onInputSessionUpdated(
+            inputSessionToken = token,
+            isSensitiveField = editorConfig.isSensitive,
+        )
         voiceInputManager.updateContext(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
@@ -424,6 +530,11 @@ class CallistoKeyboardService : InputMethodService() {
         )
         eventProcessor.process(KeyboardEvent.SessionVisible)
         keyboardView?.applyKeyboardTheme(latestTheme, latestPreferences)
+        clipboardManager.onInputViewStarted(
+            inputSessionToken = currentInputSessionToken,
+            isSensitiveField = editorConfig.isSensitive,
+            preferences = latestPreferences,
+        )
         voiceInputManager.refreshAfterPermissionReturn()
         voiceInputManager.onPermissionRevoked()
         keyboardView?.renderState(eventProcessor.state.value)
@@ -432,9 +543,14 @@ class CallistoKeyboardService : InputMethodService() {
             voiceTypingEnabled = latestPreferences.voiceTypingEnabled,
             sensitive = editorConfig.isSensitive,
         )
+        keyboardView?.renderClipboardState(
+            clipboardState = clipboardManager.state.value,
+            sensitive = editorConfig.isSensitive,
+        )
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        clipboardManager.onInputViewFinished()
         voiceInputManager.cancel()
         keyboardView?.cancelActiveTouches()
         eventProcessor.process(KeyboardEvent.SessionFinished)
@@ -539,6 +655,7 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        clipboardManager.release()
         voiceInputManager.release()
         keyboardView?.cancelActiveTouches()
         keyboardView?.releaseCachedResources()
@@ -562,6 +679,66 @@ class CallistoKeyboardService : InputMethodService() {
             isSoftKeyboardFlag = isSoft,
             interceptPrintableKeys = false,
         )
+    }
+
+    private fun handleClipboardSearchEvent(event: KeyboardEvent): Boolean {
+        val clipState = clipboardManager.state.value
+        if (!clipState.isPanelOpen || !clipState.isSearchActive) return false
+        val currentQuery = clipState.searchQuery
+        return when (event) {
+            is KeyboardEvent.KeyPress -> when (val action = event.action) {
+                is KeyAction.CommitText -> {
+                    clipboardManager.updateSearchQuery(currentQuery + action.text)
+                    true
+                }
+                is KeyAction.CommitPunctuation -> {
+                    clipboardManager.updateSearchQuery(currentQuery + action.text)
+                    true
+                }
+                KeyAction.InsertSpace -> {
+                    clipboardManager.updateSearchQuery("$currentQuery ")
+                    true
+                }
+                KeyAction.DeleteBackward -> {
+                    if (currentQuery.isNotEmpty()) {
+                        val trimEnd = currentQuery.offsetByCodePoints(currentQuery.length, -1)
+                        clipboardManager.updateSearchQuery(currentQuery.substring(0, trimEnd))
+                    }
+                    true
+                }
+                KeyAction.InsertNewLine,
+                KeyAction.PerformEditorAction,
+                -> {
+                    clipboardManager.toggleSearchMode()
+                    true
+                }
+                else -> false
+            }
+
+            is KeyboardEvent.KeyRepeat -> {
+                if (event.key.primaryAction == KeyAction.DeleteBackward) {
+                    if (currentQuery.isNotEmpty()) {
+                        val trimEnd = currentQuery.offsetByCodePoints(currentQuery.length, -1)
+                        clipboardManager.updateSearchQuery(currentQuery.substring(0, trimEnd))
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+
+            is KeyboardEvent.PopupOptionCommit -> {
+                val chosen = eventProcessor.state.value.interactionState.popupOptions
+                    .getOrNull(event.index)?.text
+                if (!chosen.isNullOrEmpty()) {
+                    clipboardManager.updateSearchQuery(currentQuery + chosen)
+                }
+                eventProcessor.process(KeyboardEvent.PopupDismiss)
+                true
+            }
+
+            else -> false
+        }
     }
 
     private fun handleVoiceMicAction() {

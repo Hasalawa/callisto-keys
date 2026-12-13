@@ -5,6 +5,7 @@ import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -225,6 +226,33 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit> =
         runSafe("voice_prefer_offline") { dataSource.setVoicePreferOffline(preferOffline) }
+
+    override suspend fun setClipboardHistoryEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("clipboard_history_enabled") { dataSource.setClipboardHistoryEnabled(enabled) }
+
+    override suspend fun setClipboardCapturePaused(paused: Boolean): AppResult<Unit> =
+        runSafe("clipboard_capture_paused") { dataSource.setClipboardCapturePaused(paused) }
+
+    override suspend fun setClipboardMaxHistoryItems(maxItems: Int): AppResult<Unit> =
+        runSafe("clipboard_max_history_items") { dataSource.setClipboardMaxHistoryItems(maxItems) }
+
+    override suspend fun setClipboardAutoCleanupDays(days: Int): AppResult<Unit> =
+        runSafe("clipboard_auto_cleanup_days") { dataSource.setClipboardAutoCleanupDays(days) }
+
+    override suspend fun setClipboardExcludeSensitive(exclude: Boolean): AppResult<Unit> =
+        runSafe("clipboard_exclude_sensitive") { dataSource.setClipboardExcludeSensitive(exclude) }
+
+    override suspend fun setClipboardClearOnDisable(clearOnDisable: Boolean): AppResult<Unit> =
+        runSafe("clipboard_clear_on_disable") { dataSource.setClipboardClearOnDisable(clearOnDisable) }
+
+    override suspend fun setClipboardViewDensity(density: ClipboardViewDensity): AppResult<Unit> =
+        runSafe("clipboard_view_density") { dataSource.setClipboardViewDensity(density) }
+
+    override suspend fun setClipboardShowTimestamps(show: Boolean): AppResult<Unit> =
+        runSafe("clipboard_show_timestamps") { dataSource.setClipboardShowTimestamps(show) }
+
+    override suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit> =
+        runSafe("clipboard_show_pinned_first") { dataSource.setClipboardShowPinnedFirst(showPinnedFirst) }
 
     private suspend inline fun runSafe(
         settingName: String,

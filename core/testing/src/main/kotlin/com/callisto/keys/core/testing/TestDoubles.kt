@@ -4,6 +4,7 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -239,6 +240,33 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit> =
         mutate { it.copy(voicePreferOffline = preferOffline) }
+
+    override suspend fun setClipboardHistoryEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardHistoryEnabled = enabled) }
+
+    override suspend fun setClipboardCapturePaused(paused: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardCapturePaused = paused) }
+
+    override suspend fun setClipboardMaxHistoryItems(maxItems: Int): AppResult<Unit> =
+        mutate { it.copy(clipboardMaxHistoryItems = maxItems.coerceIn(20, 200)) }
+
+    override suspend fun setClipboardAutoCleanupDays(days: Int): AppResult<Unit> =
+        mutate { it.copy(clipboardAutoCleanupDays = days.coerceIn(0, 365)) }
+
+    override suspend fun setClipboardExcludeSensitive(exclude: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardExcludeSensitive = exclude) }
+
+    override suspend fun setClipboardClearOnDisable(clearOnDisable: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardClearOnDisable = clearOnDisable) }
+
+    override suspend fun setClipboardViewDensity(density: ClipboardViewDensity): AppResult<Unit> =
+        mutate { it.copy(clipboardViewDensity = density) }
+
+    override suspend fun setClipboardShowTimestamps(show: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardShowTimestamps = show) }
+
+    override suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit> =
+        mutate { it.copy(clipboardShowPinnedFirst = showPinnedFirst) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

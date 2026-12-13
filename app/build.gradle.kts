@@ -58,6 +58,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:ai"))
+    implementation(project(":core:clipboard"))
     implementation(project(":core:voice"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:preferences"))
@@ -102,6 +103,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.runtime)
+    androidTestImplementation(libs.androidx.room.ktx)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.hilt.android.testing)

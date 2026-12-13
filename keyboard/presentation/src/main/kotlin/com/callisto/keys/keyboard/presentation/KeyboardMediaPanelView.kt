@@ -769,15 +769,15 @@ class KeyboardMediaPanelView(
         val titleView = TextView(context).apply {
             text = "${gif.title}${if (gif.attributionText.isNotBlank()) " · ${gif.attributionText}" else ""}"
             textSize = 12f
-            maxLines = 1
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(vt.secondaryTextArgb)
         }
         val actionRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
-        val insertBtn = createPill("Insert GIF", "Insert ${gif.title}") {
+        val insertBtn = createPill("Send GIF", "Insert ${gif.title}") {
             triggerHaptic()
             onGifInsertClick?.invoke(gif)
         }
@@ -793,13 +793,25 @@ class KeyboardMediaPanelView(
         stylePillView(favBtn, active = gif.isFavorite, vt = vt)
         stylePillView(backBtn, active = false, vt = vt)
 
-        actionRow.addView(insertBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = dp(6) })
-        actionRow.addView(favBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = dp(6) })
-        actionRow.addView(backBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
+        actionRow.addView(insertBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(5) })
+        actionRow.addView(favBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(5) })
+        actionRow.addView(backBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
 
-        previewContainer.addView(img, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        previewContainer.addView(titleView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-        previewContainer.addView(actionRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        val detailsCol = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        detailsCol.addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        detailsCol.addView(actionRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        val cardRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        cardRow.addView(img, LayoutParams(dp(84), dp(84)).apply { marginEnd = dp(10) })
+        cardRow.addView(detailsCol, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+        previewContainer.addView(cardRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private fun renderStickerPackStrip(state: MediaPanelState, vt: KeyboardVisualTokens) {
@@ -895,11 +907,17 @@ class KeyboardMediaPanelView(
             setPadding(dp(6), dp(6), dp(6), dp(6))
             background = createCardDrawable(vt, highlighted = sticker.isFavorite)
             isClickable = true
-            contentDescription = "Sticker ${sticker.displayName}"
+            isLongClickable = true
+            contentDescription = "Send sticker ${sticker.displayName}"
             setButtonRole(this)
             setOnClickListener {
                 triggerHaptic()
+                onStickerInsertClick?.invoke(sticker)
+            }
+            setOnLongClickListener {
+                triggerHaptic()
                 onStickerSelectForPreview?.invoke(sticker)
+                true
             }
         }
         val image = ImageView(context).apply {
@@ -946,13 +964,15 @@ class KeyboardMediaPanelView(
         val titleView = TextView(context).apply {
             text = "${sticker.displayName}${if (sticker.subtitle.isNotBlank()) " · ${sticker.subtitle}" else ""}"
             textSize = 12f
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(vt.primaryTextArgb)
         }
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
-        val insertBtn = createPill("Insert Sticker", "Insert ${sticker.displayName}") {
+        val insertBtn = createPill("Send", "Insert ${sticker.displayName}") {
             triggerHaptic()
             onStickerInsertClick?.invoke(sticker)
         }
@@ -968,13 +988,25 @@ class KeyboardMediaPanelView(
         stylePillView(favBtn, active = sticker.isFavorite, vt = vt)
         stylePillView(backBtn, active = false, vt = vt)
 
-        row.addView(insertBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = dp(6) })
-        row.addView(favBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply { marginEnd = dp(6) })
-        row.addView(backBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
+        row.addView(insertBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(5) })
+        row.addView(favBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { marginEnd = dp(5) })
+        row.addView(backBtn, LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
 
-        previewContainer.addView(image, LayoutParams(dp(116), dp(116)))
-        previewContainer.addView(titleView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-        previewContainer.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        val detailsCol = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        detailsCol.addView(titleView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        detailsCol.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        val cardRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        cardRow.addView(image, LayoutParams(dp(76), dp(76)).apply { marginEnd = dp(10) })
+        cardRow.addView(detailsCol, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+
+        previewContainer.addView(cardRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private fun buildMessageCard(message: String, vt: KeyboardVisualTokens): View =

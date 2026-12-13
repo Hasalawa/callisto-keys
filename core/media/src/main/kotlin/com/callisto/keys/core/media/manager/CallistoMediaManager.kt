@@ -12,6 +12,7 @@ import com.callisto.keys.core.media.emoji.UnicodeEmojiCatalog
 import com.callisto.keys.core.media.gif.GifProvider
 import com.callisto.keys.core.media.gif.GifProviderConfig
 import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.insertion.RichContentSupportChecker
 import com.callisto.keys.core.media.model.EmojiCategory
 import com.callisto.keys.core.media.model.EmojiItem
 import com.callisto.keys.core.media.model.GifItem
@@ -104,6 +105,12 @@ class CallistoMediaManager @Inject constructor(
 
     @Volatile
     private var currentSensitiveField: Boolean = false
+
+    @Volatile
+    private var currentSupportedMimeTypes: Set<String> = emptySet()
+
+    @Volatile
+    private var currentTargetPackageName: String? = null
 
     @Volatile
     private var runtimeGifApiKey: String = ""
@@ -237,9 +244,16 @@ class CallistoMediaManager @Inject constructor(
         }
     }
 
-    fun onInputSessionUpdated(inputSessionToken: Long, isSensitiveField: Boolean) {
+    fun onInputSessionUpdated(
+        inputSessionToken: Long,
+        isSensitiveField: Boolean,
+        supportedContentMimeTypes: Set<String> = emptySet(),
+        targetPackageName: String? = null,
+    ) {
         currentInputSessionToken = inputSessionToken
         currentSensitiveField = isSensitiveField
+        currentSupportedMimeTypes = supportedContentMimeTypes
+        currentTargetPackageName = targetPackageName
         _state.update {
             it.copy(
                 isSensitiveField = isSensitiveField,
@@ -547,18 +561,30 @@ class CallistoMediaManager @Inject constructor(
             return
         }
         val sessionSnapshot = currentInputSessionToken
+        val supportedMimes = currentSupportedMimeTypes
+        val targetPackage = currentTargetPackageName
         scope.launch {
-            val file = stickerRenderer.ensureStickerFile(sticker)
+            val preferredMime = RichContentSupportChecker.selectBestStickerMimeType(
+                supportedMimeTypes = supportedMimes,
+                targetPackageName = targetPackage,
+            )
+            val file = stickerRenderer.ensureStickerFileForMimeType(sticker, preferredMime)
+                ?: stickerRenderer.ensureStickerFile(sticker)
             if (file == null) {
                 _state.update { it.copy(statusMessage = "Unable to prepare sticker file") }
                 return@launch
+            }
+            val actualMime = when (file.extension.lowercase()) {
+                "webp" -> "image/webp"
+                "jpg", "jpeg" -> "image/jpeg"
+                else -> sticker.mimeType
             }
             stickerRepository.recordSelection(sticker, clock.currentTimeMillis())
             _state.update { it.copy(previewSticker = null, statusMessage = null) }
             _insertEvents.tryEmit(
                 MediaInsertEvent.InsertRichContent(
                     filePath = file.absolutePath,
-                    mimeType = sticker.mimeType,
+                    mimeType = actualMime,
                     description = sticker.displayName,
                     linkUrl = null,
                     inputSessionToken = sessionSnapshot,

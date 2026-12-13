@@ -2,6 +2,7 @@ package com.callisto.keys.core.media.insertion
 
 import android.content.ClipDescription
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.view.inputmethod.EditorInfo
 import androidx.core.content.FileProvider
@@ -87,6 +88,16 @@ class MediaContentInserter @Inject constructor(
 
         val clipDescription = ClipDescription(description.take(64).ifBlank { "Media" }, arrayOf(mimeType))
         val inputContentInfo = InputContentInfoCompat(shareUri, clipDescription, safeLinkUri)
+        val targetPackage = effectiveEditorInfo.packageName
+        if (!targetPackage.isNullOrBlank()) {
+            runCatching {
+                context.grantUriPermission(
+                    targetPackage,
+                    shareUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        }
         val committed = runCatching {
             InputConnectionCompat.commitContent(
                 inputConnection,

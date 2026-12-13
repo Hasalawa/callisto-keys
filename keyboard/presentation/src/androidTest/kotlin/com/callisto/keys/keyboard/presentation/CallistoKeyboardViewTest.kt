@@ -27,6 +27,7 @@ import com.callisto.keys.core.media.model.EmojiCategory
 import com.callisto.keys.core.media.model.GifItem
 import com.callisto.keys.core.media.model.MediaPanelState
 import com.callisto.keys.core.media.model.MediaPanelTab
+import com.callisto.keys.core.media.model.Sticker
 import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.core.voice.state.VoiceInputState
 import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
@@ -944,12 +945,16 @@ class CallistoKeyboardViewTest {
                     timeProvider = SystemTimeProvider(),
                 )
                 var clickedEmoji: String? = null
+                var insertedSticker: Sticker? = null
+                var previewedSticker: Sticker? = null
                 val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
                     onKeyboardEvent = { event ->
                         processor.process(event)
                         renderState(processor.state.value)
                     }
                     onMediaEmojiClick = { clickedEmoji = it.unicode }
+                    onMediaStickerInsertClick = { insertedSticker = it }
+                    onMediaStickerSelectForPreview = { previewedSticker = it }
                     renderState(processor.state.value)
                 }
 
@@ -1000,6 +1005,7 @@ class CallistoKeyboardViewTest {
                 keyboardView.renderMediaState(openGifState, sensitive = false)
                 keyboardView.applyKeyboardTheme(BuiltInThemes.MinimalLight)
 
+                val firstSticker = BuiltInStickerCatalog.builtInPacks.first().stickers.first()
                 val openStickersState = openEmojiState.copy(
                     activeTab = MediaPanelTab.STICKERS,
                     selectedStickerPackId = BuiltInStickerCatalog.builtInPacks.first().id,
@@ -1008,6 +1014,34 @@ class CallistoKeyboardViewTest {
                 keyboardView.measure(widthSpec, heightSpec)
                 keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
                 assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+
+                // Single-tap sends sticker directly; long-press opens compact preview
+                val stickerCard = findViewByContentDescription(
+                    keyboardView.mediaPanelView,
+                    "Send sticker ${firstSticker.displayName}",
+                )
+                assertTrue("Expected sticker card to be rendered", stickerCard != null)
+                stickerCard!!.performClick()
+                assertEquals(firstSticker.id, insertedSticker?.id)
+                stickerCard.performLongClick()
+                assertEquals(firstSticker.id, previewedSticker?.id)
+
+                // Compact preview keeps Send button visible inside fixed panel bounds
+                keyboardView.renderMediaState(
+                    openStickersState.copy(previewSticker = firstSticker),
+                    sensitive = false,
+                )
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+                val sendPreviewBtn = findViewByContentDescription(
+                    keyboardView.mediaPanelView,
+                    "Insert ${firstSticker.displayName}",
+                )
+                assertTrue(
+                    "Preview Send button must be visible and fit inside media panel",
+                    sendPreviewBtn != null && sendPreviewBtn.visibility == View.VISIBLE && sendPreviewBtn.height > 0,
+                )
 
                 // Sensitive field hides media toolbar button & closes panel cleanly
                 keyboardView.renderMediaState(openStickersState, sensitive = true)
@@ -1027,6 +1061,17 @@ class CallistoKeyboardViewTest {
             if (child.keyDefinition?.id == id) return child
         }
         error("Key tile not found: $id")
+    }
+
+    private fun findViewByContentDescription(root: View, description: String): View? {
+        if (root.contentDescription?.toString() == description) return root
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val match = findViewByContentDescription(root.getChildAt(i), description)
+                if (match != null) return match
+            }
+        }
+        return null
     }
 
     private fun tapTile(gridView: KeyboardGridView, tile: KeyTileView) {

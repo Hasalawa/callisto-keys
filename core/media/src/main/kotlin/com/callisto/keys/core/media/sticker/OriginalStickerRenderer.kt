@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.media.cache.MediaCacheManager
@@ -59,6 +60,65 @@ class OriginalStickerRenderer @Inject constructor(
             null
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    suspend fun ensureStickerFileForMimeType(
+        sticker: Sticker,
+        mimeType: String,
+    ): File? = withContext(dispatchers.io) {
+        val normalizedMime = mimeType.trim().lowercase()
+        if (normalizedMime == "image/png") {
+            return@withContext ensureStickerFile(sticker)
+        }
+        val sourcePng = ensureStickerFile(sticker) ?: return@withContext null
+        val (ext, targetMime) = when (normalizedMime) {
+            "image/webp" -> "webp" to "image/webp"
+            "image/jpeg", "image/jpg" -> "jpg" to "image/jpeg"
+            else -> return@withContext sourcePng
+        }
+        val target = File(cacheManager.stickerCacheDir, "${sticker.id}.$ext")
+        if (!cacheManager.isPathInsideApprovedRoots(target)) return@withContext null
+        if (target.exists() && target.length() > 0L) return@withContext target
+
+        val decoded = BitmapFactory.decodeFile(sourcePng.absolutePath) ?: return@withContext sourcePng
+        var outputBitmap: Bitmap = decoded
+        try {
+            val format = when (targetMime) {
+                "image/webp" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        @Suppress("DEPRECATION")
+                        Bitmap.CompressFormat.WEBP
+                    }
+                }
+                else -> {
+                    val opaque = Bitmap.createBitmap(
+                        decoded.width.coerceAtLeast(1),
+                        decoded.height.coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888,
+                    )
+                    val canvas = Canvas(opaque)
+                    canvas.drawColor(0xFF171B24.toInt())
+                    canvas.drawBitmap(decoded, 0f, 0f, null)
+                    outputBitmap = opaque
+                    Bitmap.CompressFormat.JPEG
+                }
+            }
+            val quality = if (targetMime == "image/webp") 90 else 92
+            FileOutputStream(target).use { out ->
+                outputBitmap.compress(format, quality, out)
+            }
+            if (target.exists() && target.length() > 0L) target else sourcePng
+        } catch (t: Throwable) {
+            logger.warn(TAG, "Failed transcoding sticker to $targetMime", t)
+            sourcePng
+        } finally {
+            if (outputBitmap !== decoded) {
+                outputBitmap.recycle()
+            }
+            decoded.recycle()
         }
     }
 

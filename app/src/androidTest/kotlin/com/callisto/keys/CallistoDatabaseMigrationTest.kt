@@ -309,6 +309,17 @@ class CallistoDatabaseMigrationTest {
             shareUri != null && shareUri.authority == inserter.fileProviderAuthority,
         )
 
+        val webpFile = renderer.ensureStickerFileForMimeType(sticker, "image/webp")
+        assertTrue(
+            "Expected sticker WebP file to exist",
+            webpFile != null && webpFile.exists() && webpFile.extension == "webp" && webpFile.length() > 100L,
+        )
+        val webpUri = inserter.buildShareUri(webpFile!!)
+        assertTrue(
+            "Expected WebP FileProvider URI, got $webpUri",
+            webpUri != null && webpUri.authority == inserter.fileProviderAuthority,
+        )
+
         // Path traversal / unapproved directory must return null URI
         val unapprovedFile = File(context.filesDir, "outside_media.png").apply {
             writeBytes(byteArrayOf(1, 2, 3))

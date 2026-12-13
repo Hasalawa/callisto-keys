@@ -27,8 +27,10 @@ import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
 import com.callisto.keys.core.media.insertion.MediaContentInserter
+import com.callisto.keys.core.media.insertion.RichContentSupportChecker
 import com.callisto.keys.core.media.manager.CallistoMediaManager
 import com.callisto.keys.core.media.model.MediaInsertEvent
+import com.callisto.keys.core.media.model.RichContentInsertResult
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.KeyboardPreferences
@@ -280,28 +282,56 @@ class CallistoKeyboardService : InputMethodService() {
                     }
 
                     is MediaInsertEvent.InsertRichContent -> {
-                        val result = mediaContentInserter.insertMedia(
+                        val resolvedEditorInfo = latestEditorInfo ?: currentInputEditorInfo
+                        val primaryFile = File(mediaEvent.filePath)
+                        var result = mediaContentInserter.insertMedia(
                             inputConnection = currentInputConnection,
-                            editorInfo = latestEditorInfo,
+                            editorInfo = resolvedEditorInfo,
                             editorConfiguration = state.editorConfiguration,
                             expectedSessionToken = mediaEvent.inputSessionToken,
                             currentSessionToken = currentInputSessionToken,
-                            localFile = File(mediaEvent.filePath),
+                            localFile = primaryFile,
                             mimeType = mediaEvent.mimeType,
                             description = mediaEvent.description,
                             linkUrl = mediaEvent.linkUrl,
                         )
+                        if (
+                            result is RichContentInsertResult.UnsupportedByEditor &&
+                            mediaEvent.stickerId != null &&
+                            mediaEvent.mimeType == "image/webp" &&
+                            RichContentSupportChecker.supportsMimeType(
+                                state.editorConfiguration.supportedContentMimeTypes,
+                                "image/png",
+                            )
+                        ) {
+                            val pngSibling = File(primaryFile.parentFile, "${mediaEvent.stickerId}.png")
+                            if (pngSibling.exists()) {
+                                result = mediaContentInserter.insertMedia(
+                                    inputConnection = currentInputConnection,
+                                    editorInfo = resolvedEditorInfo,
+                                    editorConfiguration = state.editorConfiguration,
+                                    expectedSessionToken = mediaEvent.inputSessionToken,
+                                    currentSessionToken = currentInputSessionToken,
+                                    localFile = pngSibling,
+                                    mimeType = "image/png",
+                                    description = mediaEvent.description,
+                                    linkUrl = mediaEvent.linkUrl,
+                                )
+                            }
+                        }
                         mediaManager.onRichContentResult(result)
                     }
 
                     is MediaInsertEvent.ShareExternalUri -> {
+                        val shareUri = Uri.parse(mediaEvent.uriString)
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = mediaEvent.mimeType
-                            putExtra(Intent.EXTRA_STREAM, Uri.parse(mediaEvent.uriString))
+                            putExtra(Intent.EXTRA_STREAM, shareUri)
+                            clipData = ClipData.newRawUri(mediaEvent.title, shareUri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         val chooser = Intent.createChooser(shareIntent, mediaEvent.title).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         runCatching { startActivity(chooser) }
                             .onFailure { logger.warn(TAG, "Unable to open media share chooser", it) }
@@ -688,6 +718,8 @@ class CallistoKeyboardService : InputMethodService() {
         mediaManager.onInputSessionUpdated(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
+            supportedContentMimeTypes = editorConfig.supportedContentMimeTypes,
+            targetPackageName = attribute?.packageName,
         )
         voiceInputManager.updateContext(
             inputSessionToken = token,
@@ -726,6 +758,8 @@ class CallistoKeyboardService : InputMethodService() {
         mediaManager.onInputSessionUpdated(
             inputSessionToken = currentInputSessionToken,
             isSensitiveField = editorConfig.isSensitive,
+            supportedContentMimeTypes = editorConfig.supportedContentMimeTypes,
+            targetPackageName = info?.packageName,
         )
         voiceInputManager.refreshAfterPermissionReturn()
         voiceInputManager.onPermissionRevoked()

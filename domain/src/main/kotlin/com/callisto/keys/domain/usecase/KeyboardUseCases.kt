@@ -4,7 +4,9 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.ImeActivationState
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -412,4 +414,46 @@ class SetClipboardShowPinnedFirstUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(showPinnedFirst: Boolean): AppResult<Unit> =
         repository.setClipboardShowPinnedFirst(showPinnedFirst)
+}
+
+class SetDefaultEmojiSkinToneUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(skinTone: EmojiSkinTonePreference): AppResult<Unit> =
+        repository.setDefaultEmojiSkinTone(skinTone)
+}
+
+class SetMediaGifSearchEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setMediaGifSearchEnabled(enabled)
+}
+
+class SetMediaGifProviderUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(provider: GifProviderOption): AppResult<Unit> =
+        repository.setMediaGifProvider(provider)
+}
+
+class SetMediaGifProxyBaseUrlUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(url: String): AppResult<Unit> =
+        repository.setMediaGifProxyBaseUrl(url)
+}
+
+class SetMediaShowRecentEmojisUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(show: Boolean): AppResult<Unit> =
+        repository.setMediaShowRecentEmojis(show)
+}
+
+class SetMediaDisabledStickerPackIdsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(packIds: Set<String>): AppResult<Unit> =
+        repository.setMediaDisabledStickerPackIds(packIds)
 }

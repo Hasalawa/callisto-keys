@@ -6,6 +6,8 @@ import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
 import com.callisto.keys.domain.model.ClipboardViewDensity
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.VoiceLanguagePreference
@@ -77,6 +79,12 @@ class KeyboardPreferencesRepositoryImplTest {
         assertTrue(repository.setClipboardViewDensity(ClipboardViewDensity.COMPACT) is AppResult.Success)
         assertTrue(repository.setClipboardShowTimestamps(false) is AppResult.Success)
         assertTrue(repository.setClipboardShowPinnedFirst(false) is AppResult.Success)
+        assertTrue(repository.setDefaultEmojiSkinTone(EmojiSkinTonePreference.MEDIUM_DARK) is AppResult.Success)
+        assertTrue(repository.setMediaGifSearchEnabled(false) is AppResult.Success)
+        assertTrue(repository.setMediaGifProvider(GifProviderOption.CUSTOM_PROXY) is AppResult.Success)
+        assertTrue(repository.setMediaGifProxyBaseUrl("https://proxy.example.com") is AppResult.Success)
+        assertTrue(repository.setMediaShowRecentEmojis(false) is AppResult.Success)
+        assertTrue(repository.setMediaDisabledStickerPackIds(setOf("callisto_lanka")) is AppResult.Success)
 
         val updated = repository.preferences.first()
         assertEquals(true, updated.soundEnabled)
@@ -102,5 +110,11 @@ class KeyboardPreferencesRepositoryImplTest {
         assertEquals(ClipboardViewDensity.COMPACT, updated.clipboardViewDensity)
         assertEquals(false, updated.clipboardShowTimestamps)
         assertEquals(false, updated.clipboardShowPinnedFirst)
+        assertEquals(EmojiSkinTonePreference.MEDIUM_DARK, updated.defaultEmojiSkinTone)
+        assertEquals(false, updated.mediaGifSearchEnabled)
+        assertEquals(GifProviderOption.CUSTOM_PROXY, updated.mediaGifProvider)
+        assertEquals("https://proxy.example.com", updated.mediaGifProxyBaseUrl)
+        assertEquals(false, updated.mediaShowRecentEmojis)
+        assertEquals(setOf("callisto_lanka"), updated.mediaDisabledStickerPackIds)
     }
 }

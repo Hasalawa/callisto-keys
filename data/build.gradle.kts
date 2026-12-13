@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:ai"))
     implementation(project(":core:clipboard"))
     implementation(project(":core:language"))
+    implementation(project(":core:media"))
     implementation(project(":core:preferences"))
     implementation(project(":domain"))
     implementation(project(":keyboard:theme"))

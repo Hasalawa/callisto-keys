@@ -8,7 +8,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
 import android.os.PersistableBundle
+import android.os.SystemClock
 import androidx.room.Room
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -18,10 +20,20 @@ import com.callisto.keys.core.clipboard.datasource.ClipboardReadResult
 import com.callisto.keys.core.clipboard.model.ClipboardCategory
 import com.callisto.keys.core.clipboard.model.ClipboardItemType
 import com.callisto.keys.core.clipboard.model.SnippetCategory
+import com.callisto.keys.core.common.DefaultDispatcherProvider
 import com.callisto.keys.core.common.NoOpCallistoLogger
+import com.callisto.keys.core.media.cache.MediaCacheManager
+import com.callisto.keys.core.media.insertion.MediaContentInserter
+import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
+import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
 import com.callisto.keys.data.local.CallistoDatabase
 import com.callisto.keys.data.local.ClipboardItemEntity
+import com.callisto.keys.data.local.EmojiUsageEntity
+import com.callisto.keys.data.local.GifItemEntity
+import com.callisto.keys.data.local.ImportedStickerEntity
+import com.callisto.keys.data.local.StickerUsageEntity
 import com.callisto.keys.data.local.TextSnippetEntity
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -139,12 +151,13 @@ class CallistoDatabaseMigrationTest {
         }
         v3Helper.writableDatabase.close()
 
-        // 2. Re-open with Room v4 and MIGRATION_3_4 (will throw if Room schema validation mismatches!)
+        // 2. Re-open with Room v5 and migrations v3 -> v4 -> v5
         val db = Room.databaseBuilder(context, CallistoDatabase::class.java, dbName)
             .addMigrations(
                 CallistoDatabase.MIGRATION_1_2,
                 CallistoDatabase.MIGRATION_2_3,
                 CallistoDatabase.MIGRATION_3_4,
+                CallistoDatabase.MIGRATION_4_5,
             )
             .build()
 
@@ -217,36 +230,134 @@ class CallistoDatabaseMigrationTest {
             assertEquals(1, snippets.size)
             assertEquals(1, snippets.first().usageCount)
             assertTrue(snippets.first().content.contains("\n"))
+
+            // Phase 8 Media DAOs (v5)
+            val emojiDao = db.emojiUsageDao()
+            emojiDao.upsert(
+                EmojiUsageEntity(
+                    baseUnicode = "👍",
+                    lastRenderedUnicode = "👍🏽",
+                    usageCount = 3,
+                    lastUsedAt = 4_000L,
+                    isFavorite = true,
+                ),
+            )
+            assertEquals(1, emojiDao.observeAll().first().size)
+
+            val gifDao = db.gifItemDao()
+            gifDao.upsert(
+                GifItemEntity(
+                    id = "g_test",
+                    providerId = "test",
+                    title = "Party",
+                    contentDescription = "Party GIF",
+                    previewUrl = "https://cdn.example.com/p_thumb.gif",
+                    mediaUrl = "https://cdn.example.com/p.gif",
+                    linkUrl = "https://cdn.example.com/p.gif",
+                    width = 240,
+                    height = 180,
+                    mimeType = "image/gif",
+                    attributionText = "Test",
+                    isFavorite = true,
+                    usageCount = 1,
+                    lastUsedAt = 4_500L,
+                ),
+            )
+            assertEquals(1, gifDao.observeRecent().first().size)
+
+            val stickerUsageDao = db.stickerUsageDao()
+            stickerUsageDao.upsert(
+                StickerUsageEntity(
+                    stickerId = "cg_ayubowan",
+                    usageCount = 2,
+                    lastUsedAt = 4_600L,
+                    isFavorite = true,
+                ),
+            )
+            assertEquals(1, stickerUsageDao.observeAll().first().size)
+
+            val importedDao = db.importedStickerDao()
+            importedDao.upsert(
+                ImportedStickerEntity(
+                    id = "custom_room_1",
+                    displayName = "Colombo",
+                    localFilePath = "/tmp/custom_room_1.png",
+                    mimeType = "image/png",
+                    fileSizeBytes = 1024L,
+                    createdAt = 5_000L,
+                ),
+            )
+            assertEquals(1, importedDao.observeAll().first().size)
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun androidClipboardDataSourceReadsPlainTextAndRespectsExtraIsSensitive() {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val dataSource = AndroidClipboardDataSource(context, NoOpCallistoLogger)
+    fun builtInStickerRendererAndFileProviderProduceValidConfinedContentUri() = runBlocking {
+        val dispatchers = DefaultDispatcherProvider()
+        val cacheManager = MediaCacheManager(context, dispatchers, NoOpCallistoLogger)
+        val renderer = OriginalStickerRenderer(context, cacheManager, dispatchers, NoOpCallistoLogger)
+        val inserter = MediaContentInserter(context, cacheManager, NoOpCallistoLogger)
 
-        // Write Sinhala + Emoji plain text via OS ClipboardManager
-        assertTrue(dataSource.writePlainText("CallistoTest", "ආයුබෝවන් 👋"))
-        val plainRes = dataSource.readPrimaryClip()
-        assertTrue("Expected Available clip but got $plainRes", plainRes is ClipboardReadResult.Available)
-        val available = plainRes as ClipboardReadResult.Available
-        assertEquals("ආයුබෝවන් 👋", available.clip.text)
-        assertFalse(available.clip.isSensitiveMetadata)
+        val sticker = BuiltInStickerCatalog.builtInPacks.first().stickers.first()
+        val pngFile = renderer.ensureStickerFile(sticker)
+        assertTrue("Expected sticker PNG file to exist", pngFile != null && pngFile.exists() && pngFile.length() > 100L)
+        val shareUri = inserter.buildShareUri(pngFile!!)
+        assertTrue(
+            "Expected FileProvider URI with authority ${inserter.fileProviderAuthority}, got $shareUri",
+            shareUri != null && shareUri.authority == inserter.fileProviderAuthority,
+        )
 
-        // Write sensitive clip using Android's EXTRA_IS_SENSITIVE flag
-        val sensitiveClip = ClipData.newPlainText("OTP", "948201").apply {
-            val flagKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ClipDescription.EXTRA_IS_SENSITIVE
-            } else {
-                "android.content.extra.IS_SENSITIVE"
-            }
-            description.extras = PersistableBundle().apply { putBoolean(flagKey, true) }
+        // Path traversal / unapproved directory must return null URI
+        val unapprovedFile = File(context.filesDir, "outside_media.png").apply {
+            writeBytes(byteArrayOf(1, 2, 3))
         }
-        manager.setPrimaryClip(sensitiveClip)
-        val sensitiveRes = dataSource.readPrimaryClip()
-        assertTrue(sensitiveRes is ClipboardReadResult.Available)
-        assertTrue((sensitiveRes as ClipboardReadResult.Available).clip.isSensitiveMetadata)
+        try {
+            assertEquals(null, inserter.buildShareUri(unapprovedFile))
+        } finally {
+            unapprovedFile.delete()
+        }
+    }
+
+    @Test
+    fun androidClipboardDataSourceReadsPlainTextAndRespectsExtraIsSensitive() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var focused = false
+            val deadline = SystemClock.uptimeMillis() + 3_000L
+            while (!focused && SystemClock.uptimeMillis() < deadline) {
+                scenario.onActivity { activity ->
+                    focused = activity.window?.decorView?.hasWindowFocus() == true
+                }
+                if (!focused) SystemClock.sleep(50L)
+            }
+
+            scenario.onActivity { activity ->
+                val manager = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val dataSource = AndroidClipboardDataSource(activity, NoOpCallistoLogger)
+
+                // Write Sinhala + Emoji plain text via OS ClipboardManager
+                assertTrue(dataSource.writePlainText("CallistoTest", "ආයුබෝවන් 👋"))
+                val plainRes = dataSource.readPrimaryClip()
+                assertTrue("Expected Available clip but got $plainRes", plainRes is ClipboardReadResult.Available)
+                val available = plainRes as ClipboardReadResult.Available
+                assertEquals("ආයුබෝවන් 👋", available.clip.text)
+                assertFalse(available.clip.isSensitiveMetadata)
+
+                // Write sensitive clip using Android's EXTRA_IS_SENSITIVE flag
+                val sensitiveClip = ClipData.newPlainText("OTP", "948201").apply {
+                    val flagKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ClipDescription.EXTRA_IS_SENSITIVE
+                    } else {
+                        "android.content.extra.IS_SENSITIVE"
+                    }
+                    description.extras = PersistableBundle().apply { putBoolean(flagKey, true) }
+                }
+                manager.setPrimaryClip(sensitiveClip)
+                val sensitiveRes = dataSource.readPrimaryClip()
+                assertTrue(sensitiveRes is ClipboardReadResult.Available)
+                assertTrue((sensitiveRes as ClipboardReadResult.Available).clip.isSensitiveMetadata)
+            }
+        }
     }
 }

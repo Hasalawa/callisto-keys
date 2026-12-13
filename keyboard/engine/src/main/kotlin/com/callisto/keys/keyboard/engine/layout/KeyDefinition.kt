@@ -24,6 +24,7 @@ enum class KeyIcon {
     CURSOR_RIGHT,
     MICROPHONE,
     CLIPBOARD,
+    EMOJI,
 }
 
 /**

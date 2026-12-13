@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
@@ -34,6 +37,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -51,7 +56,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.callisto.keys.core.media.model.Sticker
+import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.core.designsystem.CallistoSectionHeader
@@ -98,6 +107,14 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             viewModel.onGlobalBackgroundImagePicked(uri.toString())
+        }
+    }
+
+    val stickerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.onCustomStickerPicked(uri.toString())
         }
     }
 
@@ -171,6 +188,21 @@ fun SettingsScreen(
         onClipboardShowTimestampsToggled = viewModel::onClipboardShowTimestampsToggled,
         onClipboardShowPinnedFirstToggled = viewModel::onClipboardShowPinnedFirstToggled,
         onClearClipboardHistory = viewModel::onClearClipboardHistory,
+        onDefaultEmojiSkinToneSelected = viewModel::onDefaultEmojiSkinToneSelected,
+        onMediaShowRecentEmojisToggled = viewModel::onMediaShowRecentEmojisToggled,
+        onClearRecentEmojis = viewModel::onClearRecentEmojis,
+        onMediaGifSearchToggled = viewModel::onMediaGifSearchToggled,
+        onMediaGifProviderSelected = viewModel::onMediaGifProviderSelected,
+        onMediaGifProxyBaseUrlSaved = viewModel::onMediaGifProxyBaseUrlSaved,
+        onClearGifCache = viewModel::onClearGifCache,
+        onToggleStickerPackEnabled = viewModel::onToggleStickerPackEnabled,
+        onPickCustomSticker = {
+            stickerPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+        onRemoveCustomSticker = viewModel::onRemoveCustomSticker,
+        onClearRecentStickers = viewModel::onClearRecentStickers,
         onRestoreAllDefaults = viewModel::onRestoreAllDefaults,
         onDismissMessage = viewModel::clearError,
     )
@@ -239,6 +271,17 @@ internal fun SettingsContent(
     onClipboardShowTimestampsToggled: (Boolean) -> Unit,
     onClipboardShowPinnedFirstToggled: (Boolean) -> Unit,
     onClearClipboardHistory: (Boolean) -> Unit,
+    onDefaultEmojiSkinToneSelected: (EmojiSkinTonePreference) -> Unit,
+    onMediaShowRecentEmojisToggled: (Boolean) -> Unit,
+    onClearRecentEmojis: () -> Unit,
+    onMediaGifSearchToggled: (Boolean) -> Unit,
+    onMediaGifProviderSelected: (GifProviderOption) -> Unit,
+    onMediaGifProxyBaseUrlSaved: (String) -> Unit,
+    onClearGifCache: () -> Unit,
+    onToggleStickerPackEnabled: (String, Boolean) -> Unit,
+    onPickCustomSticker: () -> Unit,
+    onRemoveCustomSticker: (Sticker) -> Unit,
+    onClearRecentStickers: () -> Unit,
     onRestoreAllDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
@@ -257,6 +300,8 @@ internal fun SettingsContent(
         uiState.selectedCategory == SettingsCategory.VOICE
     val showClipboard = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.CLIPBOARD
+    val showMedia = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.MEDIA
     val showLanguages = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.LANGUAGES
     val showPersonalization = uiState.selectedCategory == SettingsCategory.ALL ||
@@ -295,12 +340,29 @@ internal fun SettingsContent(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-        CallistoSegmentedControl(
-            options = SettingsCategory.entries,
-            selected = uiState.selectedCategory,
-            labelProvider = { it.displayName },
-            onSelect = onCategorySelected,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsCategory.entries.forEach { category ->
+                val selected = uiState.selectedCategory == category
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) palette.accent.copy(alpha = 0.18f) else palette.surfaceElevated,
+                    border = BorderStroke(1.dp, if (selected) palette.accent else palette.borderSubtle),
+                    modifier = Modifier.clickable { onCategorySelected(category) },
+                ) {
+                    Text(
+                        text = category.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) palette.accent else palette.textPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
 
         if (uiState.isLoading) {
             Box(
@@ -886,6 +948,198 @@ internal fun SettingsContent(
             }
         }
 
+        if (showMedia) {
+            var proxyUrlDraft by remember(uiState.preferences.mediaGifProxyBaseUrl) {
+                mutableStateOf(uiState.preferences.mediaGifProxyBaseUrl)
+            }
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "EMOJI, GIF & STICKERS",
+                    subtitle = "Configure Unicode skin tone, opt-in GIF discovery, and offline sticker packs",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = "Default Emoji Skin Tone",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EmojiSkinTonePreference.entries.forEach { tone ->
+                        val selected = uiState.preferences.defaultEmojiSkinTone == tone
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) palette.accent.copy(alpha = 0.18f) else palette.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) palette.accent else palette.borderSubtle),
+                            modifier = Modifier.clickable { onDefaultEmojiSkinToneSelected(tone) },
+                        ) {
+                            Text(
+                                text = "${tone.swatch} ${tone.displayName}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) palette.accent else palette.textPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Show recently used emojis",
+                    subtitle = "Track frequently inserted emojis in the 🕒 Frequently Used category",
+                    checked = uiState.preferences.mediaShowRecentEmojis,
+                    onCheckedChange = onMediaShowRecentEmojisToggled,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoButton(
+                    text = "Clear Recent Emojis",
+                    onClick = onClearRecentEmojis,
+                    primary = false,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                CallistoSwitch(
+                    title = "Enable GIF search & previews",
+                    subtitle = "Network requests run only when you actively open GIF search or select a category",
+                    checked = uiState.preferences.mediaGifSearchEnabled,
+                    onCheckedChange = onMediaGifSearchToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "GIF Search Provider",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                GifProviderOption.entries.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onMediaGifProviderSelected(option) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = uiState.preferences.mediaGifProvider == option,
+                            onClick = { onMediaGifProviderSelected(option) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.textSecondary,
+                            ),
+                        )
+                        Text(
+                            text = option.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary,
+                        )
+                    }
+                }
+
+                if (uiState.preferences.mediaGifProvider == GifProviderOption.CUSTOM_PROXY) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = proxyUrlDraft,
+                        onValueChange = { proxyUrlDraft = it },
+                        label = { Text("HTTPS Proxy Base URL") },
+                        placeholder = { Text("https://your-gif-proxy.example.com") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.borderSubtle,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CallistoButton(
+                        text = "Save Proxy Endpoint",
+                        onClick = { onMediaGifProxyBaseUrlSaved(proxyUrlDraft) },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoButton(
+                    text = "Clear GIF Cache",
+                    onClick = onClearGifCache,
+                    primary = false,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Callisto Keys stores zero GIF API keys inside the APK. Tenor/GIPHY providers stay safely inactive unless backed by a secure developer proxy or key configuration, while Emoji & Stickers work 100% offline.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Sticker Packs",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                uiState.stickerPacks.forEach { pack ->
+                    CallistoSwitch(
+                        title = "${pack.badgeEmoji} ${pack.name}",
+                        subtitle = "${pack.description} (${pack.stickers.size} stickers)",
+                        checked = pack.isEnabled,
+                        onCheckedChange = { enabled -> onToggleStickerPackEnabled(pack.id, enabled) },
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSettingsItem(
+                    title = "Import Custom Sticker",
+                    subtitle = "Choose any image via Android Photo Picker (stored privately, max 1 MB PNG)",
+                    leadingIcon = Icons.Outlined.EmojiEmotions,
+                    trailingBadge = "Import",
+                    onClick = onPickCustomSticker,
+                )
+
+                val customPack = uiState.stickerPacks.firstOrNull {
+                    it.id == BuiltInStickerCatalog.CUSTOM_PACK_ID
+                }
+                if (customPack != null && customPack.stickers.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    customPack.stickers.forEach { customSticker ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "🖼️ ${customSticker.displayName}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = { onRemoveCustomSticker(customSticker) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = "Remove ${customSticker.displayName}",
+                                    tint = palette.warning,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoButton(
+                    text = "Clear Recent Stickers",
+                    onClick = onClearRecentStickers,
+                    primary = false,
+                )
+            }
+        }
+
         if (showLanguages) {
             CallistoSurfaceCard {
                 CallistoSectionHeader(
@@ -1027,7 +1281,7 @@ internal fun SettingsContent(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "All preferences, themes, and imported background images stay local in private app storage. Callisto Keys collects zero keystroke analytics and never requests storage or internet permissions.",
+                    text = "All preferences, themes, clipboard items, and imported stickers stay local in private app storage. Callisto Keys collects zero keystroke analytics; network access is strictly opt-in for optional AI or GIF search.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
                 )

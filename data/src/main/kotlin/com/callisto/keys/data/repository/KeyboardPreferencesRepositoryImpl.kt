@@ -7,7 +7,9 @@ import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
@@ -253,6 +255,24 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit> =
         runSafe("clipboard_show_pinned_first") { dataSource.setClipboardShowPinnedFirst(showPinnedFirst) }
+
+    override suspend fun setDefaultEmojiSkinTone(skinTone: EmojiSkinTonePreference): AppResult<Unit> =
+        runSafe("default_emoji_skin_tone") { dataSource.setDefaultEmojiSkinTone(skinTone) }
+
+    override suspend fun setMediaGifSearchEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("media_gif_search_enabled") { dataSource.setMediaGifSearchEnabled(enabled) }
+
+    override suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit> =
+        runSafe("media_gif_provider") { dataSource.setMediaGifProvider(provider) }
+
+    override suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit> =
+        runSafe("media_gif_proxy_base_url") { dataSource.setMediaGifProxyBaseUrl(url) }
+
+    override suspend fun setMediaShowRecentEmojis(show: Boolean): AppResult<Unit> =
+        runSafe("media_show_recent_emojis") { dataSource.setMediaShowRecentEmojis(show) }
+
+    override suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit> =
+        runSafe("media_disabled_sticker_pack_ids") { dataSource.setMediaDisabledStickerPackIds(packIds) }
 
     private suspend inline fun runSafe(
         settingName: String,

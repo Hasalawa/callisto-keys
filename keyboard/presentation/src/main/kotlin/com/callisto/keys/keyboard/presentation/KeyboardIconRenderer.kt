@@ -55,6 +55,7 @@ class KeyboardIconRenderer {
             KeyIcon.CURSOR_RIGHT -> drawChevron(canvas, centerX, centerY, half, left = false)
             KeyIcon.MICROPHONE -> drawMicrophone(canvas, centerX, centerY, half)
             KeyIcon.CLIPBOARD -> drawClipboard(canvas, centerX, centerY, half)
+            KeyIcon.EMOJI -> drawEmoji(canvas, centerX, centerY, half)
         }
     }
 
@@ -230,5 +231,18 @@ class KeyboardIconRenderer {
         val lineW = h * 0.42f
         canvas.drawLine(cx - lineW, cy - h * 0.06f, cx + lineW, cy - h * 0.06f, strokePaint)
         canvas.drawLine(cx - lineW, cy + h * 0.34f, cx + lineW * 0.65f, cy + h * 0.34f, strokePaint)
+    }
+
+    private fun drawEmoji(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val radius = h * 0.84f
+        canvas.drawCircle(cx, cy, radius, strokePaint)
+        val eyeOffsetX = h * 0.30f
+        val eyeY = cy - h * 0.22f
+        canvas.drawCircle(cx - eyeOffsetX, eyeY, h * 0.11f, fillPaint)
+        canvas.drawCircle(cx + eyeOffsetX, eyeY, h * 0.11f, fillPaint)
+
+        val smileR = h * 0.46f
+        rect.set(cx - smileR, cy - smileR * 0.4f, cx + smileR, cy + smileR * 0.95f)
+        canvas.drawArc(rect, 18f, 144f, false, strokePaint)
     }
 }

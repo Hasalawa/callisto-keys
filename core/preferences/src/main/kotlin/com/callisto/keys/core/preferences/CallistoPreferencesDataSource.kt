@@ -11,12 +11,15 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
@@ -102,6 +105,12 @@ object CallistoPreferenceKeys {
     val CLIPBOARD_VIEW_DENSITY = stringPreferencesKey("clipboard_view_density")
     val CLIPBOARD_SHOW_TIMESTAMPS = booleanPreferencesKey("clipboard_show_timestamps")
     val CLIPBOARD_SHOW_PINNED_FIRST = booleanPreferencesKey("clipboard_show_pinned_first")
+    val DEFAULT_EMOJI_SKIN_TONE = stringPreferencesKey("default_emoji_skin_tone")
+    val MEDIA_GIF_SEARCH_ENABLED = booleanPreferencesKey("media_gif_search_enabled")
+    val MEDIA_GIF_PROVIDER = stringPreferencesKey("media_gif_provider")
+    val MEDIA_GIF_PROXY_BASE_URL = stringPreferencesKey("media_gif_proxy_base_url")
+    val MEDIA_SHOW_RECENT_EMOJIS = booleanPreferencesKey("media_show_recent_emojis")
+    val MEDIA_DISABLED_STICKER_PACK_IDS = stringSetPreferencesKey("media_disabled_sticker_pack_ids")
 }
 
 /**
@@ -207,6 +216,17 @@ class CallistoPreferencesDataSource @Inject constructor(
                 ),
                 clipboardShowTimestamps = prefs[CallistoPreferenceKeys.CLIPBOARD_SHOW_TIMESTAMPS] ?: true,
                 clipboardShowPinnedFirst = prefs[CallistoPreferenceKeys.CLIPBOARD_SHOW_PINNED_FIRST] ?: true,
+                defaultEmojiSkinTone = EmojiSkinTonePreference.fromName(
+                    prefs[CallistoPreferenceKeys.DEFAULT_EMOJI_SKIN_TONE],
+                ),
+                mediaGifSearchEnabled = prefs[CallistoPreferenceKeys.MEDIA_GIF_SEARCH_ENABLED] ?: true,
+                mediaGifProvider = GifProviderOption.fromName(
+                    prefs[CallistoPreferenceKeys.MEDIA_GIF_PROVIDER],
+                ),
+                mediaGifProxyBaseUrl = prefs[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] ?: "",
+                mediaShowRecentEmojis = prefs[CallistoPreferenceKeys.MEDIA_SHOW_RECENT_EMOJIS] ?: true,
+                mediaDisabledStickerPackIds =
+                    prefs[CallistoPreferenceKeys.MEDIA_DISABLED_STICKER_PACK_IDS] ?: emptySet(),
             )
         }
 
@@ -489,6 +509,30 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.CLIPBOARD_SHOW_PINNED_FIRST] = showPinnedFirst }
+    }
+
+    suspend fun setDefaultEmojiSkinTone(skinTone: EmojiSkinTonePreference) {
+        dataStore.edit { it[CallistoPreferenceKeys.DEFAULT_EMOJI_SKIN_TONE] = skinTone.name }
+    }
+
+    suspend fun setMediaGifSearchEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_SEARCH_ENABLED] = enabled }
+    }
+
+    suspend fun setMediaGifProvider(provider: GifProviderOption) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_PROVIDER] = provider.name }
+    }
+
+    suspend fun setMediaGifProxyBaseUrl(url: String) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] = url.trim() }
+    }
+
+    suspend fun setMediaShowRecentEmojis(show: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_SHOW_RECENT_EMOJIS] = show }
+    }
+
+    suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_DISABLED_STICKER_PACK_IDS] = packIds }
     }
 }
 

@@ -24,6 +24,8 @@ import com.callisto.keys.core.clipboard.model.ClipboardState
 import com.callisto.keys.core.clipboard.model.ClipboardTab
 import com.callisto.keys.core.clipboard.model.TextSnippet
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
+import com.callisto.keys.core.media.model.EmojiItem
+import com.callisto.keys.core.media.model.MediaPanelState
 import com.callisto.keys.core.language.model.WordCandidate
 import com.callisto.keys.core.voice.error.VoiceErrorCode
 import com.callisto.keys.core.voice.state.VoiceInputState
@@ -58,6 +60,10 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     var onClipboardSearchClearClick: (() -> Unit)? = null
     var onClipboardSearchQuickPasteClick: ((ClipboardItem) -> Unit)? = null
     var onClipboardSearchQuickSnippetClick: ((TextSnippet) -> Unit)? = null
+    var onMediaToggleClick: (() -> Unit)? = null
+    var onMediaSearchDoneClick: (() -> Unit)? = null
+    var onMediaSearchClearClick: (() -> Unit)? = null
+    var onMediaSearchQuickEmojiClick: ((EmojiItem) -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val density = resources.displayMetrics.density
@@ -154,6 +160,29 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private var clipClearPill: ToolbarPillView? = null
     private var clipboardSearchAttached: Boolean = false
 
+    private val mediaSearchScrollView by lazy(LazyThreadSafetyMode.NONE) {
+        HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            visibility = INVISIBLE
+        }
+    }
+    private val mediaSearchContainer by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+    private var mediaQueryPill: ToolbarPillView? = null
+    private var mediaDonePill: ToolbarPillView? = null
+    private var mediaQuickMatchPills: List<ToolbarPillView>? = null
+    private var mediaClearPill: ToolbarPillView? = null
+    private var mediaSearchAttached: Boolean = false
+
+    private val mediaButton = ToolbarMediaButton(context, iconRenderer)
+    val mediaButtonView: View
+        get() = mediaButton
+
     private val clipboardButton = ToolbarClipboardButton(context, iconRenderer)
     val clipboardButtonView: View
         get() = clipboardButton
@@ -198,6 +227,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private var renderedClipboardPanelOpen: Boolean = false
     private var renderedClipboardSearchActive: Boolean = false
     private var renderedClipboardState: ClipboardState = ClipboardState()
+    private var renderedMediaPanelOpen: Boolean = false
+    private var renderedMediaSearchActive: Boolean = false
+    private var renderedMediaState: MediaPanelState = MediaPanelState()
 
     init {
         orientation = HORIZONTAL
@@ -230,7 +262,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             modeSwitcherContainer.addView(this)
         }
 
-        val globeWidth = (48f * density).toInt()
+        val globeWidth = (44f * density).toInt()
         addView(globeButton, LayoutParams(globeWidth, LayoutParams.MATCH_PARENT))
         statusLabelView.visibility = INVISIBLE
         centerSlot.addView(
@@ -249,8 +281,12 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         )
         addView(centerSlot, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
-        val buttonWidth = (38f * density).toInt()
-        val actionBtnWidth = (36f * density).toInt()
+        val buttonWidth = (34f * density).toInt()
+        val actionBtnWidth = (34f * density).toInt()
+        mediaButton.setOnClickListener {
+            triggerHaptic()
+            onMediaToggleClick?.invoke()
+        }
         clipboardButton.setOnClickListener {
             triggerHaptic()
             onClipboardToggleClick?.invoke()
@@ -268,6 +304,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             onCursorMoveClick?.invoke(CursorDirection.RIGHT)
         }
 
+        addView(mediaButton, LayoutParams(actionBtnWidth, LayoutParams.MATCH_PARENT))
         addView(clipboardButton, LayoutParams(actionBtnWidth, LayoutParams.MATCH_PARENT))
         addView(micButton, LayoutParams(actionBtnWidth, LayoutParams.MATCH_PARENT))
         addView(cursorLeftButton, LayoutParams(buttonWidth, LayoutParams.MATCH_PARENT))
@@ -508,6 +545,65 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         clipboardSearchAttached = true
     }
 
+    private fun ensureMediaSearchBar() {
+        if (mediaSearchAttached) return
+        val pillHeight = (28f * density).toInt()
+        val gap = (5f * density).toInt()
+        val queryPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+            tokens?.let { applyTokens(it) }
+            setOnClickListener {
+                triggerHaptic()
+                onMediaSearchDoneClick?.invoke()
+            }
+            mediaSearchContainer.addView(this)
+        }
+        val donePill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+            tokens?.let { applyTokens(it) }
+            setOnClickListener {
+                triggerHaptic()
+                onMediaSearchDoneClick?.invoke()
+            }
+            mediaSearchContainer.addView(this)
+        }
+        val matches = List(4) {
+            ToolbarPillView(context).apply {
+                visibility = GONE
+                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+                tokens?.let { applyTokens(it) }
+                mediaSearchContainer.addView(this)
+            }
+        }
+        val clearPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight)
+            tokens?.let { applyTokens(it) }
+            bind(text = "×", active = false, accessibility = "Cancel media search")
+            setOnClickListener {
+                triggerHaptic()
+                onMediaSearchClearClick?.invoke()
+            }
+            mediaSearchContainer.addView(this)
+        }
+        mediaQueryPill = queryPill
+        mediaDonePill = donePill
+        mediaQuickMatchPills = matches
+        mediaClearPill = clearPill
+
+        mediaSearchScrollView.addView(
+            mediaSearchContainer,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        centerSlot.addView(
+            mediaSearchScrollView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        mediaSearchAttached = true
+    }
+
     fun setHapticEnabled(enabled: Boolean) {
         hapticEnabled = enabled
     }
@@ -539,6 +635,11 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             clipDonePill?.applyTokens(visualTokens)
             clipQuickMatchPills?.forEach { it.applyTokens(visualTokens) }
             clipClearPill?.applyTokens(visualTokens)
+            mediaQueryPill?.applyTokens(visualTokens)
+            mediaDonePill?.applyTokens(visualTokens)
+            mediaQuickMatchPills?.forEach { it.applyTokens(visualTokens) }
+            mediaClearPill?.applyTokens(visualTokens)
+            mediaButton.applyTokens(visualTokens)
             clipboardButton.applyTokens(visualTokens)
             micButton.applyTokens(visualTokens)
             cursorLeftButton.applyTokens(visualTokens)
@@ -564,6 +665,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         voiceTypingEnabled: Boolean = renderedVoiceTypingEnabled,
         voiceSnapshot: VoiceSessionSnapshot = renderedVoiceSnapshot,
         clipboardState: ClipboardState = renderedClipboardState,
+        mediaState: MediaPanelState = renderedMediaState,
     ) {
         val visibleCandidates = if (!sensitive && !cursorControlActive && suggestionsEnabled) {
             candidates.take(5)
@@ -580,7 +682,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             voiceSnapshot.state != VoiceInputState.STOPPED
         val showClipSearch = !sensitive && !cursorControlActive && !showVoice &&
             clipboardState.isPanelOpen && clipboardState.isSearchActive
-        val showAssist = !sensitive && !cursorControlActive && !showVoice && !showClipSearch &&
+        val showMediaSearch = !sensitive && !cursorControlActive && !showVoice && !showClipSearch &&
+            mediaState.isPanelOpen && mediaState.isSearchActive
+        val showAssist = !sensitive && !cursorControlActive && !showVoice && !showClipSearch && !showMediaSearch &&
             sentenceAssistEnabled && sentenceAssistVisible
 
         if (
@@ -601,7 +705,10 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             renderedVoiceSnapshot == voiceSnapshot &&
             renderedClipboardPanelOpen == clipboardState.isPanelOpen &&
             renderedClipboardSearchActive == showClipSearch &&
-            (!showClipSearch || renderedClipboardState == clipboardState)
+            (!showClipSearch || renderedClipboardState == clipboardState) &&
+            renderedMediaPanelOpen == mediaState.isPanelOpen &&
+            renderedMediaSearchActive == showMediaSearch &&
+            (!showMediaSearch || renderedMediaState == mediaState)
         ) {
             return
         }
@@ -624,7 +731,12 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         renderedClipboardPanelOpen = clipboardState.isPanelOpen
         renderedClipboardSearchActive = showClipSearch
         renderedClipboardState = clipboardState
+        renderedMediaPanelOpen = mediaState.isPanelOpen
+        renderedMediaSearchActive = showMediaSearch
+        renderedMediaState = mediaState
 
+        mediaButton.visibility = if (!sensitive && !cursorControlActive) VISIBLE else INVISIBLE
+        mediaButton.setActive(mediaState.isPanelOpen)
         clipboardButton.visibility = if (!sensitive && !cursorControlActive) VISIBLE else INVISIBLE
         clipboardButton.setActive(clipboardState.isPanelOpen)
         micButton.visibility = if (!sensitive && !cursorControlActive && voiceTypingEnabled) VISIBLE else INVISIBLE
@@ -646,6 +758,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (clipboardSearchAttached) {
                     clipboardSearchScrollView.visibility = INVISIBLE
                 }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
+                }
                 statusLabelView.visibility = VISIBLE
                 statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
             }
@@ -661,6 +776,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 }
                 if (clipboardSearchAttached) {
                     clipboardSearchScrollView.visibility = INVISIBLE
+                }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(voiceSnapshot.activeLanguage.shortLabel)
@@ -681,11 +799,36 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (voiceBarAttached) {
                     voiceBarScrollView.visibility = INVISIBLE
                 }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
+                }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(languageMode.compactLabel)
                 ensureClipboardSearchBar()
                 clipboardSearchScrollView.visibility = VISIBLE
                 bindClipboardSearchBar(clipboardState)
+            }
+
+            showMediaSearch -> {
+                statusLabelView.visibility = INVISIBLE
+                modeSwitcherContainer.visibility = INVISIBLE
+                if (candidateContainerAttached) {
+                    candidateScrollView.visibility = INVISIBLE
+                }
+                if (sentenceAssistAttached) {
+                    sentenceAssistScrollView.visibility = INVISIBLE
+                }
+                if (voiceBarAttached) {
+                    voiceBarScrollView.visibility = INVISIBLE
+                }
+                if (clipboardSearchAttached) {
+                    clipboardSearchScrollView.visibility = INVISIBLE
+                }
+                globeButton.visibility = VISIBLE
+                globeButton.setBadgeLabel(languageMode.compactLabel)
+                ensureMediaSearchBar()
+                mediaSearchScrollView.visibility = VISIBLE
+                bindMediaSearchBar(mediaState)
             }
 
             showAssist -> {
@@ -699,6 +842,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 }
                 if (clipboardSearchAttached) {
                     clipboardSearchScrollView.visibility = INVISIBLE
+                }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel("✦")
@@ -753,6 +899,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 }
                 if (clipboardSearchAttached) {
                     clipboardSearchScrollView.visibility = INVISIBLE
+                }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(
@@ -828,6 +977,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (clipboardSearchAttached) {
                     clipboardSearchScrollView.visibility = INVISIBLE
                 }
+                if (mediaSearchAttached) {
+                    mediaSearchScrollView.visibility = INVISIBLE
+                }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(if (isAiLoading) "✦" else null)
                 modeSwitcherContainer.visibility = VISIBLE
@@ -852,6 +1004,8 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             cursorControlActive -> "Cursor control mode active"
             sensitive -> "Secure password input mode"
             showVoice -> "Voice typing ${voiceSnapshot.state.name.lowercase()}"
+            showClipSearch -> "Clipboard search open"
+            showMediaSearch -> "Media search open"
             showAssist -> "Sentence assistant open"
             else -> "Callisto Keys toolbar · ${languageMode.displayName}"
         }
@@ -903,7 +1057,94 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             voiceTypingEnabled = renderedVoiceTypingEnabled,
             voiceSnapshot = renderedVoiceSnapshot,
             clipboardState = clipboardState,
+            mediaState = renderedMediaState,
         )
+    }
+
+    fun renderMediaState(mediaState: MediaPanelState, sensitive: Boolean) {
+        renderState(
+            sensitive = sensitive,
+            cursorControlActive = renderedCursorControl ?: false,
+            languageMode = renderedLanguageMode ?: LanguageMode.ENGLISH,
+            phoneticEnabled = renderedPhoneticEnabled ?: true,
+            candidates = renderedCandidates,
+            suggestionsEnabled = renderedSuggestionsEnabled ?: true,
+            smartSuggestions = renderedSmartSuggestions,
+            isAiLoading = renderedAiLoading,
+            hasSelection = renderedHasSelection,
+            sentenceAssistEnabled = renderedSentenceAssistEnabled,
+            sentenceAssistVisible = renderedSentenceAssistVisible,
+            sentenceAssistStyle = renderedSentenceAssistStyle,
+            sentenceAssistSuggestions = renderedSentenceAssistSuggestions,
+            voiceTypingEnabled = renderedVoiceTypingEnabled,
+            voiceSnapshot = renderedVoiceSnapshot,
+            clipboardState = renderedClipboardState,
+            mediaState = mediaState,
+        )
+    }
+
+    private fun bindMediaSearchBar(state: MediaPanelState) {
+        val label = when (state.activeTab) {
+            com.callisto.keys.core.media.model.MediaPanelTab.EMOJI ->
+                if (state.searchQuery.isEmpty()) "🔍 Search emojis..." else "🔍 ${state.searchQuery}"
+            com.callisto.keys.core.media.model.MediaPanelTab.GIF ->
+                if (state.gifQuery.isEmpty()) "🔍 Search GIFs..." else "🔍 ${state.gifQuery}"
+            com.callisto.keys.core.media.model.MediaPanelTab.STICKERS ->
+                if (state.searchQuery.isEmpty()) "🔍 Search stickers..." else "🔍 ${state.searchQuery}"
+        }
+        mediaQueryPill?.bind(
+            text = label,
+            active = false,
+            accessibility = "Media search query",
+        )
+        val count = when (state.activeTab) {
+            com.callisto.keys.core.media.model.MediaPanelTab.EMOJI -> state.emojis.size
+            com.callisto.keys.core.media.model.MediaPanelTab.GIF -> state.gifResults.size
+            com.callisto.keys.core.media.model.MediaPanelTab.STICKERS -> {
+                val query = state.searchQuery.trim()
+                val allEnabled = state.stickerPacks.filter { it.isEnabled }.flatMap { it.stickers }
+                if (query.isEmpty()) {
+                    allEnabled.size
+                } else {
+                    allEnabled.count {
+                        it.displayName.contains(query, ignoreCase = true) ||
+                            it.subtitle.contains(query, ignoreCase = true)
+                    }
+                }
+            }
+        }
+        mediaDonePill?.bind(
+            text = "Done ($count)",
+            active = true,
+            accessibility = "View $count results",
+        )
+        val quickPills = mediaQuickMatchPills.orEmpty()
+        if (state.activeTab == com.callisto.keys.core.media.model.MediaPanelTab.EMOJI) {
+            quickPills.forEachIndexed { idx, pill ->
+                val emoji = state.emojis.getOrNull(idx)
+                if (emoji == null) {
+                    pill.visibility = GONE
+                    pill.setOnClickListener(null)
+                } else {
+                    pill.visibility = VISIBLE
+                    pill.bind(
+                        text = emoji.unicode,
+                        active = false,
+                        accessibility = "Insert ${emoji.name}",
+                    )
+                    pill.setOnClickListener {
+                        triggerHaptic()
+                        onMediaSearchQuickEmojiClick?.invoke(emoji)
+                    }
+                }
+            }
+        } else {
+            quickPills.forEach { pill ->
+                pill.visibility = GONE
+                pill.setOnClickListener(null)
+            }
+        }
+        mediaSearchScrollView.scrollTo(0, 0)
     }
 
     private fun bindClipboardSearchBar(state: ClipboardState) {
@@ -1560,6 +1801,78 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 centerX = pillRect.centerX(),
                 centerY = pillRect.centerY(),
                 iconSize = 14f * density,
+                colorArgb = if (active) 0xFFFFFFFF.toInt() else visualTokens.primaryTextArgb,
+                strokeWidthPx = 1.5f * density,
+            )
+        }
+    }
+
+    private class ToolbarMediaButton(
+        context: Context,
+        private val iconRenderer: KeyboardIconRenderer,
+    ) : View(context) {
+        private var tokens: KeyboardVisualTokens? = null
+        private var active: Boolean = false
+        private val density = resources.displayMetrics.density
+        private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val pillRect = RectF()
+
+        init {
+            isClickable = true
+            isFocusable = false
+            contentDescription = "Open emoji, GIF, and sticker panel"
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            ViewCompat.setAccessibilityDelegate(
+                this,
+                object : AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(
+                        host: View,
+                        info: AccessibilityNodeInfoCompat,
+                    ) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = Button::class.java.name
+                        info.isSelected = active
+                    }
+                },
+            )
+        }
+
+        fun applyTokens(visualTokens: KeyboardVisualTokens) {
+            tokens = visualTokens
+            invalidate()
+        }
+
+        fun setActive(isOpen: Boolean) {
+            if (active != isOpen) {
+                active = isOpen
+                contentDescription = if (isOpen) {
+                    "Close emoji, GIF, and sticker panel"
+                } else {
+                    "Open emoji, GIF, and sticker panel"
+                }
+                invalidate()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val visualTokens = tokens ?: return
+            val padX = 4f * density
+            val padY = 5f * density
+            pillRect.set(padX, padY, width - padX, height - padY)
+            pillPaint.color = when {
+                isPressed -> visualTokens.pressedKeyArgb
+                active -> visualTokens.accentArgb
+                else -> visualTokens.functionalKeyArgb
+            }
+            val r = 6f * density
+            canvas.drawRoundRect(pillRect, r, r, pillPaint)
+
+            iconRenderer.drawIcon(
+                canvas = canvas,
+                icon = KeyIcon.EMOJI,
+                centerX = pillRect.centerX(),
+                centerY = pillRect.centerY(),
+                iconSize = 14.5f * density,
                 colorArgb = if (active) 0xFFFFFFFF.toInt() else visualTokens.primaryTextArgb,
                 strokeWidthPx = 1.5f * density,
             )

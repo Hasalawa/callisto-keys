@@ -6,7 +6,9 @@ import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.ImeActivationState
 import com.callisto.keys.domain.model.KeyShapePreset
@@ -267,6 +269,24 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit> =
         mutate { it.copy(clipboardShowPinnedFirst = showPinnedFirst) }
+
+    override suspend fun setDefaultEmojiSkinTone(skinTone: EmojiSkinTonePreference): AppResult<Unit> =
+        mutate { it.copy(defaultEmojiSkinTone = skinTone) }
+
+    override suspend fun setMediaGifSearchEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(mediaGifSearchEnabled = enabled) }
+
+    override suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit> =
+        mutate { it.copy(mediaGifProvider = provider) }
+
+    override suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit> =
+        mutate { it.copy(mediaGifProxyBaseUrl = url.trim()) }
+
+    override suspend fun setMediaShowRecentEmojis(show: Boolean): AppResult<Unit> =
+        mutate { it.copy(mediaShowRecentEmojis = show) }
+
+    override suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit> =
+        mutate { it.copy(mediaDisabledStickerPackIds = packIds) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

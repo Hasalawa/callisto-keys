@@ -1,6 +1,7 @@
 package com.callisto.keys.keyboard.presentation
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.Gravity
@@ -14,7 +15,14 @@ import com.callisto.keys.core.clipboard.model.ClipboardState
 import com.callisto.keys.core.clipboard.model.ClipboardTab
 import com.callisto.keys.core.clipboard.model.TextSnippet
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
+import com.callisto.keys.core.media.model.EmojiCategory
+import com.callisto.keys.core.media.model.EmojiItem
+import com.callisto.keys.core.media.model.GifItem
+import com.callisto.keys.core.media.model.MediaPanelState
+import com.callisto.keys.core.media.model.MediaPanelTab
+import com.callisto.keys.core.media.model.Sticker
 import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -176,6 +184,130 @@ class CallistoKeyboardView @JvmOverloads constructor(
         get() = clipboardPanelView.onUndoDeleteClick
         set(value) { clipboardPanelView.onUndoDeleteClick = value }
 
+    var onMediaToggleClick: (() -> Unit)?
+        get() = toolbarView.onMediaToggleClick
+        set(value) { toolbarView.onMediaToggleClick = value }
+
+    var onMediaSearchDoneClick: (() -> Unit)?
+        get() = toolbarView.onMediaSearchDoneClick
+        set(value) { toolbarView.onMediaSearchDoneClick = value }
+
+    var onMediaSearchClearClick: (() -> Unit)?
+        get() = toolbarView.onMediaSearchClearClick
+        set(value) { toolbarView.onMediaSearchClearClick = value }
+
+    var onMediaSearchQuickEmojiClick: ((EmojiItem) -> Unit)?
+        get() = toolbarView.onMediaSearchQuickEmojiClick
+        set(value) { toolbarView.onMediaSearchQuickEmojiClick = value }
+
+    var onMediaTabSelected: ((MediaPanelTab) -> Unit)?
+        get() = mediaPanelView.onTabSelected
+        set(value) { mediaPanelView.onTabSelected = value }
+
+    var onMediaSearchToggleClick: (() -> Unit)?
+        get() = mediaPanelView.onSearchToggleClick
+        set(value) { mediaPanelView.onSearchToggleClick = value }
+
+    var onMediaBackspaceClick: (() -> Unit)?
+        get() = mediaPanelView.onBackspaceClick
+        set(value) { mediaPanelView.onBackspaceClick = value }
+
+    var onMediaCloseClick: (() -> Unit)?
+        get() = mediaPanelView.onCloseClick
+        set(value) { mediaPanelView.onCloseClick = value }
+
+    var onMediaEmojiCategorySelected: ((EmojiCategory) -> Unit)?
+        get() = mediaPanelView.onEmojiCategorySelected
+        set(value) { mediaPanelView.onEmojiCategorySelected = value }
+
+    var onMediaSkinToneSelected: ((EmojiSkinTonePreference) -> Unit)?
+        get() = mediaPanelView.onSkinToneSelected
+        set(value) { mediaPanelView.onSkinToneSelected = value }
+
+    var onMediaEmojiClick: ((EmojiItem) -> Unit)?
+        get() = mediaPanelView.onEmojiClick
+        set(value) { mediaPanelView.onEmojiClick = value }
+
+    var onMediaEmojiFavoriteToggleClick: ((EmojiItem) -> Unit)?
+        get() = mediaPanelView.onEmojiFavoriteToggleClick
+        set(value) { mediaPanelView.onEmojiFavoriteToggleClick = value }
+
+    var onMediaRemoveRecentEmojiClick: ((EmojiItem) -> Unit)?
+        get() = mediaPanelView.onRemoveRecentEmojiClick
+        set(value) { mediaPanelView.onRemoveRecentEmojiClick = value }
+
+    var onMediaClearRecentEmojisClick: (() -> Unit)?
+        get() = mediaPanelView.onClearRecentEmojisClick
+        set(value) { mediaPanelView.onClearRecentEmojisClick = value }
+
+    var onMediaGifCategoryClick: ((String) -> Unit)?
+        get() = mediaPanelView.onGifCategoryClick
+        set(value) { mediaPanelView.onGifCategoryClick = value }
+
+    var onMediaGifSelectForPreview: ((GifItem) -> Unit)?
+        get() = mediaPanelView.onGifSelectForPreview
+        set(value) { mediaPanelView.onGifSelectForPreview = value }
+
+    var onMediaGifInsertClick: ((GifItem) -> Unit)?
+        get() = mediaPanelView.onGifInsertClick
+        set(value) { mediaPanelView.onGifInsertClick = value }
+
+    var onMediaGifFavoriteToggleClick: ((GifItem) -> Unit)?
+        get() = mediaPanelView.onGifFavoriteToggleClick
+        set(value) { mediaPanelView.onGifFavoriteToggleClick = value }
+
+    var onMediaGifDismissPreview: (() -> Unit)?
+        get() = mediaPanelView.onGifDismissPreview
+        set(value) { mediaPanelView.onGifDismissPreview = value }
+
+    var onMediaGifLoadMoreClick: (() -> Unit)?
+        get() = mediaPanelView.onGifLoadMoreClick
+        set(value) { mediaPanelView.onGifLoadMoreClick = value }
+
+    var onMediaGifRetryClick: (() -> Unit)?
+        get() = mediaPanelView.onGifRetryClick
+        set(value) { mediaPanelView.onGifRetryClick = value }
+
+    var onMediaStickerPackSelected: ((String) -> Unit)?
+        get() = mediaPanelView.onStickerPackSelected
+        set(value) { mediaPanelView.onStickerPackSelected = value }
+
+    var onMediaStickerSelectForPreview: ((Sticker) -> Unit)?
+        get() = mediaPanelView.onStickerSelectForPreview
+        set(value) { mediaPanelView.onStickerSelectForPreview = value }
+
+    var onMediaStickerInsertClick: ((Sticker) -> Unit)?
+        get() = mediaPanelView.onStickerInsertClick
+        set(value) { mediaPanelView.onStickerInsertClick = value }
+
+    var onMediaStickerFavoriteToggleClick: ((Sticker) -> Unit)?
+        get() = mediaPanelView.onStickerFavoriteToggleClick
+        set(value) { mediaPanelView.onStickerFavoriteToggleClick = value }
+
+    var onMediaStickerDismissPreview: (() -> Unit)?
+        get() = mediaPanelView.onStickerDismissPreview
+        set(value) { mediaPanelView.onStickerDismissPreview = value }
+
+    var onMediaShareFallbackClick: (() -> Unit)?
+        get() = mediaPanelView.onShareFallbackClick
+        set(value) { mediaPanelView.onShareFallbackClick = value }
+
+    var onMediaCopyLinkFallbackClick: (() -> Unit)?
+        get() = mediaPanelView.onCopyLinkFallbackClick
+        set(value) { mediaPanelView.onCopyLinkFallbackClick = value }
+
+    var onMediaDismissFallbackClick: (() -> Unit)?
+        get() = mediaPanelView.onDismissFallbackClick
+        set(value) { mediaPanelView.onDismissFallbackClick = value }
+
+    var onMediaLoadGifThumbnail: (suspend (String) -> Bitmap?)?
+        get() = mediaPanelView.onLoadGifThumbnail
+        set(value) { mediaPanelView.onLoadGifThumbnail = value }
+
+    var onMediaLoadStickerThumbnail: (suspend (Sticker) -> Bitmap?)?
+        get() = mediaPanelView.onLoadStickerThumbnail
+        set(value) { mediaPanelView.onLoadStickerThumbnail = value }
+
     private var ownedScope: CoroutineScope? = null
     private val activeScope: CoroutineScope
         get() = externalScope ?: (ownedScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
@@ -185,8 +317,17 @@ class CallistoKeyboardView @JvmOverloads constructor(
     private val backgroundRenderer = KeyboardBackgroundRenderer(resources.displayMetrics.density)
     private var currentTokens: KeyboardVisualTokens = KeyboardVisualTokens.fromKeyboardTheme(BuiltInThemes.CallistoMidnight)
 
+    private var latestClipboardState: ClipboardState = ClipboardState()
+    private var latestMediaState: MediaPanelState = MediaPanelState()
+
     val toolbarView = KeyboardToolbarView(context)
     val clipboardPanelView = KeyboardClipboardPanelView(context).apply {
+        visibility = INVISIBLE
+    }
+    val mediaPanelView = KeyboardMediaPanelView(
+        context = context,
+        coroutineScope = activeScope,
+    ).apply {
         visibility = INVISIBLE
     }
     val flowerOverlayView = FallingFlowerOverlayView(context)
@@ -211,9 +352,26 @@ class CallistoKeyboardView @JvmOverloads constructor(
 
     private var fullScreenSkyActive: Boolean = fullScreenOverlaySupported
 
-    private val panelHostFrame = FrameLayout(context).apply {
+    private inner class PanelHostFrame(context: Context) : FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            measureChildWithMargins(gridView, widthMeasureSpec, 0, heightMeasureSpec, 0)
+            val targetW = gridView.measuredWidth.coerceAtLeast(0)
+            val targetH = gridView.measuredHeight.coerceAtLeast(0)
+            val exactW = MeasureSpec.makeMeasureSpec(targetW, MeasureSpec.EXACTLY)
+            val exactH = MeasureSpec.makeMeasureSpec(targetH, MeasureSpec.EXACTLY)
+            clipboardPanelView.measure(exactW, exactH)
+            mediaPanelView.measure(exactW, exactH)
+            setMeasuredDimension(
+                resolveSize(targetW, widthMeasureSpec),
+                resolveSize(targetH, heightMeasureSpec),
+            )
+        }
+    }
+
+    private val panelHostFrame = PanelHostFrame(context).apply {
         addView(gridView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         addView(clipboardPanelView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(mediaPanelView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     private val bodyContainer = KeyboardBodyContainer(context).apply {
@@ -284,6 +442,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             ownedScope?.cancel()
             ownedScope = freshScope
             gridView.attachScope(freshScope)
+            mediaPanelView.attachScope(freshScope)
         }
         if (!currentTokens.backgroundImagePath.isNullOrBlank()) {
             backgroundRenderer.syncImageBackground(
@@ -361,6 +520,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         toolbarView.applyTokens(tokens)
         clipboardPanelView.applyTokens(tokens)
+        mediaPanelView.applyTokens(tokens)
         gridView.applyTokens(tokens)
         popupOverlayView.applyTokens(tokens)
     }
@@ -368,6 +528,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
     fun updateConfiguration(configuration: KeyboardConfiguration) {
         toolbarView.setHapticEnabled(configuration.hapticEnabled)
         clipboardPanelView.setHapticEnabled(configuration.hapticEnabled)
+        mediaPanelView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
         updateFlowerEffectState(
             flowersEnabled = configuration.fallingFlowersEnabled,
@@ -396,6 +557,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         clipboardPanelView.setHapticEnabled(state.configuration.hapticEnabled)
+        mediaPanelView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
         gridView.updateConfiguration(state.configuration)
         updateFlowerEffectState(
@@ -404,9 +566,8 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
-        if (state.editorConfiguration.isSensitive && clipboardPanelView.visibility == VISIBLE) {
-            clipboardPanelView.visibility = INVISIBLE
-            gridView.visibility = VISIBLE
+        if (state.editorConfiguration.isSensitive) {
+            syncPanelVisibility(sensitive = true)
         }
     }
 
@@ -426,21 +587,41 @@ class CallistoKeyboardView @JvmOverloads constructor(
         clipboardState: ClipboardState,
         sensitive: Boolean,
     ) {
-        val showClipboardCards = !sensitive && clipboardState.isPanelOpen && !clipboardState.isSearchActive
-        if (showClipboardCards) {
-            gridView.cancelActiveTouches()
-            popupOverlayView.hideTapPreview()
-            gridView.visibility = INVISIBLE
-            clipboardPanelView.visibility = VISIBLE
-        } else {
-            clipboardPanelView.visibility = INVISIBLE
-            gridView.visibility = VISIBLE
-        }
+        latestClipboardState = clipboardState
+        syncPanelVisibility(sensitive)
         clipboardPanelView.renderState(clipboardState)
         toolbarView.renderClipboardState(
             clipboardState = clipboardState,
             sensitive = sensitive,
         )
+    }
+
+    fun renderMediaState(
+        mediaState: MediaPanelState,
+        sensitive: Boolean,
+    ) {
+        latestMediaState = mediaState
+        syncPanelVisibility(sensitive)
+        mediaPanelView.renderState(mediaState)
+        toolbarView.renderMediaState(
+            mediaState = mediaState,
+            sensitive = sensitive,
+        )
+    }
+
+    private fun syncPanelVisibility(sensitive: Boolean) {
+        val showMediaCards = !sensitive && latestMediaState.isPanelOpen && !latestMediaState.isSearchActive
+        val showClipboardCards = !sensitive && !showMediaCards &&
+            latestClipboardState.isPanelOpen && !latestClipboardState.isSearchActive
+        if (showMediaCards || showClipboardCards) {
+            gridView.cancelActiveTouches()
+            popupOverlayView.hideTapPreview()
+            gridView.visibility = INVISIBLE
+        } else {
+            gridView.visibility = VISIBLE
+        }
+        mediaPanelView.visibility = if (showMediaCards) VISIBLE else INVISIBLE
+        clipboardPanelView.visibility = if (showClipboardCards) VISIBLE else INVISIBLE
     }
 
     private fun updateFlowerEffectState(flowersEnabled: Boolean, heartsEnabled: Boolean) {

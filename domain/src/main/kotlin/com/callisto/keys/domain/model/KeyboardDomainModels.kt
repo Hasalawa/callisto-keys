@@ -308,6 +308,44 @@ enum class ClipboardViewDensity(val displayName: String) {
 }
 
 /**
+ * Fitzpatrick Unicode skin tone modifier preference for Phase 8 emoji selection.
+ */
+enum class EmojiSkinTonePreference(
+    val displayName: String,
+    val modifier: String,
+    val swatch: String,
+) {
+    DEFAULT(displayName = "Default", modifier = "", swatch = "👋"),
+    LIGHT(displayName = "Light", modifier = "\uD83C\uDFFB", swatch = "👋🏻"),
+    MEDIUM_LIGHT(displayName = "Medium-Light", modifier = "\uD83C\uDFFC", swatch = "👋🏼"),
+    MEDIUM(displayName = "Medium", modifier = "\uD83C\uDFFD", swatch = "👋🏽"),
+    MEDIUM_DARK(displayName = "Medium-Dark", modifier = "\uD83C\uDFFE", swatch = "👋🏾"),
+    DARK(displayName = "Dark", modifier = "\uD83C\uDFFF", swatch = "👋🏿"),
+    ;
+
+    companion object {
+        fun fromName(value: String?): EmojiSkinTonePreference =
+            entries.firstOrNull { it.name == value } ?: DEFAULT
+    }
+}
+
+/**
+ * Configurable GIF search backend option (zero API secrets stored in the client APK).
+ */
+enum class GifProviderOption(val displayName: String) {
+    DISABLED("Off"),
+    TENOR("Tenor (Key/Proxy)"),
+    GIPHY("GIPHY (Key/Proxy)"),
+    CUSTOM_PROXY("Custom HTTPS Proxy"),
+    ;
+
+    companion object {
+        fun fromName(value: String?): GifProviderOption =
+            entries.firstOrNull { it.name == value } ?: TENOR
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -365,6 +403,12 @@ data class KeyboardPreferences(
     val clipboardViewDensity: ClipboardViewDensity = ClipboardViewDensity.COMFORTABLE,
     val clipboardShowTimestamps: Boolean = true,
     val clipboardShowPinnedFirst: Boolean = true,
+    val defaultEmojiSkinTone: EmojiSkinTonePreference = EmojiSkinTonePreference.DEFAULT,
+    val mediaGifSearchEnabled: Boolean = true,
+    val mediaGifProvider: GifProviderOption = GifProviderOption.TENOR,
+    val mediaGifProxyBaseUrl: String = "",
+    val mediaShowRecentEmojis: Boolean = true,
+    val mediaDisabledStickerPackIds: Set<String> = emptySet(),
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

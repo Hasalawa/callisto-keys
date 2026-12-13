@@ -137,6 +137,10 @@ class CallistoAppInstrumentationTest {
             composeRule.onAllNodesWithText("Keyboard Settings").fetchSemanticsNodes().isNotEmpty()
         }
 
+        // Verify Media settings section (Emoji skin tone, GIF toggle, Sticker packs)
+        composeRule.onNodeWithText("Enable GIF search & previews").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Import Custom Sticker").performScrollTo().assertIsDisplayed()
+
         // Navigate back to Dashboard and verify updated preview reflects active theme + Tall (284dp)
         composeRule.onNodeWithContentDescription("Back").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {

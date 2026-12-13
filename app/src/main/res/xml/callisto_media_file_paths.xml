@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Narrowly scoped roots for Phase 8 GIF/Sticker rich-content sharing (CWE-22 path confinement). -->
+    <cache-path
+        name="media_share"
+        path="media_share/" />
+    <files-path
+        name="imported_stickers"
+        path="stickers/imported/" />
+</paths>

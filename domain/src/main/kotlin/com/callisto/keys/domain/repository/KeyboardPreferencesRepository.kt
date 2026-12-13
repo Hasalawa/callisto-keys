@@ -4,7 +4,9 @@ import com.callisto.keys.core.common.AppResult
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
@@ -79,4 +81,10 @@ interface KeyboardPreferencesRepository {
     suspend fun setClipboardViewDensity(density: ClipboardViewDensity): AppResult<Unit>
     suspend fun setClipboardShowTimestamps(show: Boolean): AppResult<Unit>
     suspend fun setClipboardShowPinnedFirst(showPinnedFirst: Boolean): AppResult<Unit>
+    suspend fun setDefaultEmojiSkinTone(skinTone: EmojiSkinTonePreference): AppResult<Unit>
+    suspend fun setMediaGifSearchEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit>
+    suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit>
+    suspend fun setMediaShowRecentEmojis(show: Boolean): AppResult<Unit>
+    suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit>
 }

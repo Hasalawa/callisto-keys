@@ -1,5 +1,8 @@
 package com.callisto.keys.keyboard.service
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -10,6 +13,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import java.io.File
 import com.callisto.keys.core.ai.engine.SuggestionEngine
 import com.callisto.keys.core.ai.engine.SuggestionTrigger
 import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
@@ -22,12 +26,16 @@ import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
+import com.callisto.keys.core.media.insertion.MediaContentInserter
+import com.callisto.keys.core.media.manager.CallistoMediaManager
+import com.callisto.keys.core.media.model.MediaInsertEvent
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
+import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
 import com.callisto.keys.domain.usecase.UpdateLastUsedLanguageModeUseCase
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -113,6 +121,15 @@ class CallistoKeyboardService : InputMethodService() {
     @Inject
     lateinit var updateClipboardCapturePaused: SetClipboardCapturePausedUseCase
 
+    @Inject
+    lateinit var mediaManager: CallistoMediaManager
+
+    @Inject
+    lateinit var mediaContentInserter: MediaContentInserter
+
+    @Inject
+    lateinit var updateDefaultEmojiSkinTone: SetDefaultEmojiSkinToneUseCase
+
     private lateinit var serviceScope: CoroutineScope
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
     private lateinit var eventProcessor: KeyEventProcessor
@@ -123,6 +140,7 @@ class CallistoKeyboardService : InputMethodService() {
     private var currentInputSessionToken: Long = 1L
 
     private var keyboardView: CallistoKeyboardView? = null
+    private var latestEditorInfo: EditorInfo? = null
     private val insetLocation = IntArray(2)
     private var latestPreferences: KeyboardPreferences = KeyboardPreferences()
     private var latestTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight
@@ -241,6 +259,67 @@ class CallistoKeyboardService : InputMethodService() {
         }
 
         serviceScope.launch {
+            mediaManager.state.collect { mediaState ->
+                val state = eventProcessor.state.value
+                keyboardView?.renderMediaState(
+                    mediaState = mediaState,
+                    sensitive = state.editorConfiguration.isSensitive,
+                )
+            }
+        }
+
+        serviceScope.launch {
+            mediaManager.insertEvents.collect { mediaEvent ->
+                val state = eventProcessor.state.value
+                when (mediaEvent) {
+                    is MediaInsertEvent.CommitEmoji -> {
+                        if (!state.editorConfiguration.isSensitive) {
+                            inputConnectionBridge.finishComposingText()
+                            inputConnectionBridge.commitText(mediaEvent.text, 1)
+                        }
+                    }
+
+                    is MediaInsertEvent.InsertRichContent -> {
+                        val result = mediaContentInserter.insertMedia(
+                            inputConnection = currentInputConnection,
+                            editorInfo = latestEditorInfo,
+                            editorConfiguration = state.editorConfiguration,
+                            expectedSessionToken = mediaEvent.inputSessionToken,
+                            currentSessionToken = currentInputSessionToken,
+                            localFile = File(mediaEvent.filePath),
+                            mimeType = mediaEvent.mimeType,
+                            description = mediaEvent.description,
+                            linkUrl = mediaEvent.linkUrl,
+                        )
+                        mediaManager.onRichContentResult(result)
+                    }
+
+                    is MediaInsertEvent.ShareExternalUri -> {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = mediaEvent.mimeType
+                            putExtra(Intent.EXTRA_STREAM, Uri.parse(mediaEvent.uriString))
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, mediaEvent.title).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { startActivity(chooser) }
+                            .onFailure { logger.warn(TAG, "Unable to open media share chooser", it) }
+                    }
+
+                    is MediaInsertEvent.CopyLinkFallback -> {
+                        runCatching {
+                            val systemClipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            systemClipboard?.setPrimaryClip(
+                                ClipData.newPlainText(mediaEvent.label, mediaEvent.url),
+                            )
+                        }.onFailure { logger.warn(TAG, "Unable to copy fallback link", it) }
+                    }
+                }
+            }
+        }
+
+        serviceScope.launch {
             combine(
                 observeKeyboardPreferences(),
                 themeRepository.observeActiveTheme(),
@@ -287,6 +366,7 @@ class CallistoKeyboardService : InputMethodService() {
                         clipboardHistoryEnabled = prefs.clipboardHistoryEnabled,
                     )
                     clipboardManager.onPreferencesChanged(prefs)
+                    mediaManager.onPreferencesChanged(prefs)
                     voiceInputManager.updateContext(
                         inputSessionToken = currentInputSessionToken,
                         isSensitiveField = eventProcessor.state.value.editorConfiguration.isSensitive,
@@ -360,7 +440,7 @@ class CallistoKeyboardService : InputMethodService() {
             fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
-                if (!handleClipboardSearchEvent(event)) {
+                if (!handleClipboardSearchEvent(event) && !handleMediaSearchEvent(event)) {
                     eventProcessor.process(event)
                 }
                 if (event is KeyboardEvent.RequestSentenceAssist && latestPreferences.allowRemoteAiProcessing) {
@@ -415,6 +495,7 @@ class CallistoKeyboardService : InputMethodService() {
                 handleVoicePermissionOrRetry()
             }
             onClipboardToggleClick = {
+                mediaManager.closePanel()
                 clipboardManager.togglePanel()
             }
             onClipboardSearchDoneClick = {
@@ -473,6 +554,103 @@ class CallistoKeyboardService : InputMethodService() {
             onClipboardUndoDeleteClick = {
                 clipboardManager.undoDelete()
             }
+            onMediaToggleClick = {
+                clipboardManager.closePanel()
+                mediaManager.togglePanel()
+            }
+            onMediaSearchDoneClick = {
+                mediaManager.toggleSearchMode()
+            }
+            onMediaSearchClearClick = {
+                mediaManager.clearSearch()
+            }
+            onMediaSearchQuickEmojiClick = { emoji ->
+                mediaManager.onEmojiSelected(emoji)
+            }
+            onMediaTabSelected = { tab ->
+                mediaManager.selectTab(tab)
+            }
+            onMediaSearchToggleClick = {
+                mediaManager.toggleSearchMode()
+            }
+            onMediaBackspaceClick = {
+                eventProcessor.process(KeyboardEvent.KeyPress(KeyAction.DeleteBackward))
+            }
+            onMediaCloseClick = {
+                mediaManager.closePanel()
+            }
+            onMediaEmojiCategorySelected = { category ->
+                mediaManager.selectEmojiCategory(category)
+            }
+            onMediaSkinToneSelected = { tone ->
+                mediaManager.selectSkinTone(tone)
+                serviceScope.launch {
+                    updateDefaultEmojiSkinTone(tone)
+                }
+            }
+            onMediaEmojiClick = { emoji ->
+                mediaManager.onEmojiSelected(emoji)
+            }
+            onMediaEmojiFavoriteToggleClick = { emoji ->
+                mediaManager.toggleEmojiFavorite(emoji)
+            }
+            onMediaRemoveRecentEmojiClick = { emoji ->
+                mediaManager.removeRecentEmoji(emoji)
+            }
+            onMediaClearRecentEmojisClick = {
+                mediaManager.clearRecentEmojis()
+            }
+            onMediaGifCategoryClick = { query ->
+                mediaManager.searchGifCategory(query)
+            }
+            onMediaGifSelectForPreview = { gif ->
+                mediaManager.selectGifForPreview(gif)
+            }
+            onMediaGifInsertClick = { gif ->
+                mediaManager.insertGif(gif)
+            }
+            onMediaGifFavoriteToggleClick = { gif ->
+                mediaManager.toggleGifFavorite(gif)
+            }
+            onMediaGifDismissPreview = {
+                mediaManager.dismissGifPreview()
+            }
+            onMediaGifLoadMoreClick = {
+                mediaManager.loadMoreGifs()
+            }
+            onMediaGifRetryClick = {
+                mediaManager.retryGifSearch()
+            }
+            onMediaStickerPackSelected = { packId ->
+                mediaManager.selectStickerPack(packId)
+            }
+            onMediaStickerSelectForPreview = { sticker ->
+                mediaManager.selectStickerForPreview(sticker)
+            }
+            onMediaStickerInsertClick = { sticker ->
+                mediaManager.insertSticker(sticker)
+            }
+            onMediaStickerFavoriteToggleClick = { sticker ->
+                mediaManager.toggleStickerFavorite(sticker)
+            }
+            onMediaStickerDismissPreview = {
+                mediaManager.dismissStickerPreview()
+            }
+            onMediaShareFallbackClick = {
+                mediaManager.triggerShareFallback()
+            }
+            onMediaCopyLinkFallbackClick = {
+                mediaManager.triggerCopyLinkFallback()
+            }
+            onMediaDismissFallbackClick = {
+                mediaManager.dismissFallbackPrompt()
+            }
+            onMediaLoadGifThumbnail = { url ->
+                mediaManager.loadGifThumbnail(url)
+            }
+            onMediaLoadStickerThumbnail = { sticker ->
+                mediaManager.loadStickerThumbnail(sticker)
+            }
             renderState(eventProcessor.state.value)
             renderVoiceState(
                 snapshot = voiceInputManager.snapshot.value,
@@ -483,6 +661,10 @@ class CallistoKeyboardService : InputMethodService() {
                 clipboardState = clipboardManager.state.value,
                 sensitive = eventProcessor.state.value.editorConfiguration.isSensitive,
             )
+            renderMediaState(
+                mediaState = mediaManager.state.value,
+                sensitive = eventProcessor.state.value.editorConfiguration.isSensitive,
+            )
         }
         keyboardView = view
         return view
@@ -491,6 +673,7 @@ class CallistoKeyboardService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         keyboardView?.cancelActiveTouches()
+        latestEditorInfo = attribute
         val editorConfig = EditorInfoMapper.map(attribute)
         val token = if (!restarting) {
             inputSessionTokenCounter.incrementAndGet()
@@ -499,6 +682,10 @@ class CallistoKeyboardService : InputMethodService() {
         }
         currentInputSessionToken = token
         clipboardManager.onInputSessionUpdated(
+            inputSessionToken = token,
+            isSensitiveField = editorConfig.isSensitive,
+        )
+        mediaManager.onInputSessionUpdated(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
         )
@@ -521,6 +708,7 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        latestEditorInfo = info
         val editorConfig = EditorInfoMapper.map(info)
         eventProcessor.process(
             KeyboardEvent.SessionStarted(
@@ -535,6 +723,10 @@ class CallistoKeyboardService : InputMethodService() {
             isSensitiveField = editorConfig.isSensitive,
             preferences = latestPreferences,
         )
+        mediaManager.onInputSessionUpdated(
+            inputSessionToken = currentInputSessionToken,
+            isSensitiveField = editorConfig.isSensitive,
+        )
         voiceInputManager.refreshAfterPermissionReturn()
         voiceInputManager.onPermissionRevoked()
         keyboardView?.renderState(eventProcessor.state.value)
@@ -547,10 +739,15 @@ class CallistoKeyboardService : InputMethodService() {
             clipboardState = clipboardManager.state.value,
             sensitive = editorConfig.isSensitive,
         )
+        keyboardView?.renderMediaState(
+            mediaState = mediaManager.state.value,
+            sensitive = editorConfig.isSensitive,
+        )
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         clipboardManager.onInputViewFinished()
+        mediaManager.onInputViewFinished()
         voiceInputManager.cancel()
         keyboardView?.cancelActiveTouches()
         eventProcessor.process(KeyboardEvent.SessionFinished)
@@ -656,7 +853,9 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onDestroy() {
         clipboardManager.release()
+        mediaManager.release()
         voiceInputManager.release()
+        latestEditorInfo = null
         keyboardView?.cancelActiveTouches()
         keyboardView?.releaseCachedResources()
         keyboardView = null
@@ -732,6 +931,66 @@ class CallistoKeyboardService : InputMethodService() {
                     .getOrNull(event.index)?.text
                 if (!chosen.isNullOrEmpty()) {
                     clipboardManager.updateSearchQuery(currentQuery + chosen)
+                }
+                eventProcessor.process(KeyboardEvent.PopupDismiss)
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    private fun handleMediaSearchEvent(event: KeyboardEvent): Boolean {
+        val mediaState = mediaManager.state.value
+        if (!mediaState.isPanelOpen || !mediaState.isSearchActive) return false
+        val currentQuery = mediaState.searchQuery
+        return when (event) {
+            is KeyboardEvent.KeyPress -> when (val action = event.action) {
+                is KeyAction.CommitText -> {
+                    mediaManager.updateSearchQuery(currentQuery + action.text)
+                    true
+                }
+                is KeyAction.CommitPunctuation -> {
+                    mediaManager.updateSearchQuery(currentQuery + action.text)
+                    true
+                }
+                KeyAction.InsertSpace -> {
+                    mediaManager.updateSearchQuery("$currentQuery ")
+                    true
+                }
+                KeyAction.DeleteBackward -> {
+                    if (currentQuery.isNotEmpty()) {
+                        val trimEnd = currentQuery.offsetByCodePoints(currentQuery.length, -1)
+                        mediaManager.updateSearchQuery(currentQuery.substring(0, trimEnd))
+                    }
+                    true
+                }
+                KeyAction.InsertNewLine,
+                KeyAction.PerformEditorAction,
+                -> {
+                    mediaManager.toggleSearchMode()
+                    true
+                }
+                else -> false
+            }
+
+            is KeyboardEvent.KeyRepeat -> {
+                if (event.key.primaryAction == KeyAction.DeleteBackward) {
+                    if (currentQuery.isNotEmpty()) {
+                        val trimEnd = currentQuery.offsetByCodePoints(currentQuery.length, -1)
+                        mediaManager.updateSearchQuery(currentQuery.substring(0, trimEnd))
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+
+            is KeyboardEvent.PopupOptionCommit -> {
+                val chosen = eventProcessor.state.value.interactionState.popupOptions
+                    .getOrNull(event.index)?.text
+                if (!chosen.isNullOrEmpty()) {
+                    mediaManager.updateSearchQuery(currentQuery + chosen)
                 }
                 eventProcessor.process(KeyboardEvent.PopupDismiss)
                 true

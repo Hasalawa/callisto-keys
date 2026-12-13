@@ -14,18 +14,28 @@ import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEngine
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
+import com.callisto.keys.core.media.repository.EmojiRepository
+import com.callisto.keys.core.media.repository.GifRepository
+import com.callisto.keys.core.media.repository.StickerRepository
 import com.callisto.keys.data.local.CallistoDatabase
 import com.callisto.keys.data.local.ClipboardHistoryDao
 import com.callisto.keys.data.local.CustomThemeDao
+import com.callisto.keys.data.local.EmojiUsageDao
+import com.callisto.keys.data.local.GifItemDao
+import com.callisto.keys.data.local.ImportedStickerDao
 import com.callisto.keys.data.local.KeyboardBackgroundImageStorage
 import com.callisto.keys.data.local.PersonalDictionaryDao
 import com.callisto.keys.data.local.SinhalaDictionaryDao
+import com.callisto.keys.data.local.StickerUsageDao
 import com.callisto.keys.data.local.TextSnippetDao
 import com.callisto.keys.data.repository.AndroidImeStatusRepository
 import com.callisto.keys.data.repository.KeyboardPreferencesRepositoryImpl
 import com.callisto.keys.data.repository.RoomClipboardHistoryRepository
+import com.callisto.keys.data.repository.RoomEmojiRepository
+import com.callisto.keys.data.repository.RoomGifRepository
 import com.callisto.keys.data.repository.RoomPersonalDictionaryRepository
 import com.callisto.keys.data.repository.RoomSinhalaDictionaryRepository
+import com.callisto.keys.data.repository.RoomStickerRepository
 import com.callisto.keys.data.repository.RoomTextSnippetRepository
 import com.callisto.keys.data.repository.RoomThemeRepository
 import com.callisto.keys.domain.repository.ImeStatusRepository
@@ -116,6 +126,24 @@ abstract class DataModule {
         impl: RoomTextSnippetRepository,
     ): TextSnippetRepository
 
+    @Binds
+    @Singleton
+    abstract fun bindEmojiRepository(
+        impl: RoomEmojiRepository,
+    ): EmojiRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindGifRepository(
+        impl: RoomGifRepository,
+    ): GifRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindStickerRepository(
+        impl: RoomStickerRepository,
+    ): StickerRepository
+
     companion object {
         @Provides
         @Singleton
@@ -129,6 +157,7 @@ abstract class DataModule {
             CallistoDatabase.MIGRATION_1_2,
             CallistoDatabase.MIGRATION_2_3,
             CallistoDatabase.MIGRATION_3_4,
+            CallistoDatabase.MIGRATION_4_5,
         ).build()
 
         @Provides
@@ -155,5 +184,25 @@ abstract class DataModule {
         fun provideTextSnippetDao(
             database: CallistoDatabase,
         ): TextSnippetDao = database.textSnippetDao()
+
+        @Provides
+        fun provideEmojiUsageDao(
+            database: CallistoDatabase,
+        ): EmojiUsageDao = database.emojiUsageDao()
+
+        @Provides
+        fun provideGifItemDao(
+            database: CallistoDatabase,
+        ): GifItemDao = database.gifItemDao()
+
+        @Provides
+        fun provideStickerUsageDao(
+            database: CallistoDatabase,
+        ): StickerUsageDao = database.stickerUsageDao()
+
+        @Provides
+        fun provideImportedStickerDao(
+            database: CallistoDatabase,
+        ): ImportedStickerDao = database.importedStickerDao()
     }
 }

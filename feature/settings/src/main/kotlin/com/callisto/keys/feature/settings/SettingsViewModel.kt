@@ -5,6 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.callisto.keys.core.ai.repository.SuggestionRepository
 import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
 import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.core.media.cache.MediaCacheManager
+import com.callisto.keys.core.media.manager.CallistoMediaManager
+import com.callisto.keys.core.media.model.Sticker
+import com.callisto.keys.core.media.model.StickerPack
+import com.callisto.keys.core.media.repository.StickerRepository
+import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
+import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.language.VoiceLanguageResolver
 import com.callisto.keys.core.voice.model.VoiceLanguageResolution
@@ -12,6 +19,8 @@ import com.callisto.keys.core.voice.model.VoiceProviderCapabilities
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
@@ -54,6 +63,12 @@ import com.callisto.keys.domain.usecase.SetClipboardMaxHistoryItemsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardShowPinnedFirstUseCase
 import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
+import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
+import com.callisto.keys.domain.usecase.SetMediaDisabledStickerPackIdsUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifProviderUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifProxyBaseUrlUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifSearchEnabledUseCase
+import com.callisto.keys.domain.usecase.SetMediaShowRecentEmojisUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -83,12 +98,15 @@ import com.callisto.keys.keyboard.theme.model.BuiltInThemes
 import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -99,6 +117,7 @@ enum class SettingsCategory(val displayName: String) {
     AI("AI"),
     VOICE("Voice"),
     CLIPBOARD("Clip"),
+    MEDIA("Media"),
     LANGUAGES("Lang"),
     PERSONALIZATION("More"),
 }
@@ -115,10 +134,12 @@ data class SettingsUiState(
         resolvedTag = null,
         isSupported = true,
     ),
+    val stickerPacks: List<StickerPack> = BuiltInStickerCatalog.builtInPacks,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     observeKeyboardPreferences: ObserveKeyboardPreferencesUseCase,
@@ -175,7 +196,17 @@ class SettingsViewModel @Inject constructor(
     private val setClipboardViewDensity: SetClipboardViewDensityUseCase,
     private val setClipboardShowTimestamps: SetClipboardShowTimestampsUseCase,
     private val setClipboardShowPinnedFirst: SetClipboardShowPinnedFirstUseCase,
+    private val setDefaultEmojiSkinTone: SetDefaultEmojiSkinToneUseCase,
+    private val setMediaGifSearchEnabled: SetMediaGifSearchEnabledUseCase,
+    private val setMediaGifProvider: SetMediaGifProviderUseCase,
+    private val setMediaGifProxyBaseUrl: SetMediaGifProxyBaseUrlUseCase,
+    private val setMediaShowRecentEmojis: SetMediaShowRecentEmojisUseCase,
+    private val setMediaDisabledStickerPackIds: SetMediaDisabledStickerPackIdsUseCase,
     private val clipboardManager: CallistoClipboardManager,
+    private val mediaManager: CallistoMediaManager,
+    private val mediaCacheManager: MediaCacheManager,
+    private val stickerRepository: StickerRepository,
+    private val stickerRenderer: OriginalStickerRenderer,
     private val suggestionRepository: SuggestionRepository,
     private val voiceInputManager: VoiceInputManager,
     private val voiceLanguageResolver: VoiceLanguageResolver,
@@ -187,10 +218,15 @@ class SettingsViewModel @Inject constructor(
     init {
         refreshVoiceStatus()
         viewModelScope.launch {
-            combine(
-                observeKeyboardPreferences(),
-                themeManager.activeTheme,
-            ) { prefs, theme -> prefs to theme }
+            observeKeyboardPreferences()
+                .flatMapLatest { prefs ->
+                    combine(
+                        themeManager.activeTheme,
+                        stickerRepository.observePacks(prefs.mediaDisabledStickerPackIds),
+                    ) { theme, packs ->
+                        Triple(prefs, theme, packs)
+                    }
+                }
                 .catch { error ->
                     _uiState.update {
                         it.copy(
@@ -199,7 +235,7 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { (prefs, theme) ->
+                .collect { (prefs, theme, packs) ->
                     val caps = voiceInputManager.getCapabilities()
                     val resolution = voiceLanguageResolver.resolve(prefs.voiceLanguagePreference, caps)
                     _uiState.update {
@@ -207,6 +243,7 @@ class SettingsViewModel @Inject constructor(
                             isLoading = false,
                             preferences = prefs,
                             activeTheme = theme,
+                            stickerPacks = packs,
                             voiceCapabilities = caps,
                             voicePermissionStatus = voiceInputManager.getPermissionStatus(),
                             voiceLanguageResolution = resolution,
@@ -485,6 +522,78 @@ class SettingsViewModel @Inject constructor(
                 errorMessage = null,
             )
         }
+    }
+
+    fun onDefaultEmojiSkinToneSelected(skinTone: EmojiSkinTonePreference) = runMutation {
+        setDefaultEmojiSkinTone(skinTone)
+    }
+
+    fun onMediaShowRecentEmojisToggled(show: Boolean) = runMutation {
+        setMediaShowRecentEmojis(show)
+    }
+
+    fun onClearRecentEmojis() {
+        mediaManager.clearRecentEmojis()
+        _uiState.update { it.copy(statusMessage = "Recent emojis cleared", errorMessage = null) }
+    }
+
+    fun onMediaGifSearchToggled(enabled: Boolean) = runMutation {
+        setMediaGifSearchEnabled(enabled)
+    }
+
+    fun onMediaGifProviderSelected(provider: GifProviderOption) = runMutation {
+        setMediaGifProvider(provider)
+    }
+
+    fun onMediaGifProxyBaseUrlSaved(url: String) = runMutation {
+        setMediaGifProxyBaseUrl(url.trim())
+    }
+
+    fun onClearGifCache() {
+        viewModelScope.launch {
+            mediaManager.clearGifCache()
+            _uiState.update { it.copy(statusMessage = "GIF thumbnail & media cache cleared", errorMessage = null) }
+        }
+    }
+
+    fun onToggleStickerPackEnabled(packId: String, enabled: Boolean) {
+        val current = _uiState.value.preferences.mediaDisabledStickerPackIds
+        val updated = if (enabled) current - packId else current + packId
+        runMutation { setMediaDisabledStickerPackIds(updated) }
+    }
+
+    fun onCustomStickerPicked(uriString: String, displayName: String = "Custom Sticker") {
+        viewModelScope.launch {
+            val imported = stickerRenderer.importCustomStickerFromUri(uriString, displayName)
+            if (imported == null) {
+                _uiState.update {
+                    it.copy(errorMessage = "Unable to import selected image as sticker (max 1 MB PNG).")
+                }
+                return@launch
+            }
+            stickerRepository.saveImportedSticker(imported)
+            _uiState.update {
+                it.copy(statusMessage = "Added custom sticker \"${imported.displayName}\"", errorMessage = null)
+            }
+        }
+    }
+
+    fun onRemoveCustomSticker(sticker: Sticker) {
+        viewModelScope.launch {
+            stickerRepository.removeImportedSticker(sticker.id)
+            val file = File(sticker.localFilePath)
+            if (file.exists() && mediaCacheManager.isPathInsideApprovedRoots(file)) {
+                runCatching { file.delete() }
+            }
+            _uiState.update {
+                it.copy(statusMessage = "Removed sticker \"${sticker.displayName}\"", errorMessage = null)
+            }
+        }
+    }
+
+    fun onClearRecentStickers() {
+        mediaManager.clearRecentStickers()
+        _uiState.update { it.copy(statusMessage = "Recent stickers cleared", errorMessage = null) }
     }
 
     fun onRestoreAllDefaults() {

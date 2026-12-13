@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:ai"))
     implementation(project(":core:clipboard"))
+    implementation(project(":core:media"))
     implementation(project(":core:voice"))
     implementation(project(":core:designsystem"))
     implementation(project(":domain"))
@@ -51,5 +52,6 @@ dependencies {
     testImplementation(project(":core:testing"))
     testImplementation(project(":core:language"))
     testImplementation(libs.junit)
+    testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
 }

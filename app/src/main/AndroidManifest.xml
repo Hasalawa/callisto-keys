@@ -2,13 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Privacy-by-Design: Callisto Keys declares ONLY RECORD_AUDIO for explicit tap-to-speak
-        voice typing. Microphone capture runs solely while a user-initiated voice session
-        is active and is never recorded or stored silently in the background.
-        System IME binding is governed strictly by android.permission.BIND_INPUT_METHOD
-        on CallistoKeyboardService in :keyboard:service.
+        Privacy-by-Design:
+        - RECORD_AUDIO is used strictly for explicit tap-to-speak voice typing.
+        - INTERNET is used solely for explicit user-initiated GIF search/preview/download when a
+          GIF provider is configured, never for keystroke logging, analytics, or password fields.
+        - System IME binding is governed strictly by android.permission.BIND_INPUT_METHOD
+          on CallistoKeyboardService in :keyboard:service.
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>
@@ -46,6 +48,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.media.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/callisto_media_file_paths" />
+        </provider>
     </application>
 
 </manifest>

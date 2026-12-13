@@ -21,8 +21,16 @@ import com.callisto.keys.core.clipboard.model.ClipboardTab
 import com.callisto.keys.core.clipboard.model.SnippetCategory
 import com.callisto.keys.core.clipboard.model.TextSnippet
 import com.callisto.keys.core.common.SystemTimeProvider
+import com.callisto.keys.core.media.common.MediaLoadingState
+import com.callisto.keys.core.media.emoji.UnicodeEmojiCatalog
+import com.callisto.keys.core.media.model.EmojiCategory
+import com.callisto.keys.core.media.model.GifItem
+import com.callisto.keys.core.media.model.MediaPanelState
+import com.callisto.keys.core.media.model.MediaPanelTab
+import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.core.voice.state.VoiceInputState
 import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
@@ -914,6 +922,97 @@ class CallistoKeyboardViewTest {
                 keyboardView.renderClipboardState(openState, sensitive = true)
                 assertEquals(View.INVISIBLE, keyboardView.toolbarView.clipboardButtonView.visibility)
                 assertEquals(View.INVISIBLE, keyboardView.clipboardPanelView.visibility)
+
+                keyboardView.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewRendersMediaPanelTabsSkinToneGifFallbackAndThemeWithoutHeightJump() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                var clickedEmoji: String? = null
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    onMediaEmojiClick = { clickedEmoji = it.unicode }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                val baselineBodyHeight = keyboardView.keyboardBodyView.height
+
+                assertEquals(View.VISIBLE, keyboardView.toolbarView.mediaButtonView.visibility)
+
+                val sampleEmojis = UnicodeEmojiCatalog.allEmojis
+                    .filter { it.category == EmojiCategory.SMILEYS_EMOTION }
+                    .take(12)
+                val openEmojiState = MediaPanelState(
+                    isPanelOpen = true,
+                    activeTab = MediaPanelTab.EMOJI,
+                    selectedEmojiCategory = EmojiCategory.SMILEYS_EMOTION,
+                    skinTone = EmojiSkinTonePreference.MEDIUM,
+                    emojis = sampleEmojis,
+                    stickerPacks = BuiltInStickerCatalog.builtInPacks,
+                )
+                keyboardView.renderMediaState(openEmojiState, sensitive = false)
+                assertEquals(View.VISIBLE, keyboardView.mediaPanelView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.gridView.visibility)
+
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+
+                keyboardView.onMediaEmojiClick?.invoke(sampleEmojis.first())
+                assertEquals(sampleEmojis.first().unicode, clickedEmoji)
+
+                // Switch to GIF tab & Stickers tab + apply Minimal Light theme without height jump
+                val openGifState = openEmojiState.copy(
+                    activeTab = MediaPanelTab.GIF,
+                    gifLoadingState = MediaLoadingState.Loaded,
+                    gifResults = listOf(
+                        GifItem(
+                            id = "g1",
+                            providerId = "test",
+                            title = "Happy Dance",
+                            previewUrl = "https://cdn.example.com/1.gif",
+                            mediaUrl = "https://cdn.example.com/full.gif",
+                        ),
+                    ),
+                )
+                keyboardView.renderMediaState(openGifState, sensitive = false)
+                keyboardView.applyKeyboardTheme(BuiltInThemes.MinimalLight)
+
+                val openStickersState = openEmojiState.copy(
+                    activeTab = MediaPanelTab.STICKERS,
+                    selectedStickerPackId = BuiltInStickerCatalog.builtInPacks.first().id,
+                )
+                keyboardView.renderMediaState(openStickersState, sensitive = false)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+
+                // Sensitive field hides media toolbar button & closes panel cleanly
+                keyboardView.renderMediaState(openStickersState, sensitive = true)
+                assertEquals(View.INVISIBLE, keyboardView.toolbarView.mediaButtonView.visibility)
+                assertEquals(View.INVISIBLE, keyboardView.mediaPanelView.visibility)
 
                 keyboardView.releaseCachedResources()
             }

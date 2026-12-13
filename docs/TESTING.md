@@ -5,13 +5,14 @@
 Executed via:
 
 ```powershell
-.\gradlew.bat testDebugUnitTest :core:ai:test :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test lintDebug assembleDebug assembleDebugAndroidTest :keyboard:presentation:assembleDebugAndroidTest --console=plain
+.\gradlew.bat testDebugUnitTest :core:ai:test :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test lintDebug assembleDebug assembleRelease assembleDebugAndroidTest :keyboard:presentation:assembleDebugAndroidTest --console=plain
 ```
 
-All **108 unit tests** across **35 test suites** passed with **0 failures, 0 errors, and 0 skipped tests** (11 new `:core:clipboard` tests + 1 new `SnippetManagerViewModelTest` + expanded `KeyboardPreferencesRepositoryImplTest` and `SettingsViewModelTest`):
+All **121 unit tests** across **40 test suites** passed with **0 failures, 0 errors, and 0 skipped tests** (13 new `:core:media` tests across 5 test classes + updated `KeyboardPreferencesRepositoryImplTest` and `SettingsViewModelTest`):
 
 | Module | Test Suites | Tests | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- | --- |
+| `:core:media` | `EmojiCatalogAndSkinToneTest` (4), `EmojiPersistenceManagerTest` (2), `GifRepositoryAndOrchestrationTest` (3), `RichContentSupportAndInsertTest` (2), `StickerRepositoryAndValidationTest` (2) | 13 | 13 | 0 | 0 |
 | `:core:clipboard` | `ClipboardValidatorTest` (3), `ClipboardSecurityManagerTest` (4), `ClipboardHistoryManagerTest` (2), `ClipboardManagerOrchestrationTest` (1), `ClipboardPasteGuardTest` (1) | 11 | 11 | 0 | 0 |
 | `:core:voice` | `VoiceStateMachineAndEngineTest` (3), `VoiceTextProcessorTest` (2), `VoicePrivacyAndInputConnectionTest` (1), `VoicePermissionAndLanguageResolverTest` (2), `VoiceProviderLifecycleTest` (1) | 9 | 9 | 0 | 0 |
 | `:core:ai` | `EnglishAndMixedSuggestionsTest` (5), `AutocorrectionEngineTest` (3), `GrammarAndRewriteEngineTest` (2), `AIPrivacyManagerTest` (3), `AIProviderAndOrchestrationTest` (3) | 16 | 16 | 0 | 0 |
@@ -24,7 +25,14 @@ All **108 unit tests** across **35 test suites** passed with **0 failures, 0 err
 | `:feature:settings` | `PersonalDictionaryViewModelTest` (1), `SettingsViewModelTest` (1), `SnippetManagerViewModelTest` (1) | 3 | 3 | 0 | 0 |
 | `:feature:themes` | `ThemeStoreViewModelTest` (1), `CustomThemeStudioViewModelTest` (1) | 2 | 2 | 0 | 0 |
 
-### Key Phase 7 Verification Highlights
+### Key Phase 8 Verification Highlights
+- **Media Core Engine (`:core:media` — 13 tests across 5 classes)**: Verifies all 9 standard Unicode emoji categories, Fitzpatrick skin-tone modifiers (`👍🏽`, ZWJ `👩🏼‍💻` preserved, ineligible `😀`/`🇱🇰` untouched), Sinhala (`හරි`, `ආදර`) + English keyword search, frequency+recency `FREQUENTLY_USED` sorting + single-remove + clear-recent (preserving favorites), 300ms debounced GIF search cancellation/pagination/deduplication/error-retry/sensitive-field blocking, `GifUrlValidator` HTTPS/SSRF rejection, `RichContentSupportChecker` exact & wildcard MIME checks, and `BuiltInStickerCatalog` + `StickerRepository` pack toggles/favorites/custom stickers.
+- **Room v3 → v4 → v5 Migration, Media DAOs, `FileProvider` & OS Clipboard (`CallistoDatabaseMigrationTest` — Android 15 Emulator)**: `OK (3 tests)` in `10.827s`, verifying real SQLite v3 data survival across `MIGRATION_3_4` + `MIGRATION_4_5`, `EmojiUsageDao` / `GifItemDao` / `StickerUsageDao` / `ImportedStickerDao`, `OriginalStickerRenderer` + `MediaContentInserter.buildShareUri` confined `com.callisto.keys.media.fileprovider` URI generation (plus null rejection outside approved roots), and Android 15 `ClipboardManager` read/write + `EXTRA_IS_SENSITIVE` inside a focused Activity window.
+- **IME Presentation (`CallistoKeyboardViewTest` — Android 15 Emulator)**: `OK (8 tests)` in `12.676s`, verifying Phase 8 `ToolbarMediaButton`, `KeyboardMediaPanelView` Emoji/GIF/Stickers tab switching, skin tones, `MinimalLight` theme switching, constant keyboard body height enforced by `PanelHostFrame`, and sensitive-field hiding alongside all Phase 1–7 tests.
+- **End-to-End Companion App (`CallistoAppInstrumentationTest` — Android 15 Emulator)**: `OK (1 test)` in `19.452s`, covering Splash, Onboarding, Dashboard, Theme Store, Custom Theme Studio, Settings (including Phase 8 `Enable GIF search & previews` and `Import Custom Sticker`), Personal Dictionary, Text Snippets, and About & Privacy.
+- **Build & Static Analysis**: `lintDebug` passed (0 errors), `app/build/outputs/apk/debug/app-debug.apk` (`19,591,005` bytes), `app/build/outputs/apk/release/app-release-unsigned.apk` (`1,828,806` bytes), `FatalCount=0` across `adb logcat -d *:E`, and merged `AndroidManifest.xml` audited (`INTERNET` + `RECORD_AUDIO` + path-confined `FileProvider` + `BIND_INPUT_METHOD` + `allowBackup="false"`).
+
+### Previous Phase 7 Verification Highlights
 - **Clipboard Engine (`:core:clipboard` — 11 tests)**: Verifies English, Sinhala, mixed-language, and emoji validation (`codePointCount`, 20 KB UTF-8 cap, CRLF normalization preserving ZWJ/ZWNJ), `EXTRA_IS_SENSITIVE` metadata & OTP/card/JWT/API-key/password heuristics, duplicate SHA-256 timestamp refresh, pin limit & expiration preservation, clear-unpinned vs clear-all, debounced Sinhala/English search, clear-on-disable, metadata-only log summaries, and `ClipboardPasteRequest` session-token & password-field guards.
 - **Room v3 → v4 Migration & OS Clipboard (`CallistoDatabaseMigrationTest` — Android 15 Emulator)**: `OK (2 tests)` in `8.018s`, verifying real SQLite v3 data survival across `MIGRATION_3_4`, `ClipboardHistoryDao` & `TextSnippetDao` CRUD/Sinhala search/expiry pruning, and Android 15 `ClipboardManager` read/write + `ClipDescription.EXTRA_IS_SENSITIVE` detection.
 - **IME Presentation (`CallistoKeyboardViewTest` — Android 15 Emulator)**: `OK (7 tests)` in `19.41s`, verifying Phase 7 clipboard panel toggling, constant keyboard body height, `MinimalLight` theme styling, Sinhala/emoji paste callbacks, snippet insertion, search toolbar mode, and sensitive-field hiding alongside all Phase 1–6 tests.

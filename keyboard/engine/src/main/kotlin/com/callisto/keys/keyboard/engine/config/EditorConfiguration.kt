@@ -55,6 +55,7 @@ data class EditorConfiguration(
     val initialShiftState: ShiftState = ShiftState.OFF,
     val inputType: Int = AndroidInputTypeConstants.TYPE_CLASS_TEXT,
     val imeOptions: Int = AndroidInputTypeConstants.IME_ACTION_UNSPECIFIED,
+    val supportedContentMimeTypes: Set<String> = emptySet(),
 ) {
     companion object {
         val Default = EditorConfiguration()
@@ -110,7 +111,11 @@ object AndroidInputTypeConstants {
  */
 object InputTypeClassifier {
 
-    fun classify(inputType: Int, imeOptions: Int): EditorConfiguration {
+    fun classify(
+        inputType: Int,
+        imeOptions: Int,
+        supportedContentMimeTypes: Set<String> = emptySet(),
+    ): EditorConfiguration {
         if (inputType == AndroidInputTypeConstants.TYPE_NULL) {
             return EditorConfiguration(
                 fieldType = EditorFieldType.RAW_KEY_INPUT,
@@ -121,6 +126,7 @@ object InputTypeClassifier {
                 initialShiftState = ShiftState.OFF,
                 inputType = inputType,
                 imeOptions = imeOptions,
+                supportedContentMimeTypes = supportedContentMimeTypes,
             )
         }
 
@@ -202,6 +208,7 @@ object InputTypeClassifier {
             initialShiftState = initialShiftState,
             inputType = inputType,
             imeOptions = imeOptions,
+            supportedContentMimeTypes = supportedContentMimeTypes,
         )
     }
 }

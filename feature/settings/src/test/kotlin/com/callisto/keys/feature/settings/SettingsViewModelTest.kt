@@ -17,6 +17,18 @@ import com.callisto.keys.core.clipboard.security.ClipboardSecurityManager
 import com.callisto.keys.core.clipboard.validation.ClipboardValidator
 import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
+import com.callisto.keys.core.media.cache.MediaCacheManager
+import com.callisto.keys.core.media.common.MediaResult
+import com.callisto.keys.core.media.gif.GifProvider
+import com.callisto.keys.core.media.gif.GifProviderConfig
+import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.manager.CallistoMediaManager
+import com.callisto.keys.core.media.manager.MediaClock
+import com.callisto.keys.core.media.model.GifPage
+import com.callisto.keys.core.media.repository.InMemoryEmojiRepository
+import com.callisto.keys.core.media.repository.InMemoryGifRepository
+import com.callisto.keys.core.media.repository.InMemoryStickerRepository
+import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
 import com.callisto.keys.core.testing.FakeBackgroundImageImporter
 import com.callisto.keys.core.testing.FakeKeyboardPreferencesRepository
 import com.callisto.keys.core.testing.FakeTimeProvider
@@ -36,7 +48,9 @@ import com.callisto.keys.core.voice.provider.SpeechRecognitionProvider
 import com.callisto.keys.core.voice.repository.DefaultVoiceInputRepository
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
+import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.FontScalePreset
+import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.HapticStrength
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
@@ -76,6 +90,12 @@ import com.callisto.keys.domain.usecase.SetClipboardMaxHistoryItemsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardShowPinnedFirstUseCase
 import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
+import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
+import com.callisto.keys.domain.usecase.SetMediaDisabledStickerPackIdsUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifProviderUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifProxyBaseUrlUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifSearchEnabledUseCase
+import com.callisto.keys.domain.usecase.SetMediaShowRecentEmojisUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -102,6 +122,7 @@ import com.callisto.keys.domain.usecase.UpdateSuggestionsEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateThemeModeUseCase
 import com.callisto.keys.keyboard.theme.manager.ThemeManager
 import com.callisto.keys.keyboard.theme.repository.InMemoryThemeRepository
+import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -178,6 +199,32 @@ class SettingsViewModelTest {
             dispatchers = mainDispatcherRule.dispatchers,
             logger = NoOpCallistoLogger,
         )
+        val stickerRepo = InMemoryStickerRepository()
+        val mediaCache = mockk<MediaCacheManager>(relaxed = true)
+        val stickerRenderer = mockk<OriginalStickerRenderer>(relaxed = true)
+        val fakeGifProvider = object : GifProvider {
+            override val providerId: String = "fake"
+            override val providerName: String = "Fake"
+            override val attributionLabel: String = ""
+            override fun isConfigured(config: GifProviderConfig): Boolean = false
+            override suspend fun search(query: String, cursor: String?, limit: Int, config: GifProviderConfig) =
+                MediaResult.Success(GifPage(emptyList()))
+            override suspend fun trending(cursor: String?, limit: Int, config: GifProviderConfig) =
+                MediaResult.Success(GifPage(emptyList()))
+            override suspend fun suggestions(query: String, config: GifProviderConfig): List<String> = emptyList()
+        }
+        val mediaMgr = CallistoMediaManager(
+            emojiRepository = InMemoryEmojiRepository(),
+            gifRepository = InMemoryGifRepository(),
+            stickerRepository = stickerRepo,
+            gifProvider = fakeGifProvider,
+            gifRemoteDataSource = mockk<HttpGifRemoteDataSource>(relaxed = true),
+            stickerRenderer = stickerRenderer,
+            cacheManager = mediaCache,
+            clock = MediaClock { 1_000L },
+            dispatchers = mainDispatcherRule.dispatchers,
+            logger = NoOpCallistoLogger,
+        )
 
         val viewModel = SettingsViewModel(
             observeKeyboardPreferences = ObserveKeyboardPreferencesUseCase(prefsRepo),
@@ -234,7 +281,17 @@ class SettingsViewModelTest {
             setClipboardViewDensity = SetClipboardViewDensityUseCase(prefsRepo),
             setClipboardShowTimestamps = SetClipboardShowTimestampsUseCase(prefsRepo),
             setClipboardShowPinnedFirst = SetClipboardShowPinnedFirstUseCase(prefsRepo),
+            setDefaultEmojiSkinTone = SetDefaultEmojiSkinToneUseCase(prefsRepo),
+            setMediaGifSearchEnabled = SetMediaGifSearchEnabledUseCase(prefsRepo),
+            setMediaGifProvider = SetMediaGifProviderUseCase(prefsRepo),
+            setMediaGifProxyBaseUrl = SetMediaGifProxyBaseUrlUseCase(prefsRepo),
+            setMediaShowRecentEmojis = SetMediaShowRecentEmojisUseCase(prefsRepo),
+            setMediaDisabledStickerPackIds = SetMediaDisabledStickerPackIdsUseCase(prefsRepo),
             clipboardManager = clipboardMgr,
+            mediaManager = mediaMgr,
+            mediaCacheManager = mediaCache,
+            stickerRepository = stickerRepo,
+            stickerRenderer = stickerRenderer,
             suggestionRepository = suggestionRepo,
             voiceInputManager = voiceManager,
             voiceLanguageResolver = voiceResolver,
@@ -288,6 +345,12 @@ class SettingsViewModelTest {
         viewModel.onClipboardViewDensitySelected(ClipboardViewDensity.COMPACT)
         viewModel.onClipboardShowTimestampsToggled(false)
         viewModel.onClipboardShowPinnedFirstToggled(false)
+        viewModel.onDefaultEmojiSkinToneSelected(EmojiSkinTonePreference.LIGHT)
+        viewModel.onMediaShowRecentEmojisToggled(false)
+        viewModel.onMediaGifSearchToggled(false)
+        viewModel.onMediaGifProviderSelected(GifProviderOption.CUSTOM_PROXY)
+        viewModel.onMediaGifProxyBaseUrlSaved("https://proxy.example.com")
+        viewModel.onToggleStickerPackEnabled("callisto_lanka", false)
         advanceUntilIdle()
 
         val prefs = viewModel.uiState.value.preferences
@@ -317,8 +380,16 @@ class SettingsViewModelTest {
         assertEquals(ClipboardViewDensity.COMPACT, prefs.clipboardViewDensity)
         assertFalse(prefs.clipboardShowTimestamps)
         assertFalse(prefs.clipboardShowPinnedFirst)
+        assertEquals(EmojiSkinTonePreference.LIGHT, prefs.defaultEmojiSkinTone)
+        assertFalse(prefs.mediaShowRecentEmojis)
+        assertFalse(prefs.mediaGifSearchEnabled)
+        assertEquals(GifProviderOption.CUSTOM_PROXY, prefs.mediaGifProvider)
+        assertEquals("https://proxy.example.com", prefs.mediaGifProxyBaseUrl)
+        assertEquals(setOf("callisto_lanka"), prefs.mediaDisabledStickerPackIds)
         viewModel.onClearClipboardHistory(includePinned = true)
         assertEquals("All clipboard history cleared", viewModel.uiState.value.statusMessage)
+        viewModel.onClearRecentEmojis()
+        assertEquals("Recent emojis cleared", viewModel.uiState.value.statusMessage)
         viewModel.onClearSuggestionCache()
         assertEquals("Suggestion cache cleared", viewModel.uiState.value.statusMessage)
         assertTrue(prefs.soundEnabled)
@@ -351,5 +422,6 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertNotNull(viewModel.uiState.value.errorMessage)
         clipboardMgr.release()
+        mediaMgr.release()
     }
 }

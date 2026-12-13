@@ -14,6 +14,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -59,4 +61,12 @@ interface KeyboardPreferencesRepository {
     suspend fun setSuggestionCount(count: Int): AppResult<Unit>
     suspend fun setAllowRemoteAiProcessing(allowed: Boolean): AppResult<Unit>
     suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean): AppResult<Unit>
+    suspend fun setVoiceTypingEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setVoiceLanguagePreference(preference: VoiceLanguagePreference): AppResult<Unit>
+    suspend fun setVoiceShowPartialResults(enabled: Boolean): AppResult<Unit>
+    suspend fun setVoiceAutoInsertFinal(enabled: Boolean): AppResult<Unit>
+    suspend fun setVoiceStopBehavior(behavior: VoiceStopBehavior): AppResult<Unit>
+    suspend fun setVoiceAutoCapitalization(enabled: Boolean): AppResult<Unit>
+    suspend fun setVoiceAutoPunctuation(enabled: Boolean): AppResult<Unit>
+    suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit>
 }

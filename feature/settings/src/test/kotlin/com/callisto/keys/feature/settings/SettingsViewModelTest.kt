@@ -4,10 +4,25 @@ import com.callisto.keys.core.ai.cache.SuggestionCache
 import com.callisto.keys.core.ai.privacy.AIPrivacyManager
 import com.callisto.keys.core.ai.provider.DisabledAIProvider
 import com.callisto.keys.core.ai.repository.DefaultSuggestionRepository
+import com.callisto.keys.core.common.NoOpCallistoLogger
+import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.testing.FakeBackgroundImageImporter
 import com.callisto.keys.core.testing.FakeKeyboardPreferencesRepository
 import com.callisto.keys.core.testing.FakeTimeProvider
 import com.callisto.keys.core.testing.MainDispatcherRule
+import com.callisto.keys.core.voice.VoiceInputManager
+import com.callisto.keys.core.voice.engine.VoiceInputEngine
+import com.callisto.keys.core.voice.engine.VoiceSessionController
+import com.callisto.keys.core.voice.engine.VoiceTextProcessor
+import com.callisto.keys.core.voice.language.VoiceLanguageResolver
+import com.callisto.keys.core.voice.model.VoiceProviderCapabilities
+import com.callisto.keys.core.voice.model.VoiceSessionConfig
+import com.callisto.keys.core.voice.permission.VoicePermissionManager
+import com.callisto.keys.core.voice.permission.VoicePermissionStatus
+import com.callisto.keys.core.voice.privacy.VoicePrivacyGuard
+import com.callisto.keys.core.voice.provider.SpeechRecognitionCallback
+import com.callisto.keys.core.voice.provider.SpeechRecognitionProvider
+import com.callisto.keys.core.voice.repository.DefaultVoiceInputRepository
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -19,6 +34,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.ResetCustomizationToDefaultsUseCase
 import com.callisto.keys.domain.usecase.SetAiAutocorrectionEnabledUseCase
@@ -30,6 +47,14 @@ import com.callisto.keys.domain.usecase.SetGrammarAssistanceEnabledUseCase
 import com.callisto.keys.domain.usecase.SetNextWordPredictionEnabledUseCase
 import com.callisto.keys.domain.usecase.SetSentenceImprovementEnabledUseCase
 import com.callisto.keys.domain.usecase.SetSuggestionCountUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoCapitalizationUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoInsertFinalUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoPunctuationUseCase
+import com.callisto.keys.domain.usecase.SetVoiceLanguagePreferenceUseCase
+import com.callisto.keys.domain.usecase.SetVoicePreferOfflineUseCase
+import com.callisto.keys.domain.usecase.SetVoiceShowPartialResultsUseCase
+import com.callisto.keys.domain.usecase.SetVoiceStopBehaviorUseCase
+import com.callisto.keys.domain.usecase.SetVoiceTypingEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -85,6 +110,36 @@ class SettingsViewModelTest {
             cache = SuggestionCache(),
             privacyManager = AIPrivacyManager(),
         )
+        val stubProvider = object : SpeechRecognitionProvider {
+            override fun isAvailable(): Boolean = true
+            override fun isOnDeviceAvailable(): Boolean = false
+            override fun getSupportedLanguages(): Set<String> = setOf("en-US", "si-LK")
+            override fun getCapabilities() = VoiceProviderCapabilities(true, false, setOf("en-US", "si-LK"), "Test")
+            override fun refreshCapabilities(onUpdated: (VoiceProviderCapabilities) -> Unit) = onUpdated(getCapabilities())
+            override fun startListening(sessionId: Long, config: VoiceSessionConfig, callback: SpeechRecognitionCallback) = Unit
+            override fun stopListening(sessionId: Long) = Unit
+            override fun cancel(sessionId: Long) = Unit
+            override fun release() = Unit
+        }
+        val stubPerms = object : VoicePermissionManager {
+            override fun checkStatus(): VoicePermissionStatus = VoicePermissionStatus.GRANTED
+            override fun hasMicrophonePermission(): Boolean = true
+            override fun recordPermissionResult(granted: Boolean, shouldShowRationale: Boolean) = Unit
+            override fun resetDenialTracking() = Unit
+        }
+        val voiceResolver = VoiceLanguageResolver()
+        val textProcessor = VoiceTextProcessor(SinhalaNormalizationService())
+        val privacyGuard = VoicePrivacyGuard()
+        val voiceManager = VoiceInputManager(
+            engine = VoiceInputEngine(
+                VoiceSessionController(stubProvider, voiceResolver, privacyGuard, textProcessor, NoOpCallistoLogger),
+                stubPerms,
+            ),
+            repository = DefaultVoiceInputRepository(stubProvider, voiceResolver, stubPerms, prefsRepo),
+            permissionManager = stubPerms,
+            textProcessor = textProcessor,
+            privacyGuard = privacyGuard,
+        )
 
         val viewModel = SettingsViewModel(
             observeKeyboardPreferences = ObserveKeyboardPreferencesUseCase(prefsRepo),
@@ -124,7 +179,17 @@ class SettingsViewModelTest {
             setSuggestionCount = SetSuggestionCountUseCase(prefsRepo),
             setAllowRemoteAiProcessing = SetAllowRemoteAiProcessingUseCase(prefsRepo),
             setDisableRemoteForSensitiveContexts = SetDisableRemoteForSensitiveContextsUseCase(prefsRepo),
+            setVoiceTypingEnabled = SetVoiceTypingEnabledUseCase(prefsRepo),
+            setVoiceLanguagePreference = SetVoiceLanguagePreferenceUseCase(prefsRepo),
+            setVoiceShowPartialResults = SetVoiceShowPartialResultsUseCase(prefsRepo),
+            setVoiceAutoInsertFinal = SetVoiceAutoInsertFinalUseCase(prefsRepo),
+            setVoiceStopBehavior = SetVoiceStopBehaviorUseCase(prefsRepo),
+            setVoiceAutoCapitalization = SetVoiceAutoCapitalizationUseCase(prefsRepo),
+            setVoiceAutoPunctuation = SetVoiceAutoPunctuationUseCase(prefsRepo),
+            setVoicePreferOffline = SetVoicePreferOfflineUseCase(prefsRepo),
             suggestionRepository = suggestionRepo,
+            voiceInputManager = voiceManager,
+            voiceLanguageResolver = voiceResolver,
         )
 
         advanceUntilIdle()
@@ -158,6 +223,14 @@ class SettingsViewModelTest {
         viewModel.onSuggestionCountChanged(5)
         viewModel.onAllowRemoteAiProcessingToggled(true)
         viewModel.onDisableRemoteForSensitiveContextsToggled(false)
+        viewModel.onVoiceTypingToggled(false)
+        viewModel.onVoiceLanguageSelected(VoiceLanguagePreference.SINHALA)
+        viewModel.onVoicePartialResultsToggled(false)
+        viewModel.onVoiceAutoInsertToggled(false)
+        viewModel.onVoiceStopBehaviorSelected(VoiceStopBehavior.MANUAL_STOP)
+        viewModel.onVoiceAutoCapitalizationToggled(false)
+        viewModel.onVoiceAutoPunctuationToggled(false)
+        viewModel.onVoicePreferOfflineToggled(true)
         advanceUntilIdle()
 
         val prefs = viewModel.uiState.value.preferences
@@ -170,6 +243,14 @@ class SettingsViewModelTest {
         assertEquals(5, prefs.suggestionCount)
         assertTrue(prefs.allowRemoteAiProcessing)
         assertFalse(prefs.disableRemoteForSensitiveContexts)
+        assertFalse(prefs.voiceTypingEnabled)
+        assertEquals(VoiceLanguagePreference.SINHALA, prefs.voiceLanguagePreference)
+        assertFalse(prefs.voiceShowPartialResults)
+        assertFalse(prefs.voiceAutoInsertFinal)
+        assertEquals(VoiceStopBehavior.MANUAL_STOP, prefs.voiceStopBehavior)
+        assertFalse(prefs.voiceAutoCapitalization)
+        assertFalse(prefs.voiceAutoPunctuation)
+        assertTrue(prefs.voicePreferOffline)
         viewModel.onClearSuggestionCache()
         assertEquals("Suggestion cache cleared", viewModel.uiState.value.statusMessage)
         assertTrue(prefs.soundEnabled)

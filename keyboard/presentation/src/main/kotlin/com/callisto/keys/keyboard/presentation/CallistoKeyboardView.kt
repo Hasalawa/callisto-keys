@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
+import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -67,6 +68,30 @@ class CallistoKeyboardView @JvmOverloads constructor(
                 value?.invoke(KeyboardEvent.DismissSentenceAssist)
             }
         }
+
+    var onVoiceMicClick: (() -> Unit)?
+        get() = toolbarView.onVoiceMicClick
+        set(value) { toolbarView.onVoiceMicClick = value }
+
+    var onVoiceStopClick: (() -> Unit)?
+        get() = toolbarView.onVoiceStopClick
+        set(value) { toolbarView.onVoiceStopClick = value }
+
+    var onVoiceCancelClick: (() -> Unit)?
+        get() = toolbarView.onVoiceCancelClick
+        set(value) { toolbarView.onVoiceCancelClick = value }
+
+    var onVoiceConfirmClick: (() -> Unit)?
+        get() = toolbarView.onVoiceConfirmClick
+        set(value) { toolbarView.onVoiceConfirmClick = value }
+
+    var onVoiceCycleLanguageClick: (() -> Unit)?
+        get() = toolbarView.onVoiceCycleLanguageClick
+        set(value) { toolbarView.onVoiceCycleLanguageClick = value }
+
+    var onVoiceRetryOrPermissionClick: (() -> Unit)?
+        get() = toolbarView.onVoiceRetryOrPermissionClick
+        set(value) { toolbarView.onVoiceRetryOrPermissionClick = value }
 
     private var ownedScope: CoroutineScope? = null
     private val activeScope: CoroutineScope
@@ -274,6 +299,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             sentenceAssistVisible = state.composingState.sentenceAssistVisible,
             sentenceAssistStyle = state.composingState.sentenceAssistStyle,
             sentenceAssistSuggestions = state.composingState.sentenceAssistSuggestions,
+            voiceTypingEnabled = state.configuration.voiceTypingEnabled,
         )
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         gridView.setSensitiveField(state.editorConfiguration.isSensitive)
@@ -284,6 +310,18 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
         gridView.renderLayout(state.layout)
         popupOverlayView.render(state.interactionState)
+    }
+
+    fun renderVoiceState(
+        snapshot: VoiceSessionSnapshot,
+        voiceTypingEnabled: Boolean,
+        sensitive: Boolean,
+    ) {
+        toolbarView.renderVoiceState(
+            voiceTypingEnabled = voiceTypingEnabled,
+            sensitive = sensitive,
+            voiceSnapshot = snapshot,
+        )
     }
 
     private fun updateFlowerEffectState(flowersEnabled: Boolean, heartsEnabled: Boolean) {

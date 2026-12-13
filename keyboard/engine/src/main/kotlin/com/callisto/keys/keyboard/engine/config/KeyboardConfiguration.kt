@@ -12,6 +12,7 @@ import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
 
 /**
  * Engine configuration derived from user preferences and validated explicitly before use.
@@ -53,6 +54,8 @@ data class KeyboardConfiguration(
     val suggestionCount: Int = 3,
     val allowRemoteAiProcessing: Boolean = false,
     val disableRemoteForSensitiveContexts: Boolean = true,
+    val voiceTypingEnabled: Boolean = true,
+    val voiceLanguagePreference: VoiceLanguagePreference = VoiceLanguagePreference.DEVICE_DEFAULT,
 ) {
     fun toPreferences(): KeyboardPreferences = KeyboardPreferences(
         soundEnabled = soundEnabled,
@@ -86,6 +89,8 @@ data class KeyboardConfiguration(
         suggestionCount = suggestionCount.coerceIn(1, 5),
         allowRemoteAiProcessing = allowRemoteAiProcessing,
         disableRemoteForSensitiveContexts = disableRemoteForSensitiveContexts,
+        voiceTypingEnabled = voiceTypingEnabled,
+        voiceLanguagePreference = voiceLanguagePreference,
     )
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

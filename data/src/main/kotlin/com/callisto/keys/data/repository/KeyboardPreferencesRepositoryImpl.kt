@@ -17,6 +17,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -199,6 +201,30 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
         runSafe("disable_remote_for_sensitive_contexts") {
             dataSource.setDisableRemoteForSensitiveContexts(disabled)
         }
+
+    override suspend fun setVoiceTypingEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("voice_typing_enabled") { dataSource.setVoiceTypingEnabled(enabled) }
+
+    override suspend fun setVoiceLanguagePreference(preference: VoiceLanguagePreference): AppResult<Unit> =
+        runSafe("voice_language_preference") { dataSource.setVoiceLanguagePreference(preference) }
+
+    override suspend fun setVoiceShowPartialResults(enabled: Boolean): AppResult<Unit> =
+        runSafe("voice_show_partial_results") { dataSource.setVoiceShowPartialResults(enabled) }
+
+    override suspend fun setVoiceAutoInsertFinal(enabled: Boolean): AppResult<Unit> =
+        runSafe("voice_auto_insert_final") { dataSource.setVoiceAutoInsertFinal(enabled) }
+
+    override suspend fun setVoiceStopBehavior(behavior: VoiceStopBehavior): AppResult<Unit> =
+        runSafe("voice_stop_behavior") { dataSource.setVoiceStopBehavior(behavior) }
+
+    override suspend fun setVoiceAutoCapitalization(enabled: Boolean): AppResult<Unit> =
+        runSafe("voice_auto_capitalization") { dataSource.setVoiceAutoCapitalization(enabled) }
+
+    override suspend fun setVoiceAutoPunctuation(enabled: Boolean): AppResult<Unit> =
+        runSafe("voice_auto_punctuation") { dataSource.setVoiceAutoPunctuation(enabled) }
+
+    override suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit> =
+        runSafe("voice_prefer_offline") { dataSource.setVoicePreferOffline(preferOffline) }
 
     private suspend inline fun runSafe(
         settingName: String,

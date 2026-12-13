@@ -15,6 +15,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import javax.inject.Inject
@@ -290,4 +292,60 @@ class UpdateFallingHeartsEnabledUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
         repository.setFallingHeartsEnabled(enabled)
+}
+
+class SetVoiceTypingEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setVoiceTypingEnabled(enabled)
+}
+
+class SetVoiceLanguagePreferenceUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preference: VoiceLanguagePreference): AppResult<Unit> =
+        repository.setVoiceLanguagePreference(preference)
+}
+
+class SetVoiceShowPartialResultsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setVoiceShowPartialResults(enabled)
+}
+
+class SetVoiceAutoInsertFinalUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setVoiceAutoInsertFinal(enabled)
+}
+
+class SetVoiceStopBehaviorUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(behavior: VoiceStopBehavior): AppResult<Unit> =
+        repository.setVoiceStopBehavior(behavior)
+}
+
+class SetVoiceAutoCapitalizationUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setVoiceAutoCapitalization(enabled)
+}
+
+class SetVoiceAutoPunctuationUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setVoiceAutoPunctuation(enabled)
+}
+
+class SetVoicePreferOfflineUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(preferOffline: Boolean): AppResult<Unit> =
+        repository.setVoicePreferOffline(preferOffline)
 }

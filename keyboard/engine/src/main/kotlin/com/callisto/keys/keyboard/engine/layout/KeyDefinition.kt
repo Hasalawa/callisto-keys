@@ -22,6 +22,7 @@ enum class KeyIcon {
     ENTER_DONE,
     CURSOR_LEFT,
     CURSOR_RIGHT,
+    MICROPHONE,
 }
 
 /**

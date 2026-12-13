@@ -2,10 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Privacy-by-Design: Callisto Keys declares ZERO <uses-permission> entries.
+        Privacy-by-Design: Callisto Keys declares ONLY RECORD_AUDIO for explicit tap-to-speak
+        voice typing. Microphone capture runs solely while a user-initiated voice session
+        is active and is never recorded or stored silently in the background.
         System IME binding is governed strictly by android.permission.BIND_INPUT_METHOD
         on CallistoKeyboardService in :keyboard:service.
     -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:name=".CallistoKeysApp"
@@ -24,6 +33,17 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".VoicePermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="com.callisto.keys.action.REQUEST_VOICE_PERMISSION" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
     </application>

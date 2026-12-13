@@ -17,6 +17,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
@@ -213,6 +215,30 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean): AppResult<Unit> =
         mutate { it.copy(disableRemoteForSensitiveContexts = disabled) }
+
+    override suspend fun setVoiceTypingEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(voiceTypingEnabled = enabled) }
+
+    override suspend fun setVoiceLanguagePreference(preference: VoiceLanguagePreference): AppResult<Unit> =
+        mutate { it.copy(voiceLanguagePreference = preference) }
+
+    override suspend fun setVoiceShowPartialResults(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(voiceShowPartialResults = enabled) }
+
+    override suspend fun setVoiceAutoInsertFinal(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(voiceAutoInsertFinal = enabled) }
+
+    override suspend fun setVoiceStopBehavior(behavior: VoiceStopBehavior): AppResult<Unit> =
+        mutate { it.copy(voiceStopBehavior = behavior) }
+
+    override suspend fun setVoiceAutoCapitalization(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(voiceAutoCapitalization = enabled) }
+
+    override suspend fun setVoiceAutoPunctuation(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(voiceAutoPunctuation = enabled) }
+
+    override suspend fun setVoicePreferOffline(preferOffline: Boolean): AppResult<Unit> =
+        mutate { it.copy(voicePreferOffline = preferOffline) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

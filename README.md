@@ -2,9 +2,9 @@
 
 **Callisto Keys** (`com.callisto.keys`) is a privacy-first, modular, native Android Input Method Editor (IME) built with Kotlin, Jetpack Compose, Clean Architecture, Hilt, DataStore, and a low-latency custom Android View keyboard surface.
 
-## Phase 1–5 Capabilities
+## Phase 1–6 Capabilities
 
-Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an advanced core keyboard engine & interaction system (Phase 2), a **Sinhala + English Multilingual Typing Engine** (Phase 3), **Premium UI, Themes & Keyboard Customization** (Phase 4), and **AI-Powered Smart Suggestions & Intelligent Autocorrection** (Phase 5):
+Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an advanced core keyboard engine & interaction system (Phase 2), a **Sinhala + English Multilingual Typing Engine** (Phase 3), **Premium UI, Themes & Keyboard Customization** (Phase 4), **AI-Powered Smart Suggestions & Intelligent Autocorrection** (Phase 5), and **Multilingual Voice Typing & Speech-to-Text** (Phase 6), alongside customizable full-screen Falling Flowers & Hearts typing overlays:
 
 - **Genuine Android IME (`InputMethodService`)** registered with `BIND_INPUT_METHOD`, `res/xml/method.xml`, and full lifecycle management (`onCreate`, `onCreateInputView`, `onStartInput`, `onStartInputView`, `onFinishInputView`, `onUpdateSelection`, `onKeyDown`/`onKeyUp`, `onConfigurationChanged`, `onDestroy`).
 - **Predictable State Machine (`KeyboardStateReducer`)**: Immutable `KeyboardState` (`mode`, `shiftState`, `languageTag`, `editorConfiguration`, `cursorState`, `interactionState`, `layout`, `configuration`) with layout reference-identity preservation across transient popup/cursor/visibility events.
@@ -40,12 +40,17 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
   - **Sentence & Grammar Assist (English)**: Inline toolbar `✦ Fix` / rewrite strip offers local grammar/spelling/tone improvements (`Fix Grammar`, `Fix Spelling`, `Improve`, `Shorter`, `Professional`, `Friendly`) while preserving original text until explicit tap approval.
   - **Local Personal Dictionary**: Room v3 (`personal_dictionary_entries`) + `@Volatile` snapshot protects custom names, English terms, and Sinhala vocabulary from unwanted autocorrection.
   - **Privacy-First AI Governance**: Remote AI defaults to **OFF** (`DisabledAIProvider`, `allowRemoteAiProcessing = false`) and is blocked across password, PIN, payment, `IME_FLAG_NO_PERSONALIZED_LEARNING`, and `TYPE_TEXT_FLAG_NO_SUGGESTIONS` contexts.
+- **Voice Typing & Multilingual Speech-to-Text (`:core:voice`)**:
+  - **Keyboard Microphone Control**: `ToolbarMicButton` + inline `FixedToolbarSlot` voice bar (`LISTENING`, live partial transcription, `■ Stop`, `✓ Insert` confirmation mode, `×` Cancel, friendly errors, and language switcher `සිං` / `EN-US` / `EN-GB` / `Sys` / `Auto`).
+  - **Speech Recognition Abstraction**: `AndroidSpeechRecognitionProvider` behind `SpeechRecognitionProvider`, routing optional API 31+ `createOnDeviceSpeechRecognizer` cleanly without falsely claiming offline packs when unavailable.
+  - **Guarded Permission & InputConnection Insertion**: Runtime-only `RECORD_AUDIO` via `VoicePermissionActivity`, monotonic `sessionId` stale-callback rejection, `VoiceTextProcessor` Sinhala NFC + mixed-script preservation, session-token field-switch protection, and password/sensitive blocking.
+- **Falling Flowers & Hearts Visual Overlay**: Toggleable zero-relayout full-screen falling blossom and heart particles rendered over `onComputeInsets` touch-passthrough windows.
 
 ## Technology Stack
 
 - **Language**: Kotlin 2.1.20 (JVM 17)
 - **UI**: Jetpack Compose (Material 3 + dual Light/Dark `CallistoTheme`) for companion app + Custom Android Views (`CallistoKeyboardView`) for the IME surface
-- **Architecture**: Clean Architecture + MVVM (`Presentation → Domain ← Data`) across 17 Gradle modules
+- **Architecture**: Clean Architecture + MVVM (`Presentation → Domain ← Data`) across 18 Gradle modules
 - **DI**: Hilt 2.56.2 (KSP)
 - **Async**: Kotlin Coroutines & Flow
 - **Persistence**: Jetpack DataStore Preferences (local-only settings) + Room 2.7.1 (`CallistoDatabase` v3 with `MIGRATION_1_2` and `MIGRATION_2_3` for Sinhala dictionary, custom themes, and personal dictionary) + `PrefixTrieDictionary` + `EnglishPrefixTrie` + downsampled local wallpaper storage (`KeyboardBackgroundImageStorage`)
@@ -63,6 +68,7 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
 | `:core:language` | Kotlin JVM | `RuleBasedSinhalaTransliterationEngine`, `SinhalaTransliterationRules`, `SinhalaNormalizationService`, `SinhalaSeedDictionary`, `PrefixTrieDictionary`, `OfflineWordCandidateProvider` |
 | `:core:preferences` | Android Library | Singleton `DataStore<Preferences>` & `CallistoPreferencesDataSource` |
 | `:core:testing` | Android Library | `MainDispatcherRule`, `FakeTimeProvider`, fake repositories for tests |
+| `:core:voice` | Android Library | `VoiceInputManager`, `VoiceInputEngine`, `VoiceSessionController`, `VoiceTextProcessor`, `VoiceLanguageResolver`, `VoicePrivacyGuard`, `VoicePermissionManager`, `AndroidSpeechRecognitionProvider` |
 | `:domain` | Kotlin JVM | Pure domain models (`LanguageMode`, `SinhalaInputMethod`, etc.), repository interfaces, and use cases (zero Android imports) |
 | `:data` | Android Library | `KeyboardPreferencesRepositoryImpl`, `RoomSinhalaDictionaryRepository`, `RoomPersonalDictionaryRepository`, `RoomThemeRepository`, `CallistoDatabase`, `AndroidImeStatusRepository`, Hilt `DataModule` |
 | `:keyboard:engine` | Kotlin JVM | Modular engine (`config/`, `state/`, `layout/`, `editing/`, `event/`, `gesture/`) |
@@ -107,12 +113,13 @@ Callisto Keys delivers a complete production-ready IME foundation (Phase 1), an 
 - [Keyboard Interactions & Editing](docs/KEYBOARD_INTERACTIONS.md)
 - [Privacy Architecture](docs/PRIVACY.md)
 - [AI & Smart Suggestion System](docs/AI_SYSTEM.md)
+- [Voice Typing & Speech-to-Text](docs/VOICE_TYPING.md)
 - [Sinhala Transliteration Engine](docs/SINHALA_TRANSLITERATION.md)
 - [Offline Sinhala Dictionary](docs/SINHALA_DICTIONARY.md)
 - [Testing & Verification Report](docs/TESTING.md)
 
 ## Current Scope & Future Roadmap
 
-Phase 5 deliberately scopes out:
-- Voice typing, clipboard history manager, GIF search, advanced emoji search, swipe/glide typing, cloud dictionary/theme account synchronization, and automated downloading of large on-device LLM weights.
-- Live external LLM inference requires configuring a backend HTTPS endpoint via `AIProviderConfig` and binding `RemoteAIProvider`; default dependency injection binds `DisabledAIProvider` with zero `INTERNET` permissions in the APK.
+Phase 6 deliberately scopes out:
+- Always-on wake-word assistants, OS device-control voice commands, audio/voice message file storage, automatic spoken-language translation, clipboard history manager, GIF search, advanced emoji search, and swipe/glide typing.
+- Live Sinhala spoken recognition and on-device offline speech packs depend on the physical Android device's installed Google/OEM Speech Services packs.

@@ -100,6 +100,9 @@ class CallistoAppInstrumentationTest {
         composeRule.onNodeWithText("Sound on keypress").performScrollTo().performClick()
         composeRule.onNodeWithText("Balanced").performScrollTo().performClick()
         composeRule.onNodeWithText("Enable AI suggestions").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Enable voice typing").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Keep listening until stopped").performScrollTo().performClick()
+        composeRule.onNodeWithText("Show partial transcription").performScrollTo().performClick()
 
         // Navigate to Personal Dictionary, add "CallistoCustom", search for it, then return to Settings
         composeRule.onNodeWithText("Personal Dictionary").performScrollTo().performClick()

@@ -26,6 +26,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -82,6 +84,14 @@ object CallistoPreferenceKeys {
     val SUGGESTION_COUNT = intPreferencesKey("suggestion_count")
     val ALLOW_REMOTE_AI_PROCESSING = booleanPreferencesKey("allow_remote_ai_processing")
     val DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS = booleanPreferencesKey("disable_remote_for_sensitive_contexts")
+    val VOICE_TYPING_ENABLED = booleanPreferencesKey("voice_typing_enabled")
+    val VOICE_LANGUAGE_PREFERENCE = stringPreferencesKey("voice_language_preference")
+    val VOICE_SHOW_PARTIAL_RESULTS = booleanPreferencesKey("voice_show_partial_results")
+    val VOICE_AUTO_INSERT_FINAL = booleanPreferencesKey("voice_auto_insert_final")
+    val VOICE_STOP_BEHAVIOR = stringPreferencesKey("voice_stop_behavior")
+    val VOICE_AUTO_CAPITALIZATION = booleanPreferencesKey("voice_auto_capitalization")
+    val VOICE_AUTO_PUNCTUATION = booleanPreferencesKey("voice_auto_punctuation")
+    val VOICE_PREFER_OFFLINE = booleanPreferencesKey("voice_prefer_offline")
 }
 
 /**
@@ -162,6 +172,18 @@ class CallistoPreferencesDataSource @Inject constructor(
                 allowRemoteAiProcessing = prefs[CallistoPreferenceKeys.ALLOW_REMOTE_AI_PROCESSING] ?: false,
                 disableRemoteForSensitiveContexts =
                     prefs[CallistoPreferenceKeys.DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS] ?: true,
+                voiceTypingEnabled = prefs[CallistoPreferenceKeys.VOICE_TYPING_ENABLED] ?: true,
+                voiceLanguagePreference = VoiceLanguagePreference.fromName(
+                    prefs[CallistoPreferenceKeys.VOICE_LANGUAGE_PREFERENCE],
+                ),
+                voiceShowPartialResults = prefs[CallistoPreferenceKeys.VOICE_SHOW_PARTIAL_RESULTS] ?: true,
+                voiceAutoInsertFinal = prefs[CallistoPreferenceKeys.VOICE_AUTO_INSERT_FINAL] ?: true,
+                voiceStopBehavior = VoiceStopBehavior.fromName(
+                    prefs[CallistoPreferenceKeys.VOICE_STOP_BEHAVIOR],
+                ),
+                voiceAutoCapitalization = prefs[CallistoPreferenceKeys.VOICE_AUTO_CAPITALIZATION] ?: true,
+                voiceAutoPunctuation = prefs[CallistoPreferenceKeys.VOICE_AUTO_PUNCTUATION] ?: true,
+                voicePreferOffline = prefs[CallistoPreferenceKeys.VOICE_PREFER_OFFLINE] ?: false,
             )
         }
 
@@ -372,6 +394,38 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setDisableRemoteForSensitiveContexts(disabled: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.DISABLE_REMOTE_FOR_SENSITIVE_CONTEXTS] = disabled }
+    }
+
+    suspend fun setVoiceTypingEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_TYPING_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceLanguagePreference(preference: VoiceLanguagePreference) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_LANGUAGE_PREFERENCE] = preference.name }
+    }
+
+    suspend fun setVoiceShowPartialResults(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_SHOW_PARTIAL_RESULTS] = enabled }
+    }
+
+    suspend fun setVoiceAutoInsertFinal(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_AUTO_INSERT_FINAL] = enabled }
+    }
+
+    suspend fun setVoiceStopBehavior(behavior: VoiceStopBehavior) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_STOP_BEHAVIOR] = behavior.name }
+    }
+
+    suspend fun setVoiceAutoCapitalization(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_AUTO_CAPITALIZATION] = enabled }
+    }
+
+    suspend fun setVoiceAutoPunctuation(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_AUTO_PUNCTUATION] = enabled }
+    }
+
+    suspend fun setVoicePreferOffline(preferOffline: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.VOICE_PREFER_OFFLINE] = preferOffline }
     }
 }
 

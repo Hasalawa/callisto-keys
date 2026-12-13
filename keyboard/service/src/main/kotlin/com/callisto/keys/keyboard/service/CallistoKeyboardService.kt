@@ -1,9 +1,12 @@
 package com.callisto.keys.keyboard.service
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -18,6 +21,8 @@ import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
+import com.callisto.keys.core.voice.VoiceInputManager
+import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
@@ -38,6 +43,7 @@ import com.callisto.keys.keyboard.theme.model.BuiltInThemes
 import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 import com.callisto.keys.keyboard.theme.repository.ThemeRepository
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -95,10 +101,17 @@ class CallistoKeyboardService : InputMethodService() {
     @Inject
     lateinit var logger: CallistoLogger
 
+    @Inject
+    lateinit var voiceInputManager: VoiceInputManager
+
     private lateinit var serviceScope: CoroutineScope
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
     private lateinit var eventProcessor: KeyEventProcessor
     private val hardwareKeyHandler = HardwareKeyHandler()
+    private val inputSessionTokenCounter = AtomicLong(1L)
+
+    @Volatile
+    private var currentInputSessionToken: Long = 1L
 
     private var keyboardView: CallistoKeyboardView? = null
     private val insetLocation = IntArray(2)
@@ -153,6 +166,46 @@ class CallistoKeyboardService : InputMethodService() {
         }
 
         serviceScope.launch {
+            voiceInputManager.snapshot.collect { voiceSnapshot ->
+                val state = eventProcessor.state.value
+                keyboardView?.renderVoiceState(
+                    snapshot = voiceSnapshot,
+                    voiceTypingEnabled = latestPreferences.voiceTypingEnabled,
+                    sensitive = state.editorConfiguration.isSensitive,
+                )
+            }
+        }
+
+        serviceScope.launch {
+            voiceInputManager.commitEvents.collect { commitEvent ->
+                val state = eventProcessor.state.value
+                if (
+                    !voiceInputManager.privacyGuard.canCommitTranscript(
+                        expectedInputToken = commitEvent.inputSessionToken,
+                        currentInputToken = currentInputSessionToken,
+                        isSensitiveField = state.editorConfiguration.isSensitive,
+                    )
+                ) {
+                    return@collect
+                }
+                inputConnectionBridge.finishComposingText()
+                val selected = inputConnectionBridge.getSelectedText()
+                val textBefore = inputConnectionBridge.getTextBeforeCursor(8)
+                val formatted = voiceInputManager.textProcessor.formatForInsertion(
+                    rawText = commitEvent.rawText,
+                    textBeforeCursor = textBefore,
+                    hasSelection = !selected.isNullOrEmpty(),
+                    autoCapitalization = commitEvent.autoCapitalization,
+                    autoPunctuation = commitEvent.autoPunctuation,
+                    isSinhalaContext = commitEvent.languageTag?.startsWith("si") == true,
+                )
+                if (formatted.isNotEmpty()) {
+                    inputConnectionBridge.commitText(formatted, 1)
+                }
+            }
+        }
+
+        serviceScope.launch {
             combine(
                 observeKeyboardPreferences(),
                 themeRepository.observeActiveTheme(),
@@ -194,6 +247,13 @@ class CallistoKeyboardService : InputMethodService() {
                         suggestionCount = prefs.suggestionCount,
                         allowRemoteAiProcessing = prefs.allowRemoteAiProcessing,
                         disableRemoteForSensitiveContexts = prefs.disableRemoteForSensitiveContexts,
+                        voiceTypingEnabled = prefs.voiceTypingEnabled,
+                        voiceLanguagePreference = prefs.voiceLanguagePreference,
+                    )
+                    voiceInputManager.updateContext(
+                        inputSessionToken = currentInputSessionToken,
+                        isSensitiveField = eventProcessor.state.value.editorConfiguration.isSensitive,
+                        preferences = prefs,
                     )
                     eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
                     keyboardView?.applyKeyboardTheme(theme, prefs)
@@ -295,7 +355,32 @@ class CallistoKeyboardService : InputMethodService() {
                 }
             }
             applyKeyboardTheme(latestTheme, latestPreferences)
+            onVoiceMicClick = {
+                handleVoiceMicAction()
+            }
+            onVoiceStopClick = {
+                voiceInputManager.stopListening()
+            }
+            onVoiceCancelClick = {
+                voiceInputManager.cancel()
+            }
+            onVoiceConfirmClick = {
+                voiceInputManager.confirmPendingTranscript()
+            }
+            onVoiceCycleLanguageClick = {
+                serviceScope.launch {
+                    voiceInputManager.cycleVoiceLanguage(latestPreferences.voiceLanguagePreference)
+                }
+            }
+            onVoiceRetryOrPermissionClick = {
+                handleVoicePermissionOrRetry()
+            }
             renderState(eventProcessor.state.value)
+            renderVoiceState(
+                snapshot = voiceInputManager.snapshot.value,
+                voiceTypingEnabled = latestPreferences.voiceTypingEnabled,
+                sensitive = eventProcessor.state.value.editorConfiguration.isSensitive,
+            )
         }
         keyboardView = view
         return view
@@ -305,6 +390,17 @@ class CallistoKeyboardService : InputMethodService() {
         super.onStartInput(attribute, restarting)
         keyboardView?.cancelActiveTouches()
         val editorConfig = EditorInfoMapper.map(attribute)
+        val token = if (!restarting) {
+            inputSessionTokenCounter.incrementAndGet()
+        } else {
+            currentInputSessionToken
+        }
+        currentInputSessionToken = token
+        voiceInputManager.updateContext(
+            inputSessionToken = token,
+            isSensitiveField = editorConfig.isSensitive,
+            preferences = latestPreferences,
+        )
         eventProcessor.process(
             KeyboardEvent.SessionStarted(
                 editorConfiguration = editorConfig,
@@ -328,10 +424,18 @@ class CallistoKeyboardService : InputMethodService() {
         )
         eventProcessor.process(KeyboardEvent.SessionVisible)
         keyboardView?.applyKeyboardTheme(latestTheme, latestPreferences)
+        voiceInputManager.refreshAfterPermissionReturn()
+        voiceInputManager.onPermissionRevoked()
         keyboardView?.renderState(eventProcessor.state.value)
+        keyboardView?.renderVoiceState(
+            snapshot = voiceInputManager.snapshot.value,
+            voiceTypingEnabled = latestPreferences.voiceTypingEnabled,
+            sensitive = editorConfig.isSensitive,
+        )
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        voiceInputManager.cancel()
         keyboardView?.cancelActiveTouches()
         eventProcessor.process(KeyboardEvent.SessionFinished)
         super.onFinishInputView(finishingInput)
@@ -435,6 +539,7 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        voiceInputManager.release()
         keyboardView?.cancelActiveTouches()
         keyboardView?.releaseCachedResources()
         keyboardView = null
@@ -457,5 +562,43 @@ class CallistoKeyboardService : InputMethodService() {
             isSoftKeyboardFlag = isSoft,
             interceptPrintableKeys = false,
         )
+    }
+
+    private fun handleVoiceMicAction() {
+        val state = eventProcessor.state.value
+        val needsPermission = voiceInputManager.onMicrophoneClicked(
+            preferences = latestPreferences,
+            isSensitiveField = state.editorConfiguration.isSensitive,
+            inputSessionToken = currentInputSessionToken,
+        )
+        if (needsPermission) {
+            launchVoicePermissionActivity()
+        }
+    }
+
+    private fun handleVoicePermissionOrRetry() {
+        when (voiceInputManager.getPermissionStatus()) {
+            VoicePermissionStatus.GRANTED -> handleVoiceMicAction()
+            VoicePermissionStatus.DENIED -> launchVoicePermissionActivity()
+            VoicePermissionStatus.PERMANENTLY_DENIED -> {
+                val appSettingsIntent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { startActivity(appSettingsIntent) }
+            }
+        }
+    }
+
+    private fun launchVoicePermissionActivity() {
+        val intent = Intent(ACTION_REQUEST_VOICE_PERMISSION)
+            .setPackage(packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(intent) }
+            .onFailure { logger.warn(TAG, "Unable to launch VoicePermissionActivity", it) }
+    }
+
+    private companion object {
+        const val ACTION_REQUEST_VOICE_PERMISSION = "com.callisto.keys.action.REQUEST_VOICE_PERMISSION"
     }
 }

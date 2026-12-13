@@ -1,8 +1,10 @@
 package com.callisto.keys.feature.settings
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -45,7 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.callisto.keys.core.voice.permission.VoicePermissionStatus
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.core.designsystem.CallistoSectionHeader
 import com.callisto.keys.core.designsystem.CallistoSurfaceCard
 import com.callisto.keys.core.designsystem.LocalCallistoPalette
@@ -76,6 +83,12 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshVoiceStatus()
+        onPauseOrDispose { }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -131,6 +144,19 @@ fun SettingsScreen(
         onAllowRemoteAiProcessingToggled = viewModel::onAllowRemoteAiProcessingToggled,
         onDisableRemoteForSensitiveContextsToggled = viewModel::onDisableRemoteForSensitiveContextsToggled,
         onClearSuggestionCache = viewModel::onClearSuggestionCache,
+        onVoiceTypingToggled = viewModel::onVoiceTypingToggled,
+        onVoiceLanguageSelected = viewModel::onVoiceLanguageSelected,
+        onVoicePartialResultsToggled = viewModel::onVoicePartialResultsToggled,
+        onVoiceAutoInsertToggled = viewModel::onVoiceAutoInsertToggled,
+        onVoiceStopBehaviorSelected = viewModel::onVoiceStopBehaviorSelected,
+        onVoiceAutoCapitalizationToggled = viewModel::onVoiceAutoCapitalizationToggled,
+        onVoiceAutoPunctuationToggled = viewModel::onVoiceAutoPunctuationToggled,
+        onVoicePreferOfflineToggled = viewModel::onVoicePreferOfflineToggled,
+        onRequestMicrophoneAccess = {
+            val intent = Intent("com.callisto.keys.action.REQUEST_VOICE_PERMISSION")
+                .setPackage(context.packageName)
+            runCatching { context.startActivity(intent) }
+        },
         onRestoreAllDefaults = viewModel::onRestoreAllDefaults,
         onDismissMessage = viewModel::clearError,
     )
@@ -179,6 +205,15 @@ internal fun SettingsContent(
     onAllowRemoteAiProcessingToggled: (Boolean) -> Unit,
     onDisableRemoteForSensitiveContextsToggled: (Boolean) -> Unit,
     onClearSuggestionCache: () -> Unit,
+    onVoiceTypingToggled: (Boolean) -> Unit,
+    onVoiceLanguageSelected: (VoiceLanguagePreference) -> Unit,
+    onVoicePartialResultsToggled: (Boolean) -> Unit,
+    onVoiceAutoInsertToggled: (Boolean) -> Unit,
+    onVoiceStopBehaviorSelected: (VoiceStopBehavior) -> Unit,
+    onVoiceAutoCapitalizationToggled: (Boolean) -> Unit,
+    onVoiceAutoPunctuationToggled: (Boolean) -> Unit,
+    onVoicePreferOfflineToggled: (Boolean) -> Unit,
+    onRequestMicrophoneAccess: () -> Unit,
     onRestoreAllDefaults: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
@@ -192,6 +227,8 @@ internal fun SettingsContent(
         uiState.selectedCategory == SettingsCategory.TYPING
     val showAi = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.AI
+    val showVoice = uiState.selectedCategory == SettingsCategory.ALL ||
+        uiState.selectedCategory == SettingsCategory.VOICE
     val showLanguages = uiState.selectedCategory == SettingsCategory.ALL ||
         uiState.selectedCategory == SettingsCategory.LANGUAGES
     val showPersonalization = uiState.selectedCategory == SettingsCategory.ALL ||
@@ -576,6 +613,132 @@ internal fun SettingsContent(
                     text = "Clear Suggestion Cache",
                     onClick = onClearSuggestionCache,
                     primary = false,
+                )
+            }
+        }
+
+        if (showVoice) {
+            CallistoSurfaceCard {
+                CallistoSectionHeader(
+                    title = "VOICE TYPING",
+                    subtitle = "Multilingual Sinhala & English speech-to-text powered by your device speech service",
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Enable voice typing",
+                    subtitle = "Show the microphone button in the keyboard toolbar for non-sensitive fields",
+                    checked = uiState.preferences.voiceTypingEnabled,
+                    onCheckedChange = onVoiceTypingToggled,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val permLabel = when (uiState.voicePermissionStatus) {
+                    VoicePermissionStatus.GRANTED -> "Granted (active only while recording)"
+                    VoicePermissionStatus.DENIED -> "Not granted (tap to allow)"
+                    VoicePermissionStatus.PERMANENTLY_DENIED -> "Blocked (open App Settings)"
+                }
+                CallistoSettingsItem(
+                    title = "Microphone permission",
+                    subtitle = permLabel,
+                    leadingIcon = Icons.Outlined.Mic,
+                    trailingBadge = if (uiState.voicePermissionStatus == VoicePermissionStatus.GRANTED) "Ready" else "Grant",
+                    onClick = onRequestMicrophoneAccess,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Recognition language",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                VoiceLanguagePreference.entries.forEach { langPref ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onVoiceLanguageSelected(langPref) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = uiState.preferences.voiceLanguagePreference == langPref,
+                            onClick = { onVoiceLanguageSelected(langPref) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = palette.accent,
+                                unselectedColor = palette.textSecondary,
+                            ),
+                        )
+                        Text(
+                            text = langPref.displayName,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary,
+                        )
+                    }
+                }
+                uiState.voiceLanguageResolution.fallbackNote?.let { note ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.warning,
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Show partial transcription",
+                    subtitle = "Preview spoken words live in the toolbar before committing",
+                    checked = uiState.preferences.voiceShowPartialResults,
+                    onCheckedChange = onVoicePartialResultsToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Automatically insert final transcript",
+                    subtitle = "Turn off to review and tap Insert before text enters the active field",
+                    checked = uiState.preferences.voiceAutoInsertFinal,
+                    onCheckedChange = onVoiceAutoInsertToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Recording stop behavior",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                CallistoSegmentedControl(
+                    options = VoiceStopBehavior.entries,
+                    selected = uiState.preferences.voiceStopBehavior,
+                    labelProvider = { it.displayName },
+                    onSelect = onVoiceStopBehaviorSelected,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Auto capitalization",
+                    subtitle = "Capitalize English sentence starts in transcribed speech",
+                    checked = uiState.preferences.voiceAutoCapitalization,
+                    onCheckedChange = onVoiceAutoCapitalizationToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Basic punctuation formatting",
+                    subtitle = "Preserve spoken punctuation and clean spacing safely across scripts",
+                    checked = uiState.preferences.voiceAutoPunctuation,
+                    onCheckedChange = onVoiceAutoPunctuationToggled,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                CallistoSwitch(
+                    title = "Prefer on-device recognition",
+                    subtitle = if (uiState.voiceCapabilities.isOnDeviceAvailable) {
+                        "Use Android's on-device speech recognizer when the selected language pack is installed"
+                    } else {
+                        "On-device recognizer unavailable on this system; Android's provider may use cloud recognition"
+                    },
+                    checked = uiState.preferences.voicePreferOffline,
+                    onCheckedChange = onVoicePreferOfflineToggled,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Provider: ${uiState.voiceCapabilities.providerSummary}. Speech is never captured when idle or in passwords, and audio may be processed by Android's configured recognition service when offline packs are unavailable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
                 )
             }
         }

@@ -234,6 +234,66 @@ enum class AutocorrectionLevel(
 }
 
 /**
+ * Preferred speech recognition language option for Phase 6 voice typing.
+ */
+enum class VoiceLanguagePreference(
+    val displayName: String,
+    val shortLabel: String,
+    val bcp47Tag: String,
+) {
+    SINHALA(
+        displayName = "Sinhala",
+        shortLabel = "සිං",
+        bcp47Tag = "si-LK",
+    ),
+    ENGLISH_US(
+        displayName = "English (US)",
+        shortLabel = "EN-US",
+        bcp47Tag = "en-US",
+    ),
+    ENGLISH_UK(
+        displayName = "English (UK)",
+        shortLabel = "EN-GB",
+        bcp47Tag = "en-GB",
+    ),
+    DEVICE_DEFAULT(
+        displayName = "Device Default",
+        shortLabel = "Sys",
+        bcp47Tag = "",
+    ),
+    AUTO(
+        displayName = "Auto (Where Supported)",
+        shortLabel = "Auto",
+        bcp47Tag = "auto",
+    ),
+    ;
+
+    fun next(): VoiceLanguagePreference {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+
+    companion object {
+        fun fromName(value: String?): VoiceLanguagePreference =
+            entries.firstOrNull { it.name == value } ?: DEVICE_DEFAULT
+    }
+}
+
+/**
+ * Controls whether voice listening stops automatically after silence or stays open until tapped.
+ */
+enum class VoiceStopBehavior(val displayName: String) {
+    AUTO_SILENCE("Auto stop on silence"),
+    MANUAL_STOP("Keep listening until stopped"),
+    ;
+
+    companion object {
+        fun fromName(value: String?): VoiceStopBehavior =
+            entries.firstOrNull { it.name == value } ?: AUTO_SILENCE
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -274,6 +334,14 @@ data class KeyboardPreferences(
     val suggestionCount: Int = 3,
     val allowRemoteAiProcessing: Boolean = false,
     val disableRemoteForSensitiveContexts: Boolean = true,
+    val voiceTypingEnabled: Boolean = true,
+    val voiceLanguagePreference: VoiceLanguagePreference = VoiceLanguagePreference.DEVICE_DEFAULT,
+    val voiceShowPartialResults: Boolean = true,
+    val voiceAutoInsertFinal: Boolean = true,
+    val voiceStopBehavior: VoiceStopBehavior = VoiceStopBehavior.AUTO_SILENCE,
+    val voiceAutoCapitalization: Boolean = true,
+    val voiceAutoPunctuation: Boolean = true,
+    val voicePreferOffline: Boolean = false,
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

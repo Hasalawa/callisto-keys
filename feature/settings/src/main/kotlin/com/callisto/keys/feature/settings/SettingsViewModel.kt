@@ -4,7 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.callisto.keys.core.ai.repository.SuggestionRepository
 import com.callisto.keys.core.common.AppResult
+import com.callisto.keys.core.voice.VoiceInputManager
+import com.callisto.keys.core.voice.language.VoiceLanguageResolver
+import com.callisto.keys.core.voice.model.VoiceLanguageResolution
+import com.callisto.keys.core.voice.model.VoiceProviderCapabilities
+import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.domain.model.AutocorrectionLevel
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.HapticStrength
@@ -28,6 +35,14 @@ import com.callisto.keys.domain.usecase.SetGrammarAssistanceEnabledUseCase
 import com.callisto.keys.domain.usecase.SetNextWordPredictionEnabledUseCase
 import com.callisto.keys.domain.usecase.SetSentenceImprovementEnabledUseCase
 import com.callisto.keys.domain.usecase.SetSuggestionCountUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoCapitalizationUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoInsertFinalUseCase
+import com.callisto.keys.domain.usecase.SetVoiceAutoPunctuationUseCase
+import com.callisto.keys.domain.usecase.SetVoiceLanguagePreferenceUseCase
+import com.callisto.keys.domain.usecase.SetVoicePreferOfflineUseCase
+import com.callisto.keys.domain.usecase.SetVoiceShowPartialResultsUseCase
+import com.callisto.keys.domain.usecase.SetVoiceStopBehaviorUseCase
+import com.callisto.keys.domain.usecase.SetVoiceTypingEnabledUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomBackgroundImageUseCase
 import com.callisto.keys.domain.usecase.UpdateCustomHeightDpUseCase
 import com.callisto.keys.domain.usecase.UpdateDefaultLanguageModeUseCase
@@ -68,11 +83,12 @@ import kotlinx.coroutines.launch
 
 enum class SettingsCategory(val displayName: String) {
     ALL("All"),
-    APPEARANCE("Appearance"),
+    APPEARANCE("Themes"),
     TYPING("Typing"),
-    AI("AI & Smart"),
-    LANGUAGES("Languages"),
-    PERSONALIZATION("Personal"),
+    AI("AI"),
+    VOICE("Voice"),
+    LANGUAGES("Lang"),
+    PERSONALIZATION("More"),
 }
 
 data class SettingsUiState(
@@ -80,6 +96,13 @@ data class SettingsUiState(
     val selectedCategory: SettingsCategory = SettingsCategory.ALL,
     val preferences: KeyboardPreferences = KeyboardPreferences(),
     val activeTheme: KeyboardTheme = BuiltInThemes.CallistoMidnight,
+    val voiceCapabilities: VoiceProviderCapabilities = VoiceProviderCapabilities(),
+    val voicePermissionStatus: VoicePermissionStatus = VoicePermissionStatus.DENIED,
+    val voiceLanguageResolution: VoiceLanguageResolution = VoiceLanguageResolution(
+        requestedName = VoiceLanguagePreference.DEVICE_DEFAULT.displayName,
+        resolvedTag = null,
+        isSupported = true,
+    ),
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -123,13 +146,24 @@ class SettingsViewModel @Inject constructor(
     private val setSuggestionCount: SetSuggestionCountUseCase,
     private val setAllowRemoteAiProcessing: SetAllowRemoteAiProcessingUseCase,
     private val setDisableRemoteForSensitiveContexts: SetDisableRemoteForSensitiveContextsUseCase,
+    private val setVoiceTypingEnabled: SetVoiceTypingEnabledUseCase,
+    private val setVoiceLanguagePreference: SetVoiceLanguagePreferenceUseCase,
+    private val setVoiceShowPartialResults: SetVoiceShowPartialResultsUseCase,
+    private val setVoiceAutoInsertFinal: SetVoiceAutoInsertFinalUseCase,
+    private val setVoiceStopBehavior: SetVoiceStopBehaviorUseCase,
+    private val setVoiceAutoCapitalization: SetVoiceAutoCapitalizationUseCase,
+    private val setVoiceAutoPunctuation: SetVoiceAutoPunctuationUseCase,
+    private val setVoicePreferOffline: SetVoicePreferOfflineUseCase,
     private val suggestionRepository: SuggestionRepository,
+    private val voiceInputManager: VoiceInputManager,
+    private val voiceLanguageResolver: VoiceLanguageResolver,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
     init {
+        refreshVoiceStatus()
         viewModelScope.launch {
             combine(
                 observeKeyboardPreferences(),
@@ -144,14 +178,32 @@ class SettingsViewModel @Inject constructor(
                     }
                 }
                 .collect { (prefs, theme) ->
+                    val caps = voiceInputManager.getCapabilities()
+                    val resolution = voiceLanguageResolver.resolve(prefs.voiceLanguagePreference, caps)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             preferences = prefs,
                             activeTheme = theme,
+                            voiceCapabilities = caps,
+                            voicePermissionStatus = voiceInputManager.getPermissionStatus(),
+                            voiceLanguageResolution = resolution,
                         )
                     }
                 }
+        }
+    }
+
+    fun refreshVoiceStatus() {
+        voiceInputManager.refreshCapabilities { caps ->
+            val currentPref = _uiState.value.preferences.voiceLanguagePreference
+            _uiState.update {
+                it.copy(
+                    voiceCapabilities = caps,
+                    voicePermissionStatus = voiceInputManager.getPermissionStatus(),
+                    voiceLanguageResolution = voiceLanguageResolver.resolve(currentPref, caps),
+                )
+            }
         }
     }
 
@@ -325,6 +377,38 @@ class SettingsViewModel @Inject constructor(
     fun onClearSuggestionCache() {
         suggestionRepository.clearCache()
         _uiState.update { it.copy(statusMessage = "Suggestion cache cleared", errorMessage = null) }
+    }
+
+    fun onVoiceTypingToggled(enabled: Boolean) = runMutation {
+        setVoiceTypingEnabled(enabled)
+    }
+
+    fun onVoiceLanguageSelected(preference: VoiceLanguagePreference) = runMutation {
+        setVoiceLanguagePreference(preference)
+    }
+
+    fun onVoicePartialResultsToggled(enabled: Boolean) = runMutation {
+        setVoiceShowPartialResults(enabled)
+    }
+
+    fun onVoiceAutoInsertToggled(enabled: Boolean) = runMutation {
+        setVoiceAutoInsertFinal(enabled)
+    }
+
+    fun onVoiceStopBehaviorSelected(behavior: VoiceStopBehavior) = runMutation {
+        setVoiceStopBehavior(behavior)
+    }
+
+    fun onVoiceAutoCapitalizationToggled(enabled: Boolean) = runMutation {
+        setVoiceAutoCapitalization(enabled)
+    }
+
+    fun onVoiceAutoPunctuationToggled(enabled: Boolean) = runMutation {
+        setVoiceAutoPunctuation(enabled)
+    }
+
+    fun onVoicePreferOfflineToggled(preferOffline: Boolean) = runMutation {
+        setVoicePreferOffline(preferOffline)
     }
 
     fun onRestoreAllDefaults() {

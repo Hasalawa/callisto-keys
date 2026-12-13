@@ -3,6 +3,7 @@ package com.callisto.keys.keyboard.presentation
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import com.callisto.keys.keyboard.engine.layout.KeyIcon
 
 /**
@@ -22,6 +23,7 @@ class KeyboardIconRenderer {
     }
 
     private val path = Path()
+    private val rect = RectF()
 
     fun drawIcon(
         canvas: Canvas,
@@ -51,6 +53,7 @@ class KeyboardIconRenderer {
             -> drawForwardArrow(canvas, centerX, centerY, half)
             KeyIcon.CURSOR_LEFT -> drawChevron(canvas, centerX, centerY, half, left = true)
             KeyIcon.CURSOR_RIGHT -> drawChevron(canvas, centerX, centerY, half, left = false)
+            KeyIcon.MICROPHONE -> drawMicrophone(canvas, centerX, centerY, half)
         }
     }
 
@@ -189,5 +192,22 @@ class KeyboardIconRenderer {
             path.lineTo(cx - dx, cy + dy)
         }
         canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawMicrophone(canvas: Canvas, cx: Float, cy: Float, h: Float) {
+        val capW = h * 0.34f
+        val capTop = cy - h * 0.84f
+        val capBottom = cy + h * 0.14f
+        rect.set(cx - capW, capTop, cx + capW, capBottom)
+        canvas.drawRoundRect(rect, capW, capW, fillPaint)
+
+        val arcW = h * 0.60f
+        rect.set(cx - arcW, cy - h * 0.32f, cx + arcW, cy + h * 0.38f)
+        canvas.drawArc(rect, 0f, 180f, false, strokePaint)
+
+        val standTop = cy + h * 0.38f
+        val standBottom = cy + h * 0.78f
+        canvas.drawLine(cx, standTop, cx, standBottom, strokePaint)
+        canvas.drawLine(cx - h * 0.42f, standBottom, cx + h * 0.42f, standBottom, strokePaint)
     }
 }

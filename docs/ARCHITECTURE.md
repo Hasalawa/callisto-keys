@@ -2,7 +2,7 @@
 
 ## 1. Architectural Principles
 
-Callisto Keys follows **Clean Architecture** and **MVVM** across 17 Gradle modules with a strict directed acyclic dependency graph (`Presentation → Domain ← Data`).
+Callisto Keys follows **Clean Architecture** and **MVVM** across 18 Gradle modules with a strict directed acyclic dependency graph (`Presentation → Domain ← Data`).
 
 ```
                       +-------------------+
@@ -44,6 +44,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 17 Gradle modul
 - **`:core:language`**: Pure-Kotlin Sinhala transliteration engine (`RuleBasedSinhalaTransliterationEngine`), rule definitions (`SinhalaTransliterationRules`), Unicode normalization (`SinhalaNormalizationService`), `SinhalaSeedDictionary`, in-memory `PrefixTrieDictionary`, and `WordCandidateProvider` (`OfflineWordCandidateProvider`).
 - **`:core:preferences`**: Singleton `DataStore<Preferences>` (`callisto_keys_preferences.preferences_pb`) with `ReplaceFileCorruptionHandler`, shared safely across `MainActivity` and `CallistoKeyboardService`.
 - **`:core:testing`**: `MainDispatcherRule`, `FakeTimeProvider`, `FakeKeyboardPreferencesRepository`, and `FakeImeStatusRepository`.
+- **`:core:voice`**: Modular speech-to-text engine (`VoiceInputManager`, `VoiceInputEngine`, `VoiceSessionController`, `VoiceTextProcessor`, `VoiceLanguageResolver`, `VoicePrivacyGuard`, `AndroidVoicePermissionManager`, `AndroidSpeechRecognitionProvider`, `VoiceModule`) — see [docs/VOICE_TYPING.md](VOICE_TYPING.md).
 
 ### Domain Layer (`:domain`)
 - Pure Kotlin JVM module with zero Android framework imports.
@@ -67,7 +68,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 17 Gradle modul
 - **`:feature:onboarding`**: 2-step system activation guide + privacy summary.
 - **`:feature:dashboard`**: Live IME readiness status, system launcher buttons, ephemeral typing sandbox, live themed keyboard preview, and navigation hub.
 - **`:feature:themes`**: `ThemeStoreScreen` (10 built-in + custom themes grid, live preview bottom sheet, filter/search) and `CustomThemeStudioScreen` (color/background/shape studio + WCAG contrast check).
-- **`:feature:settings`**: Categorized Settings (`All`, `Appearance`, `Typing`, `AI & Smart`, `Languages`, `Personal`), `PersonalDictionaryScreen` / `PersonalDictionaryViewModel`, and `AboutScreen`.
+- **`:feature:settings`**: Categorized Settings (`All`, `Themes`, `Typing`, `AI`, `Voice`, `Lang`, `More`), `PersonalDictionaryScreen` / `PersonalDictionaryViewModel`, and `AboutScreen`.
 
 ## 3. Detailed Design Documents
 
@@ -78,6 +79,7 @@ Callisto Keys follows **Clean Architecture** and **MVVM** across 17 Gradle modul
 - [Interactions, Gestures & Text Editing](KEYBOARD_INTERACTIONS.md)
 - [IME Service & InputConnection Strategy](IME_IMPLEMENTATION.md)
 - [AI & Smart Suggestion System](AI_SYSTEM.md)
+- [Voice Typing & Speech-to-Text](VOICE_TYPING.md)
 - [Sinhala Transliteration Engine](SINHALA_TRANSLITERATION.md)
 - [Offline Sinhala Dictionary](SINHALA_DICTIONARY.md)
 - [Privacy & Permission Audit](PRIVACY.md)

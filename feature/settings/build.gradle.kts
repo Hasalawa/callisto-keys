@@ -31,6 +31,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:ai"))
+    implementation(project(":core:voice"))
     implementation(project(":core:designsystem"))
     implementation(project(":domain"))
     implementation(project(":keyboard:theme"))
@@ -47,6 +48,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     testImplementation(project(":core:testing"))
+    testImplementation(project(":core:language"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

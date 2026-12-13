@@ -21,6 +21,9 @@ import com.callisto.keys.core.ai.model.RewriteStyle
 import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
 import com.callisto.keys.core.language.model.WordCandidate
+import com.callisto.keys.core.voice.error.VoiceErrorCode
+import com.callisto.keys.core.voice.state.VoiceInputState
+import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.editing.CursorDirection
 import com.callisto.keys.keyboard.engine.layout.KeyIcon
@@ -40,6 +43,12 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     var onSentenceAssistClick: ((RewriteStyle) -> Unit)? = null
     var onApplySentenceAssistClick: ((AISuggestion) -> Unit)? = null
     var onDismissSentenceAssistClick: (() -> Unit)? = null
+    var onVoiceMicClick: (() -> Unit)? = null
+    var onVoiceStopClick: (() -> Unit)? = null
+    var onVoiceCancelClick: (() -> Unit)? = null
+    var onVoiceConfirmClick: (() -> Unit)? = null
+    var onVoiceCycleLanguageClick: (() -> Unit)? = null
+    var onVoiceRetryOrPermissionClick: (() -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val density = resources.displayMetrics.density
@@ -98,6 +107,29 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private var assistClosePill: ToolbarPillView? = null
     private var sentenceAssistAttached: Boolean = false
 
+    private val voiceBarScrollView by lazy(LazyThreadSafetyMode.NONE) {
+        HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = OVER_SCROLL_NEVER
+            visibility = INVISIBLE
+        }
+    }
+    private val voiceBarContainer by lazy(LazyThreadSafetyMode.NONE) {
+        LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+    }
+    private var voiceLanguagePill: ToolbarPillView? = null
+    private var voiceStatusPill: ToolbarPillView? = null
+    private var voicePrimaryActionPill: ToolbarPillView? = null
+    private var voiceCancelPill: ToolbarPillView? = null
+    private var voiceBarAttached: Boolean = false
+
+    private val micButton = ToolbarMicButton(context, iconRenderer)
+    val micButtonView: View
+        get() = micButton
+
     private val cursorLeftButton = ToolbarCursorButton(
         context = context,
         icon = KeyIcon.CURSOR_LEFT,
@@ -129,6 +161,8 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private var renderedSentenceAssistVisible: Boolean = false
     private var renderedSentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX
     private var renderedSentenceAssistSuggestions: List<AISuggestion> = emptyList()
+    private var renderedVoiceTypingEnabled: Boolean = true
+    private var renderedVoiceSnapshot: VoiceSessionSnapshot = VoiceSessionSnapshot()
 
     init {
         orientation = HORIZONTAL
@@ -181,6 +215,11 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         addView(centerSlot, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
         val buttonWidth = (42f * density).toInt()
+        val micWidth = (38f * density).toInt()
+        micButton.setOnClickListener {
+            triggerHaptic()
+            onVoiceMicClick?.invoke()
+        }
         cursorLeftButton.setOnClickListener {
             triggerHaptic()
             onCursorMoveClick?.invoke(CursorDirection.LEFT)
@@ -190,6 +229,7 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             onCursorMoveClick?.invoke(CursorDirection.RIGHT)
         }
 
+        addView(micButton, LayoutParams(micWidth, LayoutParams.MATCH_PARENT))
         addView(cursorLeftButton, LayoutParams(buttonWidth, LayoutParams.MATCH_PARENT))
         addView(cursorRightButton, LayoutParams(buttonWidth, LayoutParams.MATCH_PARENT))
     }
@@ -317,6 +357,58 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         sentenceAssistAttached = true
     }
 
+    private fun ensureVoiceBar() {
+        if (voiceBarAttached) return
+        val pillHeight = (28f * density).toInt()
+        val gap = (5f * density).toInt()
+        val langPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+            tokens?.let { applyTokens(it) }
+            setOnClickListener {
+                triggerHaptic()
+                onVoiceCycleLanguageClick?.invoke()
+            }
+            voiceBarContainer.addView(this)
+        }
+        val statusPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+            tokens?.let { applyTokens(it) }
+            voiceBarContainer.addView(this)
+        }
+        val actionPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight).apply { marginEnd = gap }
+            tokens?.let { applyTokens(it) }
+            voiceBarContainer.addView(this)
+        }
+        val cancelPill = ToolbarPillView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, pillHeight)
+            tokens?.let { applyTokens(it) }
+            bind(text = "×", active = false, accessibility = "Cancel voice typing")
+            setOnClickListener {
+                triggerHaptic()
+                onVoiceCancelClick?.invoke()
+            }
+            voiceBarContainer.addView(this)
+        }
+        voiceLanguagePill = langPill
+        voiceStatusPill = statusPill
+        voicePrimaryActionPill = actionPill
+        voiceCancelPill = cancelPill
+
+        voiceBarScrollView.addView(
+            voiceBarContainer,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        centerSlot.addView(
+            voiceBarScrollView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        voiceBarAttached = true
+    }
+
     fun setHapticEnabled(enabled: Boolean) {
         hapticEnabled = enabled
     }
@@ -340,6 +432,11 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             assistStylePills?.values?.forEach { it.applyTokens(visualTokens) }
             assistResultPills?.forEach { it.applyTokens(visualTokens) }
             assistClosePill?.applyTokens(visualTokens)
+            voiceLanguagePill?.applyTokens(visualTokens)
+            voiceStatusPill?.applyTokens(visualTokens)
+            voicePrimaryActionPill?.applyTokens(visualTokens)
+            voiceCancelPill?.applyTokens(visualTokens)
+            micButton.applyTokens(visualTokens)
             cursorLeftButton.applyTokens(visualTokens)
             cursorRightButton.applyTokens(visualTokens)
             invalidate()
@@ -360,6 +457,8 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         sentenceAssistVisible: Boolean = false,
         sentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX,
         sentenceAssistSuggestions: List<AISuggestion> = emptyList(),
+        voiceTypingEnabled: Boolean = renderedVoiceTypingEnabled,
+        voiceSnapshot: VoiceSessionSnapshot = renderedVoiceSnapshot,
     ) {
         val visibleCandidates = if (!sensitive && !cursorControlActive && suggestionsEnabled) {
             candidates.take(5)
@@ -371,7 +470,10 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         } else {
             emptyList()
         }
-        val showAssist = !sensitive && !cursorControlActive && sentenceAssistEnabled && sentenceAssistVisible
+        val showVoice = !sensitive && !cursorControlActive && voiceTypingEnabled &&
+            voiceSnapshot.state != VoiceInputState.IDLE &&
+            voiceSnapshot.state != VoiceInputState.STOPPED
+        val showAssist = !sensitive && !cursorControlActive && !showVoice && sentenceAssistEnabled && sentenceAssistVisible
 
         if (
             renderedSensitive == sensitive &&
@@ -386,7 +488,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
             renderedSentenceAssistEnabled == sentenceAssistEnabled &&
             renderedSentenceAssistVisible == showAssist &&
             renderedSentenceAssistStyle == sentenceAssistStyle &&
-            renderedSentenceAssistSuggestions == sentenceAssistSuggestions
+            renderedSentenceAssistSuggestions == sentenceAssistSuggestions &&
+            renderedVoiceTypingEnabled == voiceTypingEnabled &&
+            renderedVoiceSnapshot == voiceSnapshot
         ) {
             return
         }
@@ -404,6 +508,11 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         renderedSentenceAssistVisible = showAssist
         renderedSentenceAssistStyle = sentenceAssistStyle
         renderedSentenceAssistSuggestions = sentenceAssistSuggestions
+        renderedVoiceTypingEnabled = voiceTypingEnabled
+        renderedVoiceSnapshot = voiceSnapshot
+
+        micButton.visibility = if (!sensitive && !cursorControlActive && voiceTypingEnabled) VISIBLE else INVISIBLE
+        micButton.renderVoiceState(voiceSnapshot)
 
         when {
             cursorControlActive || sensitive -> {
@@ -415,8 +524,27 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (sentenceAssistAttached) {
                     sentenceAssistScrollView.visibility = INVISIBLE
                 }
+                if (voiceBarAttached) {
+                    voiceBarScrollView.visibility = INVISIBLE
+                }
                 statusLabelView.visibility = VISIBLE
                 statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
+            }
+
+            showVoice -> {
+                statusLabelView.visibility = INVISIBLE
+                modeSwitcherContainer.visibility = INVISIBLE
+                if (candidateContainerAttached) {
+                    candidateScrollView.visibility = INVISIBLE
+                }
+                if (sentenceAssistAttached) {
+                    sentenceAssistScrollView.visibility = INVISIBLE
+                }
+                globeButton.visibility = VISIBLE
+                globeButton.setBadgeLabel(voiceSnapshot.activeLanguage.shortLabel)
+                ensureVoiceBar()
+                voiceBarScrollView.visibility = VISIBLE
+                bindVoiceBar(voiceSnapshot)
             }
 
             showAssist -> {
@@ -424,6 +552,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 modeSwitcherContainer.visibility = INVISIBLE
                 if (candidateContainerAttached) {
                     candidateScrollView.visibility = INVISIBLE
+                }
+                if (voiceBarAttached) {
+                    voiceBarScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel("✦")
@@ -472,6 +603,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 modeSwitcherContainer.visibility = INVISIBLE
                 if (sentenceAssistAttached) {
                     sentenceAssistScrollView.visibility = INVISIBLE
+                }
+                if (voiceBarAttached) {
+                    voiceBarScrollView.visibility = INVISIBLE
                 }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(
@@ -541,6 +675,9 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 if (sentenceAssistAttached) {
                     sentenceAssistScrollView.visibility = INVISIBLE
                 }
+                if (voiceBarAttached) {
+                    voiceBarScrollView.visibility = INVISIBLE
+                }
                 globeButton.visibility = VISIBLE
                 globeButton.setBadgeLabel(if (isAiLoading) "✦" else null)
                 modeSwitcherContainer.visibility = VISIBLE
@@ -564,12 +701,120 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         val desc = when {
             cursorControlActive -> "Cursor control mode active"
             sensitive -> "Secure password input mode"
+            showVoice -> "Voice typing ${voiceSnapshot.state.name.lowercase()}"
             showAssist -> "Sentence assistant open"
             else -> "Callisto Keys toolbar · ${languageMode.displayName}"
         }
         if (contentDescription != desc) {
             contentDescription = desc
         }
+    }
+
+    fun renderVoiceState(
+        voiceTypingEnabled: Boolean,
+        sensitive: Boolean,
+        voiceSnapshot: VoiceSessionSnapshot,
+    ) {
+        renderState(
+            sensitive = sensitive,
+            cursorControlActive = renderedCursorControl ?: false,
+            languageMode = renderedLanguageMode ?: LanguageMode.ENGLISH,
+            phoneticEnabled = renderedPhoneticEnabled ?: true,
+            candidates = renderedCandidates,
+            suggestionsEnabled = renderedSuggestionsEnabled ?: true,
+            smartSuggestions = renderedSmartSuggestions,
+            isAiLoading = renderedAiLoading,
+            hasSelection = renderedHasSelection,
+            sentenceAssistEnabled = renderedSentenceAssistEnabled,
+            sentenceAssistVisible = renderedSentenceAssistVisible,
+            sentenceAssistStyle = renderedSentenceAssistStyle,
+            sentenceAssistSuggestions = renderedSentenceAssistSuggestions,
+            voiceTypingEnabled = voiceTypingEnabled,
+            voiceSnapshot = voiceSnapshot,
+        )
+    }
+
+    private fun bindVoiceBar(snapshot: VoiceSessionSnapshot) {
+        voiceLanguagePill?.bind(
+            text = snapshot.activeLanguage.shortLabel,
+            active = false,
+            accessibility = "Voice language ${snapshot.activeLanguage.displayName}. Tap to switch.",
+        )
+
+        val statusText = when (snapshot.state) {
+            VoiceInputState.REQUESTING_PERMISSION -> "Microphone access needed"
+            VoiceInputState.INITIALIZING -> "Starting mic..."
+            VoiceInputState.LISTENING -> if (snapshot.isOnDeviceActive) "Listening (Offline)..." else "Listening..."
+            VoiceInputState.PARTIAL_RESULT -> snapshot.partialTranscript.ifBlank { "Listening..." }
+            VoiceInputState.PROCESSING -> snapshot.partialTranscript.ifBlank { "Processing..." }
+            VoiceInputState.FINAL_RESULT -> snapshot.finalTranscript.ifBlank { "Ready to insert" }
+            VoiceInputState.ERROR -> snapshot.error?.userMessage ?: "Voice error"
+            VoiceInputState.IDLE, VoiceInputState.STOPPED -> ""
+        }
+        voiceStatusPill?.bind(
+            text = statusText,
+            active = snapshot.state == VoiceInputState.PARTIAL_RESULT || snapshot.state == VoiceInputState.LISTENING,
+            accessibility = statusText,
+        )
+
+        val actionPill = voicePrimaryActionPill ?: return
+        when {
+            snapshot.state.isRecordingActive -> {
+                actionPill.visibility = VISIBLE
+                actionPill.bind(text = "■ Stop", active = true, accessibility = "Stop listening")
+                actionPill.setOnClickListener {
+                    triggerHaptic()
+                    onVoiceStopClick?.invoke()
+                }
+            }
+
+            snapshot.state == VoiceInputState.FINAL_RESULT && snapshot.awaitingConfirmation -> {
+                actionPill.visibility = VISIBLE
+                actionPill.bind(text = "✓ Insert", active = true, accessibility = "Insert recognized text")
+                actionPill.setOnClickListener {
+                    triggerHaptic()
+                    onVoiceConfirmClick?.invoke()
+                }
+            }
+
+            snapshot.state == VoiceInputState.REQUESTING_PERMISSION -> {
+                actionPill.visibility = VISIBLE
+                actionPill.bind(text = "Allow", active = true, accessibility = "Allow microphone permission")
+                actionPill.setOnClickListener {
+                    triggerHaptic()
+                    onVoiceRetryOrPermissionClick?.invoke()
+                }
+            }
+
+            snapshot.state == VoiceInputState.ERROR -> {
+                val errCode = snapshot.error?.code
+                if (errCode == VoiceErrorCode.PERMISSION_DENIED || errCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED) {
+                    actionPill.visibility = VISIBLE
+                    val label = if (errCode == VoiceErrorCode.PERMISSION_PERMANENTLY_DENIED) "Settings" else "Allow"
+                    actionPill.bind(text = label, active = true, accessibility = "Grant microphone access")
+                    actionPill.setOnClickListener {
+                        triggerHaptic()
+                        onVoiceRetryOrPermissionClick?.invoke()
+                    }
+                } else if (snapshot.error?.isRecoverable == true) {
+                    actionPill.visibility = VISIBLE
+                    actionPill.bind(text = "Retry", active = true, accessibility = "Retry voice input")
+                    actionPill.setOnClickListener {
+                        triggerHaptic()
+                        onVoiceMicClick?.invoke()
+                    }
+                } else {
+                    actionPill.visibility = GONE
+                    actionPill.setOnClickListener(null)
+                }
+            }
+
+            else -> {
+                actionPill.visibility = GONE
+                actionPill.setOnClickListener(null)
+            }
+        }
+        voiceBarScrollView.scrollTo(0, 0)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -902,6 +1147,111 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
                 iconSize = 13f * density,
                 colorArgb = visualTokens.primaryTextArgb,
                 strokeWidthPx = 1.8f * density,
+            )
+        }
+    }
+
+    private class ToolbarMicButton(
+        context: Context,
+        private val iconRenderer: KeyboardIconRenderer,
+    ) : View(context) {
+        private var tokens: KeyboardVisualTokens? = null
+        private var voiceState: VoiceInputState = VoiceInputState.IDLE
+        private var errorCode: VoiceErrorCode? = null
+        private var rmsLevel: Float = 0f
+
+        private val density = resources.displayMetrics.density
+        private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * density
+        }
+        private val pillRect = RectF()
+
+        init {
+            isClickable = true
+            isFocusable = false
+            contentDescription = "Voice typing microphone"
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+            ViewCompat.setAccessibilityDelegate(
+                this,
+                object : AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(
+                        host: View,
+                        info: AccessibilityNodeInfoCompat,
+                    ) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = Button::class.java.name
+                        info.stateDescription = when {
+                            voiceState.isRecordingActive -> "Listening"
+                            voiceState == VoiceInputState.ERROR -> "Error"
+                            else -> "Ready"
+                        }
+                    }
+                },
+            )
+        }
+
+        fun applyTokens(visualTokens: KeyboardVisualTokens) {
+            tokens = visualTokens
+            invalidate()
+        }
+
+        fun renderVoiceState(snapshot: VoiceSessionSnapshot) {
+            if (voiceState != snapshot.state ||
+                errorCode != snapshot.error?.code ||
+                kotlin.math.abs(rmsLevel - snapshot.rmsDb) > 0.6f
+            ) {
+                voiceState = snapshot.state
+                errorCode = snapshot.error?.code
+                rmsLevel = snapshot.rmsDb
+                invalidate()
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val visualTokens = tokens ?: return
+            val padX = 4f * density
+            val padY = 5f * density
+            pillRect.set(padX, padY, width - padX, height - padY)
+            val recording = voiceState.isRecordingActive
+            val isError = voiceState == VoiceInputState.ERROR
+
+            pillPaint.color = when {
+                isPressed -> visualTokens.pressedKeyArgb
+                recording -> visualTokens.accentArgb
+                else -> visualTokens.functionalKeyArgb
+            }
+            val r = 6f * density
+            canvas.drawRoundRect(pillRect, r, r, pillPaint)
+
+            if (recording) {
+                val boost = (rmsLevel.coerceIn(0f, 10f) / 10f) * 1.5f * density
+                ringPaint.color = visualTokens.accentArgb
+                ringPaint.alpha = 180
+                canvas.drawRoundRect(
+                    pillRect.left - boost * 0.5f,
+                    pillRect.top - boost * 0.5f,
+                    pillRect.right + boost * 0.5f,
+                    pillRect.bottom + boost * 0.5f,
+                    r + boost * 0.5f,
+                    r + boost * 0.5f,
+                    ringPaint,
+                )
+            } else if (isError) {
+                ringPaint.color = visualTokens.secureBadgeArgb
+                ringPaint.alpha = 220
+                canvas.drawRoundRect(pillRect, r, r, ringPaint)
+            }
+
+            iconRenderer.drawIcon(
+                canvas = canvas,
+                icon = KeyIcon.MICROPHONE,
+                centerX = pillRect.centerX(),
+                centerY = pillRect.centerY(),
+                iconSize = 14f * density,
+                colorArgb = if (recording) 0xFFFFFFFF.toInt() else visualTokens.primaryTextArgb,
+                strokeWidthPx = 1.6f * density,
             )
         }
     }

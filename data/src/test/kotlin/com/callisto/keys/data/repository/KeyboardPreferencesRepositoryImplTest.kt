@@ -7,6 +7,8 @@ import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.preferences.CallistoPreferencesDataSource
 import com.callisto.keys.domain.model.KeyboardHeightPreset
 import com.callisto.keys.domain.model.KeyboardThemeMode
+import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.domain.model.VoiceStopBehavior
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,6 +50,8 @@ class KeyboardPreferencesRepositoryImplTest {
         assertTrue(initial.hapticEnabled)
         assertTrue(initial.fallingFlowersEnabled)
         assertTrue(initial.fallingHeartsEnabled)
+        assertTrue(initial.voiceTypingEnabled)
+        assertEquals(VoiceLanguagePreference.DEVICE_DEFAULT, initial.voiceLanguagePreference)
 
         assertTrue(repository.setSoundEnabled(true) is AppResult.Success)
         assertTrue(repository.setHeightPreset(KeyboardHeightPreset.TALL) is AppResult.Success)
@@ -55,6 +59,14 @@ class KeyboardPreferencesRepositoryImplTest {
         assertTrue(repository.setOnboardingCompleted(true) is AppResult.Success)
         assertTrue(repository.setFallingFlowersEnabled(false) is AppResult.Success)
         assertTrue(repository.setFallingHeartsEnabled(false) is AppResult.Success)
+        assertTrue(repository.setVoiceTypingEnabled(false) is AppResult.Success)
+        assertTrue(repository.setVoiceLanguagePreference(VoiceLanguagePreference.SINHALA) is AppResult.Success)
+        assertTrue(repository.setVoiceShowPartialResults(false) is AppResult.Success)
+        assertTrue(repository.setVoiceAutoInsertFinal(false) is AppResult.Success)
+        assertTrue(repository.setVoiceStopBehavior(VoiceStopBehavior.MANUAL_STOP) is AppResult.Success)
+        assertTrue(repository.setVoiceAutoCapitalization(false) is AppResult.Success)
+        assertTrue(repository.setVoiceAutoPunctuation(false) is AppResult.Success)
+        assertTrue(repository.setVoicePreferOffline(true) is AppResult.Success)
 
         val updated = repository.preferences.first()
         assertEquals(true, updated.soundEnabled)
@@ -63,5 +75,13 @@ class KeyboardPreferencesRepositoryImplTest {
         assertEquals(true, updated.onboardingCompleted)
         assertEquals(false, updated.fallingFlowersEnabled)
         assertEquals(false, updated.fallingHeartsEnabled)
+        assertEquals(false, updated.voiceTypingEnabled)
+        assertEquals(VoiceLanguagePreference.SINHALA, updated.voiceLanguagePreference)
+        assertEquals(false, updated.voiceShowPartialResults)
+        assertEquals(false, updated.voiceAutoInsertFinal)
+        assertEquals(VoiceStopBehavior.MANUAL_STOP, updated.voiceStopBehavior)
+        assertEquals(false, updated.voiceAutoCapitalization)
+        assertEquals(false, updated.voiceAutoPunctuation)
+        assertEquals(true, updated.voicePreferOffline)
     }
 }

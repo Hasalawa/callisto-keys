@@ -8,10 +8,11 @@ Executed after final edits via:
 .\gradlew.bat clean testDebugUnitTest :core:ai:test :core:language:test :keyboard:theme:test :keyboard:engine:test :domain:test :core:common:test lintDebug assembleDebug assembleDebugAndroidTest :keyboard:presentation:assembleDebugAndroidTest --console=plain
 ```
 
-All **87 unit tests** across **24 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
+All **96 unit tests** across **29 test suites** passed with **0 failures, 0 errors, and 0 skipped tests**:
 
 | Module | Test Suites | Tests | Passed | Failed | Skipped |
 | --- | --- | --- | --- | --- | --- |
+| `:core:voice` | `VoiceStateMachineAndEngineTest` (3), `VoiceTextProcessorTest` (2), `VoicePrivacyAndInputConnectionTest` (1), `VoicePermissionAndLanguageResolverTest` (2), `VoiceProviderLifecycleTest` (1) | 9 | 9 | 0 | 0 |
 | `:core:ai` | `EnglishAndMixedSuggestionsTest` (5), `AutocorrectionEngineTest` (3), `GrammarAndRewriteEngineTest` (2), `AIPrivacyManagerTest` (3), `AIProviderAndOrchestrationTest` (3) | 16 | 16 | 0 | 0 |
 | `:keyboard:theme` | `BuiltInThemesAndContrastTest` (1), `ThemeManagerTest` (4) | 5 | 5 | 0 | 0 |
 | `:core:language` | `SinhalaDictionaryAndSuggestionsTest` (4), `SinhalaTransliterationEngineTest` (6) | 10 | 10 | 0 | 0 |
@@ -22,7 +23,8 @@ All **87 unit tests** across **24 test suites** passed with **0 failures, 0 erro
 | `:feature:settings` | `PersonalDictionaryViewModelTest` (1), `SettingsViewModelTest` (1) | 2 | 2 | 0 | 0 |
 | `:feature:themes` | `ThemeStoreViewModelTest` (1), `CustomThemeStudioViewModelTest` (1) | 2 | 2 | 0 | 0 |
 
-### Key Phase 5 & Regression Coverage
+### Key Phase 5–6 & Regression Coverage
+- **Voice Typing Engine (`:core:voice` — 9 tests)**: Verifies finite-state transitions (`IDLE -> INITIALIZING -> LISTENING -> PARTIAL_RESULT -> FINAL_RESULT -> IDLE`), rapid double-tap debouncing, stale `sessionId` callback rejection, duplicate final callback deduping, manual confirmation mode, `VoiceTextProcessor` Sinhala NFC & mixed-script preservation + English formatting, sensitive field blocking, input session-switch cancellation, permission grant/denial/permanent-denial/revocation transitions, explicit Sinhala unsupported reporting, and metadata-only log sanitization.
 - **Smart Suggestions & AI Engine (`:core:ai` — 16 tests)**: Verifies English prefix matching, Sinhala dictionary & Singlish phonetic ranking, mixed Sinhala-English next-word predictions, typo correction (`OFF`/`CONSERVATIVE`/`BALANCED`, 3+ repeated character collapse, personal-word protection), English grammar/rewrite styles, password/sensitive/opt-out privacy blocks, LRU cache deduplication, timeouts, network errors, HTTP error handling, and `CancellationException` propagation.
 - **Engine Phase 5 Flow (`KeyboardEnginePhase5FlowTest` — 6 tests)**: Verifies `how` -> `are` -> `you`/`we`/`they` next-word flow, Balanced autocorrect on Space + immediate Backspace undo, `IME_FLAG_NO_PERSONALIZED_LEARNING` / `TYPE_TEXT_FLAG_NO_SUGGESTIONS` sensitive guarding, suggestion dismissal, and Sentence Assist text replacement.
 - **Personal Dictionary & Settings (`PersonalDictionaryViewModelTest`, `SettingsViewModelTest`)**: Verifies adding/searching/removing EN & Sinhala personal vocabulary, blank-input rejection, DataStore persistence for all 9 Phase 5 settings, and suggestion cache clearing.
@@ -33,12 +35,12 @@ All **87 unit tests** across **24 test suites** passed with **0 failures, 0 erro
 
 ## 2. Static Analysis & Build Validation
 
-- **Android Lint**: Passed (`lintDebug` across all 17 modules -> `BUILD SUCCESSFUL`, **0 lint errors**).
-- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`18,868,247` bytes).
+- **Android Lint**: Passed (`lintDebug` across all 18 modules -> `BUILD SUCCESSFUL`, **0 lint errors**).
+- **Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`18,983,175` bytes).
 - **AndroidTest APKs**:
   - `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
   - `keyboard/presentation/build/outputs/apk/androidTest/debug/presentation-debug-androidTest.apk`
-- **Merged Manifest Audit**: `app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml` declares zero `INTERNET`, `READ_MEDIA_IMAGES`, or storage permissions; only `BIND_INPUT_METHOD` on `CallistoKeyboardService` and `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, with `allowBackup="false"`.
+- **Merged Manifest Audit**: `app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml` declares only `RECORD_AUDIO` + `<queries>` (`android.speech.RecognitionService`) + `BIND_INPUT_METHOD` on `CallistoKeyboardService` and `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, with `allowBackup="false"` and zero `INTERNET`/`SYSTEM_ALERT_WINDOW`/storage permissions.
 
 ## 3. Instrumentation Tests (Android 15 / API 35 x86_64 Emulator)
 
@@ -48,21 +50,22 @@ Executed on `android-35;google_apis;x86_64` (`pixel_7`, `1080x2400`, `420dpi`, `
   ```powershell
   adb shell am instrument -w com.callisto.keys.keyboard.presentation.test/androidx.test.runner.AndroidJUnitRunner
   ```
-  Result: **`OK (4 tests)` in `15.066s`**.
-  Verifies Phase 5 English next-word suggestions (`how are ` → `you`/`we`/`they`), suggestion tap commit, dismissal, Sentence Assist fix commit, compact `AT_MOST(2400)` bounds (`< 1200px`), and `isLayoutRequested == false` during active typing/suggestion/popup transitions, alongside Phase 1–4 theme switching (`MinimalLight`, `Aurora`, `RoseGold`, custom theme), touch, long-press, repeat, Shift/Caps Lock, Sinhala Direct/Phonetic, cursor navigation, and accessibility.
+  Result: **`OK (6 tests)` in `4.84s`**.
+  Verifies Phase 6 `ToolbarMicButton` visibility & click callback, `LISTENING`/`PARTIAL_RESULT`/`FINAL_RESULT` `✓ Insert` strip rendering inside `FixedToolbarSlot` (`isLayoutRequested == false`), sensitive-field mic hiding, Falling Flowers & Hearts full-screen (`2400px`) / compact toggle collapse, Phase 5 smart suggestions & Sentence Assist, and Phase 1–4 theme switching, touch, long-press, repeat, Shift/Caps Lock, Sinhala Direct/Phonetic, cursor navigation, and accessibility.
 
 - **`:app` (`CallistoAppInstrumentationTest` via `HiltTestRunner`)**:
   ```powershell
   adb shell am instrument -w com.callisto.keys.test/com.callisto.keys.HiltTestRunner
   ```
-  Result: **`OK (1 test)` in `51.049s`**.
-  Exercises Splash → Onboarding → Dashboard → Theme Store (`Minimal Light`, `Aurora`) → Custom Theme Studio (creating & saving `"Instrumentation Neon"` in Room) → Dashboard → Settings (`Tall`, `Squared`, `Sound on keypress`, `Balanced` autocorrect, AI settings visibility) → Personal Dictionary (adding `"CallistoCustom"` locally) → Dashboard preview (`"Instrumentation Neon · Tall (284dp)"`) → About & Privacy (`"com.callisto.keys"`).
+  Result: **`OK (1 test)` in `38.316s`**.
+  Exercises Splash → Onboarding → Dashboard → Theme Store (`Minimal Light`, `Aurora`) → Custom Theme Studio (creating & saving `"Instrumentation Neon"` in Room) → Dashboard → Settings (`Tall`, `Squared`, `Sound on keypress`, `Balanced` autocorrect, AI settings, Voice Typing toggle/stop behavior) → Personal Dictionary (`"CallistoCustom"`) → Dashboard preview (`"Instrumentation Neon · Tall (284dp)"`) → About & Privacy (`"com.callisto.keys"`).
 
-## 4. Live Android 15 IME Verification & Runtime Privacy Audit
+## 4. Live Android 15 IME & Voice Verification
 
-- **Live External App Verification (`com.callisto.keys/.keyboard.service.CallistoKeyboardService`)**:
-  - `ime enable` / `ime set` bound `CallistoKeyboardService` (`mCurMethodId=com.callisto.keys/.keyboard.service.CallistoKeyboardService`, `mHaveConnection=true`, `mBoundToMethod=true`, `mVisibleBound=true`, `mInputShown=true`).
-  - Launching Android Settings (`com.android.settings/.Settings`) and focusing the Search `EditText` attached `CallistoKeyboardService` at compact window bounds (`Requested w=1080 h=907`) and committed a live keystroke tap (`"g"`) into the search box.
-- **Runtime Memory & Privacy Audit**:
-  - `adb shell dumpsys meminfo com.callisto.keys` while IME view was shown: `TOTAL PSS: 114166` kB (`Views: 70`, `ViewRootImpl: 1`).
-  - `adb logcat -d`: **`FatalCount=0`** (0 crashes) and **`TypedTextLeakMatches=0`** across 44 `com.callisto.keys` log lines (`CallistoPidLogLines=44`).
+- **Speech Recognition Providers Discovered (`pm query-services -a android.speech.RecognitionService`)**:
+  - `com.google.android.as/.app.AiAiSpeechRecognitionService`
+  - `com.google.android.tts/.service.GoogleTTSRecognitionService`
+- **Permission Flow & Recognizer Startup**:
+  - When `RECORD_AUDIO` was revoked, tapping the toolbar Mic button inside Android Settings Search cleanly launched `com.callisto.keys/.VoicePermissionActivity` (`topResumedActivity`).
+  - After granting `RECORD_AUDIO` (`appops get com.callisto.keys RECORD_AUDIO` -> `foreground`), tapping Mic invoked `VoiceSessionController` (`voice_session=3 state=INITIALIZING -> LISTENING`) and `AndroidSpeechRecognitionProvider` (`Started voice session=3 onDevice=false`), with `FatalCount=0` and zero spoken text logged.
+  - Because the headless x86_64 emulator image lacks downloaded offline speech packs and physical Sinhala microphone audio, `SodaSpeechRecognizer` reported pack unavailability (`error 13`); live Sinhala (`si-LK`) and offline speech pack transcription remain dependent on physical device/provider installation.

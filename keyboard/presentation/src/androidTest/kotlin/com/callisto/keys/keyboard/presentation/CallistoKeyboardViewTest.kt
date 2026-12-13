@@ -15,12 +15,15 @@ import com.callisto.keys.core.ai.model.RewriteStyle
 import com.callisto.keys.core.ai.model.SuggestionSource
 import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.common.SystemTimeProvider
+import com.callisto.keys.core.voice.state.VoiceInputState
+import com.callisto.keys.core.voice.state.VoiceSessionSnapshot
 import com.callisto.keys.domain.model.FontScalePreset
 import com.callisto.keys.domain.model.KeyShapePreset
 import com.callisto.keys.domain.model.KeySizePreset
 import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.ImeActionType
@@ -717,6 +720,94 @@ class CallistoKeyboardViewTest {
                 assertEquals(0, fullScreenKeyboard.flowerOverlayView.activePetalCount)
 
                 fullScreenKeyboard.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewRendersVoiceMicButtonAndVoiceSessionStatesWithoutRelayout() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                var micClicks = 0
+                var confirmClicks = 0
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope).apply {
+                    onKeyboardEvent = { event ->
+                        processor.process(event)
+                        renderState(processor.state.value)
+                    }
+                    onVoiceMicClick = { micClicks++ }
+                    onVoiceConfirmClick = { confirmClicks++ }
+                    renderState(processor.state.value)
+                }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(2400, View.MeasureSpec.AT_MOST)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+
+                assertEquals(View.VISIBLE, keyboardView.toolbarView.micButtonView.visibility)
+                keyboardView.toolbarView.micButtonView.performClick()
+                assertEquals(1, micClicks)
+
+                // Transition to LISTENING -> PARTIAL_RESULT -> FINAL_RESULT confirmation strip without relayout
+                keyboardView.renderVoiceState(
+                    snapshot = VoiceSessionSnapshot(
+                        sessionId = 1L,
+                        state = VoiceInputState.LISTENING,
+                        activeLanguage = VoiceLanguagePreference.SINHALA,
+                    ),
+                    voiceTypingEnabled = true,
+                    sensitive = false,
+                )
+                assertFalse("Voice listening render must not force relayout", keyboardView.isLayoutRequested)
+
+                keyboardView.renderVoiceState(
+                    snapshot = VoiceSessionSnapshot(
+                        sessionId = 1L,
+                        state = VoiceInputState.PARTIAL_RESULT,
+                        activeLanguage = VoiceLanguagePreference.SINHALA,
+                        partialTranscript = "මම ගෙදර",
+                    ),
+                    voiceTypingEnabled = true,
+                    sensitive = false,
+                )
+                assertFalse("Voice partial render must not force relayout", keyboardView.isLayoutRequested)
+
+                keyboardView.renderVoiceState(
+                    snapshot = VoiceSessionSnapshot(
+                        sessionId = 1L,
+                        state = VoiceInputState.FINAL_RESULT,
+                        activeLanguage = VoiceLanguagePreference.SINHALA,
+                        finalTranscript = "මම ගෙදර යනවා",
+                        awaitingConfirmation = true,
+                    ),
+                    voiceTypingEnabled = true,
+                    sensitive = false,
+                )
+                keyboardView.onVoiceConfirmClick?.invoke()
+                assertEquals(1, confirmClicks)
+
+                // Password/sensitive field must hide microphone button cleanly without relayout
+                keyboardView.renderVoiceState(
+                    snapshot = VoiceSessionSnapshot(),
+                    voiceTypingEnabled = true,
+                    sensitive = true,
+                )
+                assertEquals(View.INVISIBLE, keyboardView.toolbarView.micButtonView.visibility)
+                assertFalse("Sensitive mic hide must not force relayout", keyboardView.isLayoutRequested)
+
+                keyboardView.releaseCachedResources()
             }
         } finally {
             scope.cancel()

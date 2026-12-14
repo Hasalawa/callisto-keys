@@ -94,7 +94,7 @@ class VoiceStateMachineAndEngineTest {
     }
 
     private fun createEngine(
-        provider: FakeProvider = FakeProvider(),
+        provider: SpeechRecognitionProvider = FakeProvider(),
         perms: FakePermissionManager = FakePermissionManager(),
     ): VoiceInputEngine {
         val controller = VoiceSessionController(
@@ -211,5 +211,42 @@ class VoiceStateMachineAndEngineTest {
         assertEquals(VoiceInputState.ERROR, engine.snapshot.value.state)
         assertEquals(VoiceErrorCode.NO_SPEECH, engine.snapshot.value.error?.code)
         assertNull(engine.snapshot.value.finalTranscript.ifEmpty { null })
+    }
+
+    @Test
+    fun `sinhala voice session attempts si-LK even when offline provider lists only en-US`() {
+        val enOnlyOfflineProvider = object : SpeechRecognitionProvider {
+            var startedTag: String? = null
+            override fun isAvailable(): Boolean = true
+            override fun isOnDeviceAvailable(): Boolean = true
+            override fun getSupportedLanguages(): Set<String> = setOf("en-US")
+            override fun getCapabilities() = VoiceProviderCapabilities(
+                isRecognitionAvailable = true,
+                isOnDeviceAvailable = true,
+                supportedLanguageTags = setOf("en-US"),
+                onDeviceLanguageTags = setOf("en-US"),
+                providerSummary = "English-only offline probe",
+            )
+            override fun refreshCapabilities(onUpdated: (VoiceProviderCapabilities) -> Unit) = onUpdated(getCapabilities())
+            override fun startListening(sessionId: Long, config: VoiceSessionConfig, callback: SpeechRecognitionCallback) {
+                startedTag = config.languageTag
+            }
+            override fun stopListening(sessionId: Long) = Unit
+            override fun cancel(sessionId: Long) = Unit
+            override fun release() = Unit
+        }
+        val engine = createEngine(provider = enOnlyOfflineProvider)
+        engine.onMicrophoneClicked(
+            preferences = KeyboardPreferences(
+                voiceLanguagePreference = VoiceLanguagePreference.SINHALA,
+                voicePreferOffline = true,
+            ),
+            isSensitiveField = false,
+            inputSessionToken = 42L,
+        )
+        assertEquals(VoiceInputState.INITIALIZING, engine.snapshot.value.state)
+        assertEquals("si-LK", enOnlyOfflineProvider.startedTag)
+        // Must not falsely claim on-device offline badge when only en-US offline pack is present
+        assertFalse(engine.snapshot.value.isOnDeviceActive)
     }
 }

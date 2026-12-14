@@ -10,6 +10,7 @@ data class VoiceProviderCapabilities(
     val isOnDeviceAvailable: Boolean = false,
     val supportedLanguageTags: Set<String> = emptySet(),
     val providerSummary: String = "Checking device speech service",
+    val onDeviceLanguageTags: Set<String> = emptySet(),
 )
 
 /**

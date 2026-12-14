@@ -41,9 +41,15 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
     @Volatile
     private var cachedSupportedLanguages: Set<String> = emptySet()
 
+    @Volatile
+    private var cachedOnDeviceLanguages: Set<String> = emptySet()
+
     private var recognizer: SpeechRecognizer? = null
     private var activeSessionId: Long = 0L
     private var activeCallback: SpeechRecognitionCallback? = null
+    private var activeConfig: VoiceSessionConfig? = null
+    private var usedOnDeviceForActiveSession: Boolean = false
+    private var retriedOnlineSessionId: Long = 0L
 
     override fun isAvailable(): Boolean = runCatching {
         SpeechRecognizer.isRecognitionAvailable(context) || isOnDeviceAvailable()
@@ -69,12 +75,13 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
             isRecognitionAvailable = available,
             isOnDeviceAvailable = onDevice,
             supportedLanguageTags = cachedSupportedLanguages,
+            onDeviceLanguageTags = cachedOnDeviceLanguages,
             providerSummary = summary,
         )
     }
 
     override fun refreshCapabilities(onUpdated: (VoiceProviderCapabilities) -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isOnDeviceAvailable()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isAvailable()) {
             queryApi33RecognitionSupport(onUpdated)
         } else {
             onUpdated(getCapabilities())
@@ -84,35 +91,76 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun queryApi33RecognitionSupport(onUpdated: (VoiceProviderCapabilities) -> Unit) {
         runOnMain {
-            var tempRecognizer: SpeechRecognizer? = null
-            runCatching {
-                tempRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                val probeIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                tempRecognizer?.checkRecognitionSupport(
-                    probeIntent,
-                    supportExecutor,
-                    object : RecognitionSupportCallback {
-                        override fun onSupportResult(recognitionSupport: RecognitionSupport) {
-                            val tags = (
-                                recognitionSupport.installedOnDeviceLanguages +
-                                    recognitionSupport.onlineLanguages
-                                ).toSet()
-                            if (tags.isNotEmpty()) {
-                                cachedSupportedLanguages = tags
+            val probeIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            // 1. Query general/online recognizer so cloud languages such as si-LK are discovered
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                var cloudProbe: SpeechRecognizer? = null
+                runCatching {
+                    cloudProbe = SpeechRecognizer.createSpeechRecognizer(context)
+                    cloudProbe?.checkRecognitionSupport(
+                        probeIntent,
+                        supportExecutor,
+                        object : RecognitionSupportCallback {
+                            override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                                val tags = (
+                                    recognitionSupport.installedOnDeviceLanguages +
+                                        recognitionSupport.supportedOnDeviceLanguages +
+                                        recognitionSupport.onlineLanguages
+                                    ).toSet()
+                                if (tags.isNotEmpty()) {
+                                    cachedSupportedLanguages = tags
+                                }
+                                runOnMain { cloudProbe?.destroy() }
+                                onUpdated(getCapabilities())
                             }
-                            runOnMain { tempRecognizer?.destroy() }
-                            onUpdated(getCapabilities())
-                        }
 
-                        override fun onError(error: Int) {
-                            runOnMain { tempRecognizer?.destroy() }
-                            onUpdated(getCapabilities())
-                        }
-                    },
-                )
-            }.onFailure {
-                tempRecognizer?.destroy()
-                onUpdated(getCapabilities())
+                            override fun onError(error: Int) {
+                                runOnMain { cloudProbe?.destroy() }
+                                onUpdated(getCapabilities())
+                            }
+                        },
+                    )
+                }.onFailure {
+                    cloudProbe?.destroy()
+                }
+            }
+
+            // 2. Separately query on-device recognizer strictly for installed offline packs
+            if (isOnDeviceAvailable()) {
+                var offlineProbe: SpeechRecognizer? = null
+                runCatching {
+                    offlineProbe = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                    offlineProbe?.checkRecognitionSupport(
+                        probeIntent,
+                        supportExecutor,
+                        object : RecognitionSupportCallback {
+                            override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                                val installed = recognitionSupport.installedOnDeviceLanguages.toSet()
+                                cachedOnDeviceLanguages = installed
+                                if (cachedSupportedLanguages.isEmpty()) {
+                                    val fallbackTags = (
+                                        installed +
+                                            recognitionSupport.supportedOnDeviceLanguages +
+                                            recognitionSupport.onlineLanguages
+                                        ).toSet()
+                                    if (fallbackTags.isNotEmpty()) {
+                                        cachedSupportedLanguages = fallbackTags
+                                    }
+                                }
+                                runOnMain { offlineProbe?.destroy() }
+                                onUpdated(getCapabilities())
+                            }
+
+                            override fun onError(error: Int) {
+                                runOnMain { offlineProbe?.destroy() }
+                                onUpdated(getCapabilities())
+                            }
+                        },
+                    )
+                }.onFailure {
+                    offlineProbe?.destroy()
+                    onUpdated(getCapabilities())
+                }
             }
         }
     }
@@ -126,15 +174,41 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
             callback.onError(sessionId, VoiceRecognitionError.recognitionUnavailable())
             return
         }
+        startListeningInternal(
+            sessionId = sessionId,
+            config = config,
+            callback = callback,
+            forceOnline = false,
+        )
+    }
 
+    private fun startListeningInternal(
+        sessionId: Long,
+        config: VoiceSessionConfig,
+        callback: SpeechRecognitionCallback,
+        forceOnline: Boolean,
+    ) {
         runOnMain {
             destroyActiveRecognizerLocked()
             activeSessionId = sessionId
             activeCallback = callback
+            activeConfig = config
 
-            val useOnDevice = config.preferOffline &&
+            val supportsRequestedOnDevice = if (config.languageTag.isNullOrBlank()) {
+                true
+            } else {
+                matchesLanguageTag(cachedOnDeviceLanguages, config.languageTag)
+            }
+            val useOnDevice = !forceOnline &&
+                config.preferOffline &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                isOnDeviceAvailable()
+                isOnDeviceAvailable() &&
+                supportsRequestedOnDevice &&
+                SpeechRecognizer.isRecognitionAvailable(context).let { cloudOk ->
+                    // If offline pack is not explicitly confirmed, only force on-device if no cloud service exists
+                    cachedOnDeviceLanguages.isNotEmpty() || !cloudOk
+                }
+            usedOnDeviceForActiveSession = useOnDevice
 
             val created = runCatching {
                 if (useOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -146,6 +220,8 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
 
             if (created == null) {
                 activeCallback = null
+                activeConfig = null
+                usedOnDeviceForActiveSession = false
                 callback.onError(sessionId, VoiceRecognitionError.recognitionUnavailable())
                 return@runOnMain
             }
@@ -153,13 +229,19 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
             created.setRecognitionListener(SessionRecognitionListener(sessionId))
             recognizer = created
 
-            val intent = buildRecognizerIntent(config)
+            val intent = buildRecognizerIntent(config, forceOnline = !useOnDevice)
             runCatching {
                 created.startListening(intent)
-                logger.debug(TAG, "Started voice session=$sessionId onDevice=$useOnDevice")
+                logger.debug(
+                    TAG,
+                    "Started voice session=$sessionId lang=${config.languageTag ?: "sys"} onDevice=$useOnDevice forceOnline=$forceOnline",
+                )
             }.onFailure { error ->
                 logger.warn(TAG, "Failed to start SpeechRecognizer for session=$sessionId", error)
                 destroyActiveRecognizerLocked()
+                activeCallback = null
+                activeConfig = null
+                usedOnDeviceForActiveSession = false
                 callback.onError(
                     sessionId,
                     VoiceRecognitionError(
@@ -183,6 +265,8 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
         runOnMain {
             if (activeSessionId == sessionId) {
                 activeCallback = null
+                activeConfig = null
+                usedOnDeviceForActiveSession = false
                 destroyActiveRecognizerLocked()
                 logger.debug(TAG, "Cancelled voice session=$sessionId")
             }
@@ -192,6 +276,8 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
     override fun release() {
         runOnMain {
             activeCallback = null
+            activeConfig = null
+            usedOnDeviceForActiveSession = false
             activeSessionId = 0L
             destroyActiveRecognizerLocked()
         }
@@ -203,26 +289,39 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
         recognizer = null
     }
 
-    private fun buildRecognizerIntent(config: VoiceSessionConfig): Intent =
-        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, config.partialResults)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-
-            if (!config.languageTag.isNullOrBlank()) {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, config.languageTag)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, config.languageTag)
-            }
-            if (config.preferOffline) {
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-            }
-            if (config.stopBehavior == VoiceStopBehavior.MANUAL_STOP) {
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 20_000L)
-            }
+    private fun matchesLanguageTag(tags: Set<String>, targetTag: String): Boolean {
+        if (tags.isEmpty()) return false
+        val targetLower = targetTag.lowercase()
+        val targetPrimary = targetLower.substringBefore('-')
+        return tags.any { raw ->
+            val candidate = raw.lowercase()
+            candidate == targetLower || candidate.substringBefore('-') == targetPrimary
         }
+    }
+
+    private fun buildRecognizerIntent(
+        config: VoiceSessionConfig,
+        forceOnline: Boolean,
+    ): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, config.partialResults)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+
+        if (!config.languageTag.isNullOrBlank()) {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, config.languageTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, config.languageTag)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
+        }
+        if (config.preferOffline && !forceOnline) {
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        if (config.stopBehavior == VoiceStopBehavior.MANUAL_STOP) {
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 20_000L)
+        }
+    }
 
     private inner class SessionRecognitionListener(
         private val boundSessionId: Long,
@@ -251,9 +350,31 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
 
         override fun onError(error: Int) {
             val cb = activeCb() ?: return
+            val currentCfg = activeConfig
+            if (
+                (error == 12 || error == 13) &&
+                usedOnDeviceForActiveSession &&
+                retriedOnlineSessionId != boundSessionId &&
+                currentCfg != null &&
+                SpeechRecognizer.isRecognitionAvailable(context)
+            ) {
+                retriedOnlineSessionId = boundSessionId
+                usedOnDeviceForActiveSession = false
+                logger.warn(TAG, "On-device speech unavailable (code=$error) for ${currentCfg.languageTag}; falling back to online recognizer")
+                startListeningInternal(
+                    sessionId = boundSessionId,
+                    config = currentCfg.copy(preferOffline = false),
+                    callback = cb,
+                    forceOnline = true,
+                )
+                return
+            }
+            val failedLang = currentCfg?.languageTag
             destroyActiveRecognizerLocked()
             activeCallback = null
-            cb.onError(boundSessionId, mapAndroidError(error))
+            activeConfig = null
+            usedOnDeviceForActiveSession = false
+            cb.onError(boundSessionId, mapAndroidError(error, failedLang))
         }
 
         override fun onResults(results: Bundle?) {
@@ -297,7 +418,7 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
         }
     }
 
-    private fun mapAndroidError(errorCode: Int): VoiceRecognitionError = when (errorCode) {
+    private fun mapAndroidError(errorCode: Int, languageTag: String?): VoiceRecognitionError = when (errorCode) {
         SpeechRecognizer.ERROR_AUDIO -> VoiceRecognitionError(
             code = VoiceErrorCode.AUDIO_ERROR,
             userMessage = "Microphone audio error occurred. Please try again.",
@@ -341,7 +462,14 @@ class AndroidSpeechRecognitionProvider @Inject constructor(
 
         12, // ERROR_LANGUAGE_NOT_SUPPORTED
         13, // ERROR_LANGUAGE_UNAVAILABLE
-        -> VoiceRecognitionError.languageUnavailable("Selected")
+        -> if (languageTag?.startsWith("si", ignoreCase = true) == true) {
+            VoiceRecognitionError(
+                code = VoiceErrorCode.LANGUAGE_UNAVAILABLE,
+                userMessage = "Sinhala voice typing requires Google Speech Services & internet.",
+            )
+        } else {
+            VoiceRecognitionError.languageUnavailable("Selected")
+        }
 
         10 -> VoiceRecognitionError(
             code = VoiceErrorCode.SPEECH_TOO_LONG,

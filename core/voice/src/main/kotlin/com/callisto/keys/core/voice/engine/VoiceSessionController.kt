@@ -143,22 +143,25 @@ class VoiceSessionController @Inject constructor(
             }
 
             val caps = provider.getCapabilities()
-            val resolution = languageResolver.resolve(preferences.voiceLanguagePreference, caps)
-            if (!resolution.isSupported) {
+            if (!caps.isRecognitionAvailable) {
                 _snapshot.value = VoiceSessionSnapshot(
                     inputSessionToken = inputSessionToken,
                     state = VoiceInputState.ERROR,
                     activeLanguage = preferences.voiceLanguagePreference,
-                    error = VoiceRecognitionError.languageUnavailable(resolution.requestedName),
+                    error = VoiceRecognitionError.recognitionUnavailable(),
                 )
                 return
             }
+            val resolution = languageResolver.resolve(preferences.voiceLanguagePreference, caps)
 
             newSessionId = sessionIdCounter.incrementAndGet()
             activeLanguageResolutionTag = resolution.resolvedTag
             resolutionTag = resolution.resolvedTag
             languageNote = resolution.fallbackNote
-            onDeviceActive = preferences.voicePreferOffline && caps.isOnDeviceAvailable
+            val supportsRequestedOnDevice = supportsTag(caps.onDeviceLanguageTags, resolutionTag)
+            onDeviceActive = preferences.voicePreferOffline &&
+                caps.isOnDeviceAvailable &&
+                supportsRequestedOnDevice
             lastFinalCandidateRaw = ""
 
             config = VoiceSessionConfig(
@@ -287,11 +290,13 @@ class VoiceSessionController @Inject constructor(
     override fun onPartialResult(sessionId: Long, text: String) {
         synchronized(stateLock) {
             if (!isActiveSession(sessionId) || !latestPreferences.voiceShowPartialResults) return
+            val isSinhala = activeLanguageResolutionTag?.startsWith("si", ignoreCase = true) == true ||
+                latestPreferences.voiceLanguagePreference == VoiceLanguagePreference.SINHALA
             val preview = textProcessor.processTranscript(
                 rawText = text,
                 autoCapitalization = latestPreferences.voiceAutoCapitalization,
                 autoPunctuation = latestPreferences.voiceAutoPunctuation,
-                isSinhalaContext = latestPreferences.voiceLanguagePreference == VoiceLanguagePreference.SINHALA,
+                isSinhalaContext = isSinhala,
             )
             if (preview.isEmpty()) return
             _snapshot.update {
@@ -312,11 +317,13 @@ class VoiceSessionController @Inject constructor(
             if (!isActiveSession(sessionId)) return
             if (sessionId == lastCommittedSessionId) return
 
+            val isSinhala = activeLanguageResolutionTag?.startsWith("si", ignoreCase = true) == true ||
+                latestPreferences.voiceLanguagePreference == VoiceLanguagePreference.SINHALA
             val formattedPreview = textProcessor.processTranscript(
                 rawText = text,
                 autoCapitalization = latestPreferences.voiceAutoCapitalization,
                 autoPunctuation = latestPreferences.voiceAutoPunctuation,
-                isSinhalaContext = latestPreferences.voiceLanguagePreference == VoiceLanguagePreference.SINHALA,
+                isSinhalaContext = isSinhala,
             )
             if (formattedPreview.isEmpty()) {
                 _snapshot.update {
@@ -388,5 +395,16 @@ class VoiceSessionController @Inject constructor(
     private fun isActiveSession(sessionId: Long): Boolean {
         val current = _snapshot.value
         return sessionId > 0L && current.sessionId == sessionId
+    }
+
+    private fun supportsTag(tags: Set<String>, targetTag: String?): Boolean {
+        if (targetTag.isNullOrBlank()) return tags.isNotEmpty()
+        if (tags.isEmpty()) return false
+        val targetLower = targetTag.lowercase()
+        val targetPrimary = targetLower.substringBefore('-')
+        return tags.any { raw ->
+            val candidate = raw.lowercase()
+            candidate == targetLower || candidate.substringBefore('-') == targetPrimary
+        }
     }
 }

@@ -33,8 +33,10 @@ import com.callisto.keys.core.media.model.MediaInsertEvent
 import com.callisto.keys.core.media.model.RichContentInsertResult
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
+import com.callisto.keys.core.voice.state.VoiceInputState
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
 import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
@@ -400,7 +402,7 @@ class CallistoKeyboardService : InputMethodService() {
                     voiceInputManager.updateContext(
                         inputSessionToken = currentInputSessionToken,
                         isSensitiveField = eventProcessor.state.value.editorConfiguration.isSensitive,
-                        preferences = prefs,
+                        preferences = resolveEffectiveVoicePreferences(prefs),
                     )
                     eventProcessor.process(KeyboardEvent.ConfigurationUpdated(config))
                     keyboardView?.applyKeyboardTheme(theme, prefs)
@@ -518,7 +520,21 @@ class CallistoKeyboardService : InputMethodService() {
             }
             onVoiceCycleLanguageClick = {
                 serviceScope.launch {
-                    voiceInputManager.cycleVoiceLanguage(latestPreferences.voiceLanguagePreference)
+                    val currentLang = voiceInputManager.snapshot.value.activeLanguage
+                    val currentVoiceState = voiceInputManager.snapshot.value.state
+                    val nextLang = voiceInputManager.cycleVoiceLanguage(currentLang)
+                    val updatedPrefs = latestPreferences.copy(voiceLanguagePreference = nextLang)
+                    latestPreferences = updatedPrefs
+                    if (currentVoiceState != VoiceInputState.IDLE && currentVoiceState != VoiceInputState.STOPPED) {
+                        voiceInputManager.cancel()
+                        handleVoiceMicAction(overridePreferences = updatedPrefs)
+                    } else {
+                        voiceInputManager.updateContext(
+                            inputSessionToken = currentInputSessionToken,
+                            isSensitiveField = eventProcessor.state.value.editorConfiguration.isSensitive,
+                            preferences = updatedPrefs,
+                        )
+                    }
                 }
             }
             onVoiceRetryOrPermissionClick = {
@@ -724,7 +740,7 @@ class CallistoKeyboardService : InputMethodService() {
         voiceInputManager.updateContext(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
-            preferences = latestPreferences,
+            preferences = resolveEffectiveVoicePreferences(),
         )
         eventProcessor.process(
             KeyboardEvent.SessionStarted(
@@ -1034,10 +1050,28 @@ class CallistoKeyboardService : InputMethodService() {
         }
     }
 
-    private fun handleVoiceMicAction() {
+    private fun resolveEffectiveVoicePreferences(
+        base: KeyboardPreferences = latestPreferences,
+    ): KeyboardPreferences {
+        val currentTypingLang = eventProcessor.state.value.languageMode
+        val isSinhalaTyping = currentTypingLang == LanguageMode.SINHALA_DIRECT ||
+            currentTypingLang == LanguageMode.SINHALA_PHONETIC
+        return if (
+            isSinhalaTyping &&
+            (base.voiceLanguagePreference == VoiceLanguagePreference.DEVICE_DEFAULT ||
+                base.voiceLanguagePreference == VoiceLanguagePreference.AUTO)
+        ) {
+            base.copy(voiceLanguagePreference = VoiceLanguagePreference.SINHALA)
+        } else {
+            base
+        }
+    }
+
+    private fun handleVoiceMicAction(overridePreferences: KeyboardPreferences? = null) {
         val state = eventProcessor.state.value
+        val effectivePrefs = overridePreferences ?: resolveEffectiveVoicePreferences()
         val needsPermission = voiceInputManager.onMicrophoneClicked(
-            preferences = latestPreferences,
+            preferences = effectivePrefs,
             isSensitiveField = state.editorConfiguration.isSensitive,
             inputSessionToken = currentInputSessionToken,
         )

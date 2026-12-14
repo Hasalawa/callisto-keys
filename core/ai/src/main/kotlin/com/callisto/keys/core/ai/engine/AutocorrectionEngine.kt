@@ -80,6 +80,9 @@ class AutocorrectionEngine @Inject constructor(
         if (contextBuilder.containsSinhalaUnicode(clean)) {
             return suggestSinhalaUnicodeCorrections(clean, limit)
         }
+        if (context.languageMode == LanguageMode.SINHALA_PHONETIC) {
+            return emptyList()
+        }
 
         // In Sinhala Phonetic mode, only correct obvious Latin words when they look genuinely mistyped English.
         val lower = clean.lowercase()
@@ -242,10 +245,8 @@ class AutocorrectionEngine @Inject constructor(
         // Preserve mid-sentence capitalized proper nouns / acronyms (e.g. "Kehan", "API").
         if (!context.isSentenceStart && word.firstOrNull()?.isUpperCase() == true) return true
         if (word.length >= 2 && word.all { it.isUpperCase() }) return true
-        // Protect Sinhala phonetic words known in dictionary.
-        if (context.languageMode == LanguageMode.SINHALA_PHONETIC &&
-            sinhalaDictionary.lookupExactPhonetic(lower).isNotEmpty()
-        ) {
+        // Protect Sinhala phonetic words known in dictionary across modes.
+        if (sinhalaDictionary.lookupExactPhonetic(lower).isNotEmpty()) {
             return true
         }
         return false

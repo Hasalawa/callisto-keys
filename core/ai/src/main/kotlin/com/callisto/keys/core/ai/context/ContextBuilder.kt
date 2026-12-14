@@ -45,6 +45,10 @@ class ContextBuilder @Inject constructor() {
         "mama", "api", "oya", "oyata", "kohomada", "kohomda", "amma", "thaththa", "gedara",
         "yanawa", "enawa", "ekak", "thiyenawa", "tiyenawa", "hari", "ithin", "ada", "heta",
         "neda", "mokada", "innawa", "hodai", "hondai", "kanna", "bonna", "karanna", "da",
+        "meka", "dan", "na", "ne", "enne", "yanna", "enna", "balanna", "hadanna", "puluwan",
+        "wada", "witharai", "nathnam", "ewagema", "krmuda", "karamuda", "krddi", "karaddi",
+        "ekath", "passe", "kalin", "godak", "tikak", "machan", "hariyata", "mokakda",
+        "koheda", "kawda", "danna", "dannawa", "ganna", "denna",
     )
 
     fun build(

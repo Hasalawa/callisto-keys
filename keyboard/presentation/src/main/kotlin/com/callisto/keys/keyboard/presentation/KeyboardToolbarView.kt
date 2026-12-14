@@ -742,262 +742,268 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
         micButton.visibility = if (!sensitive && !cursorControlActive && voiceTypingEnabled) VISIBLE else INVISIBLE
         micButton.renderVoiceState(voiceSnapshot)
 
-        when {
-            cursorControlActive || sensitive -> {
-                globeButton.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                statusLabelView.visibility = VISIBLE
-                statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
-            }
-
-            showVoice -> {
-                statusLabelView.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(voiceSnapshot.activeLanguage.shortLabel)
-                ensureVoiceBar()
-                voiceBarScrollView.visibility = VISIBLE
-                bindVoiceBar(voiceSnapshot)
-            }
-
-            showClipSearch -> {
-                statusLabelView.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(languageMode.compactLabel)
-                ensureClipboardSearchBar()
-                clipboardSearchScrollView.visibility = VISIBLE
-                bindClipboardSearchBar(clipboardState)
-            }
-
-            showMediaSearch -> {
-                statusLabelView.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(languageMode.compactLabel)
-                ensureMediaSearchBar()
-                mediaSearchScrollView.visibility = VISIBLE
-                bindMediaSearchBar(mediaState)
-            }
-
-            showAssist -> {
-                statusLabelView.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel("✦")
-                ensureSentenceAssistStrip()
-                sentenceAssistScrollView.visibility = VISIBLE
-
-                assistStylePills?.forEach { (style, pill) ->
-                    val label = when (style) {
-                        RewriteStyle.GRAMMAR_FIX -> "Fix"
-                        RewriteStyle.SHORTER -> "Short"
-                        RewriteStyle.PROFESSIONAL -> "Pro"
-                        RewriteStyle.FRIENDLY -> "Friendly"
-                        else -> style.displayName
+        centerSlot.withBatchedLayout {
+            when {
+                cursorControlActive || sensitive -> {
+                    globeButton.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
                     }
-                    pill.bind(
-                        text = label,
-                        active = style == sentenceAssistStyle,
-                        accessibility = "Rewrite style ${style.displayName}",
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    statusLabelView.visibility = VISIBLE
+                    statusLabelView.setState(sensitive = sensitive, cursorControlActive = cursorControlActive)
+                }
+
+                showVoice -> {
+                    statusLabelView.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
+                    }
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel(voiceSnapshot.activeLanguage.shortLabel)
+                    ensureVoiceBar()
+                    voiceBarScrollView.visibility = VISIBLE
+                    bindVoiceBar(voiceSnapshot)
+                }
+
+                showClipSearch -> {
+                    statusLabelView.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
+                    }
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel(languageMode.compactLabel)
+                    ensureClipboardSearchBar()
+                    clipboardSearchScrollView.visibility = VISIBLE
+                    bindClipboardSearchBar(clipboardState)
+                }
+
+                showMediaSearch -> {
+                    statusLabelView.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
+                    }
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel(languageMode.compactLabel)
+                    ensureMediaSearchBar()
+                    mediaSearchScrollView.visibility = VISIBLE
+                    bindMediaSearchBar(mediaState)
+                }
+
+                showAssist -> {
+                    statusLabelView.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel("✦")
+                    ensureSentenceAssistStrip()
+                    sentenceAssistScrollView.visibility = VISIBLE
+
+                    assistStylePills?.forEach { (style, pill) ->
+                        val label = when (style) {
+                            RewriteStyle.GRAMMAR_FIX -> "Fix"
+                            RewriteStyle.SHORTER -> "Short"
+                            RewriteStyle.PROFESSIONAL -> "Pro"
+                            RewriteStyle.FRIENDLY -> "Friendly"
+                            else -> style.displayName
+                        }
+                        pill.bind(
+                            text = label,
+                            active = style == sentenceAssistStyle,
+                            accessibility = "Rewrite style ${style.displayName}",
+                        )
+                    }
+
+                    val results = assistResultPills.orEmpty()
+                    results.forEachIndexed { idx, pill ->
+                        val sug = sentenceAssistSuggestions.getOrNull(idx)
+                        if (sug == null) {
+                            pill.visibility = GONE
+                            pill.setOnClickListener(null)
+                        } else {
+                            pill.visibility = VISIBLE
+                            pill.bind(
+                                text = "✓ ${sug.text}",
+                                active = idx == 0,
+                                accessibility = "Apply rewrite ${sug.text}",
+                            )
+                            pill.setOnClickListener {
+                                triggerHaptic()
+                                onApplySentenceAssistClick?.invoke(sug)
+                            }
+                        }
+                    }
+                    sentenceAssistScrollView.scrollTo(0, 0)
+                }
+
+                visibleSmart.isNotEmpty() || visibleCandidates.isNotEmpty() -> {
+                    statusLabelView.visibility = INVISIBLE
+                    modeSwitcherContainer.visibility = INVISIBLE
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel(
+                        if (isAiLoading) "${languageMode.compactLabel}✦" else languageMode.compactLabel,
                     )
-                }
+                    val chips = ensureCandidateStrip()
+                    candidateScrollView.visibility = VISIBLE
 
-                val results = assistResultPills.orEmpty()
-                results.forEachIndexed { idx, pill ->
-                    val sug = sentenceAssistSuggestions.getOrNull(idx)
-                    if (sug == null) {
-                        pill.visibility = GONE
-                        pill.setOnClickListener(null)
-                    } else {
-                        pill.visibility = VISIBLE
-                        pill.bind(
-                            text = "✓ ${sug.text}",
-                            active = idx == 0,
-                            accessibility = "Apply rewrite ${sug.text}",
-                        )
-                        pill.setOnClickListener {
-                            triggerHaptic()
-                            onApplySentenceAssistClick?.invoke(sug)
-                        }
-                    }
-                }
-                sentenceAssistScrollView.scrollTo(0, 0)
-            }
-
-            visibleSmart.isNotEmpty() || visibleCandidates.isNotEmpty() -> {
-                statusLabelView.visibility = INVISIBLE
-                modeSwitcherContainer.visibility = INVISIBLE
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(
-                    if (isAiLoading) "${languageMode.compactLabel}✦" else languageMode.compactLabel,
-                )
-                val chips = ensureCandidateStrip()
-                candidateScrollView.visibility = VISIBLE
-
-                if (visibleSmart.isNotEmpty()) {
-                    chips.forEachIndexed { index, pill ->
-                        val suggestion = visibleSmart.getOrNull(index)
-                        if (suggestion == null) {
-                            pill.visibility = GONE
-                            pill.setOnClickListener(null)
-                        } else {
-                            pill.visibility = VISIBLE
-                            val displayText = if (suggestion.isAiGenerated ||
-                                suggestion.suggestionType == SuggestionType.AUTOCORRECTION ||
-                                suggestion.suggestionType == SuggestionType.GRAMMAR_CORRECTION
-                            ) {
-                                "✦ ${suggestion.text}"
+                    if (visibleSmart.isNotEmpty()) {
+                        chips.forEachIndexed { index, pill ->
+                            val suggestion = visibleSmart.getOrNull(index)
+                            if (suggestion == null) {
+                                pill.visibility = GONE
+                                pill.setOnClickListener(null)
                             } else {
-                                suggestion.text
+                                pill.visibility = VISIBLE
+                                val displayText = if (suggestion.isAiGenerated ||
+                                    suggestion.suggestionType == SuggestionType.AUTOCORRECTION ||
+                                    suggestion.suggestionType == SuggestionType.GRAMMAR_CORRECTION
+                                ) {
+                                    "✦ ${suggestion.text}"
+                                } else {
+                                    suggestion.text
+                                }
+                                pill.bind(
+                                    text = displayText,
+                                    active = index == 0,
+                                    accessibility = "Suggestion ${suggestion.text}",
+                                )
+                                pill.setOnClickListener {
+                                    triggerHaptic()
+                                    onSuggestionClick?.invoke(suggestion)
+                                }
                             }
-                            pill.bind(
-                                text = displayText,
-                                active = index == 0,
-                                accessibility = "Suggestion ${suggestion.text}",
-                            )
-                            pill.setOnClickListener {
-                                triggerHaptic()
-                                onSuggestionClick?.invoke(suggestion)
+                        }
+                    } else {
+                        chips.forEachIndexed { index, pill ->
+                            val candidate = visibleCandidates.getOrNull(index)
+                            if (candidate == null) {
+                                pill.visibility = GONE
+                                pill.setOnClickListener(null)
+                            } else {
+                                pill.visibility = VISIBLE
+                                pill.bind(
+                                    text = candidate.text,
+                                    active = index == 0,
+                                    accessibility = "Suggestion ${candidate.text}",
+                                )
+                                pill.setOnClickListener {
+                                    triggerHaptic()
+                                    onCandidateClick?.invoke(candidate)
+                                }
                             }
                         }
                     }
-                } else {
-                    chips.forEachIndexed { index, pill ->
-                        val candidate = visibleCandidates.getOrNull(index)
-                        if (candidate == null) {
-                            pill.visibility = GONE
-                            pill.setOnClickListener(null)
-                        } else {
-                            pill.visibility = VISIBLE
+                    assistTriggerInStripPill?.visibility =
+                        if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
+                    dismissSuggestionsPill?.visibility = VISIBLE
+                }
+
+                else -> {
+                    statusLabelView.visibility = INVISIBLE
+                    if (candidateContainerAttached) {
+                        candidateScrollView.visibility = INVISIBLE
+                    }
+                    if (sentenceAssistAttached) {
+                        sentenceAssistScrollView.visibility = INVISIBLE
+                    }
+                    if (voiceBarAttached) {
+                        voiceBarScrollView.visibility = INVISIBLE
+                    }
+                    if (clipboardSearchAttached) {
+                        clipboardSearchScrollView.visibility = INVISIBLE
+                    }
+                    if (mediaSearchAttached) {
+                        mediaSearchScrollView.visibility = INVISIBLE
+                    }
+                    globeButton.visibility = VISIBLE
+                    globeButton.setBadgeLabel(if (isAiLoading) "✦" else null)
+                    modeSwitcherContainer.visibility = VISIBLE
+                    assistEntryPill.visibility =
+                        if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
+
+                    modeButtons.forEach { (mode, pill) ->
+                        val available = mode != LanguageMode.SINHALA_PHONETIC || phoneticEnabled
+                        pill.visibility = if (available) VISIBLE else GONE
+                        if (available) {
                             pill.bind(
-                                text = candidate.text,
-                                active = index == 0,
-                                accessibility = "Suggestion ${candidate.text}",
+                                text = mode.compactLabel,
+                                active = mode == languageMode,
+                                accessibility = "Switch to ${mode.displayName}",
                             )
-                            pill.setOnClickListener {
-                                triggerHaptic()
-                                onCandidateClick?.invoke(candidate)
-                            }
                         }
                     }
                 }
-                assistTriggerInStripPill?.visibility =
-                    if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
-                dismissSuggestionsPill?.visibility = VISIBLE
-                candidateScrollView.scrollTo(0, 0)
             }
-
-            else -> {
-                statusLabelView.visibility = INVISIBLE
-                if (candidateContainerAttached) {
-                    candidateScrollView.visibility = INVISIBLE
-                }
-                if (sentenceAssistAttached) {
-                    sentenceAssistScrollView.visibility = INVISIBLE
-                }
-                if (voiceBarAttached) {
-                    voiceBarScrollView.visibility = INVISIBLE
-                }
-                if (clipboardSearchAttached) {
-                    clipboardSearchScrollView.visibility = INVISIBLE
-                }
-                if (mediaSearchAttached) {
-                    mediaSearchScrollView.visibility = INVISIBLE
-                }
-                globeButton.visibility = VISIBLE
-                globeButton.setBadgeLabel(if (isAiLoading) "✦" else null)
-                modeSwitcherContainer.visibility = VISIBLE
-                assistEntryPill.visibility =
-                    if (hasSelection && sentenceAssistEnabled) VISIBLE else GONE
-
-                modeButtons.forEach { (mode, pill) ->
-                    val available = mode != LanguageMode.SINHALA_PHONETIC || phoneticEnabled
-                    pill.visibility = if (available) VISIBLE else GONE
-                    if (available) {
-                        pill.bind(
-                            text = mode.compactLabel,
-                            active = mode == languageMode,
-                            accessibility = "Switch to ${mode.displayName}",
-                        )
-                    }
-                }
-            }
+        }
+        if (candidateContainerAttached && candidateScrollView.visibility == VISIBLE) {
+            candidateScrollView.scrollTo(0, 0)
+            candidateContainer.invalidate()
+            candidateScrollView.invalidate()
         }
 
         val desc = when {
@@ -1330,28 +1336,54 @@ class KeyboardToolbarView(context: Context) : LinearLayout(context) {
     private class FixedToolbarSlot(context: Context) : FrameLayout(context) {
         private var lockBounds: Boolean = false
         private var relayoutingInPlace: Boolean = false
+        private var batchDepth: Int = 0
+        private var pendingRelayout: Boolean = false
 
         fun enableInPlaceRelayout() {
             lockBounds = true
         }
 
+        fun withBatchedLayout(block: () -> Unit) {
+            batchDepth++
+            try {
+                block()
+            } finally {
+                if (batchDepth > 0) {
+                    batchDepth--
+                }
+                if (batchDepth == 0 && pendingRelayout) {
+                    pendingRelayout = false
+                    performInPlaceRelayout()
+                }
+            }
+        }
+
         override fun requestLayout() {
             if (lockBounds && !relayoutingInPlace && !isInLayout && width > 0 && height > 0) {
-                relayoutingInPlace = true
-                try {
-                    forceLayout()
-                    measure(
-                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-                    )
-                    layout(left, top, right, bottom)
-                    invalidate()
-                } finally {
-                    relayoutingInPlace = false
+                if (batchDepth > 0) {
+                    pendingRelayout = true
+                    return
                 }
+                performInPlaceRelayout()
                 return
             }
             super.requestLayout()
+        }
+
+        private fun performInPlaceRelayout() {
+            if (relayoutingInPlace || isInLayout || width <= 0 || height <= 0) return
+            relayoutingInPlace = true
+            try {
+                forceLayout()
+                measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+                )
+                layout(left, top, right, bottom)
+                invalidate()
+            } finally {
+                relayoutingInPlace = false
+            }
         }
     }
 

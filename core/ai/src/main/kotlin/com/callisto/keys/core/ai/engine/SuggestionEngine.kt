@@ -95,7 +95,7 @@ class SuggestionEngine @Inject constructor(
         preferences: KeyboardPreferences,
         policy: AIPrivacyPolicy,
     ): List<AISuggestion> {
-        if (!preferences.suggestionsEnabled || !privacyManager.canGenerateLocalSuggestions(policy)) {
+        if (!preferences.suggestionsEnabled || policy.isPasswordOrPin || policy.isSensitiveField) {
             return emptyList()
         }
 
@@ -103,13 +103,21 @@ class SuggestionEngine @Inject constructor(
         val current = context.currentWord
 
         if (current.isEmpty()) {
+            if (!privacyManager.canGenerateLocalSuggestions(policy)) {
+                return emptyList()
+            }
             val nextWords = nextWordPredictor.predict(
                 context = context,
                 policy = policy,
                 nextWordEnabled = preferences.nextWordPredictionEnabled,
                 limit = limit,
             )
-            return suggestionRanker.rank(nextWords, currentInput = "", limit = limit)
+            return suggestionRanker.rank(
+                candidates = nextWords,
+                currentInput = "",
+                limit = limit,
+                languageMode = context.languageMode,
+            )
         }
 
         val collected = mutableListOf<AISuggestion>()
@@ -134,7 +142,11 @@ class SuggestionEngine @Inject constructor(
         // 2. Active language mode prefix / transliteration candidates
         when (context.languageMode) {
             LanguageMode.ENGLISH -> {
-                englishDictionary.lookupExact(current)?.let { exact ->
+                if (policy.noSuggestions) {
+                    return emptyList()
+                }
+                val englishExact = englishDictionary.lookupExact(current)
+                englishExact?.let { exact ->
                     collected.add(
                         AISuggestion(
                             text = matchFirstCharCase(exact.word, current),
@@ -148,7 +160,8 @@ class SuggestionEngine @Inject constructor(
                     )
                 }
 
-                englishDictionary.searchPrefix(current, limit = limit + 2).forEach { entry ->
+                val englishPrefixes = englishDictionary.searchPrefix(current, limit = limit + 2)
+                englishPrefixes.forEach { entry ->
                     collected.add(
                         AISuggestion(
                             text = matchFirstCharCase(entry.word, current),
@@ -162,20 +175,59 @@ class SuggestionEngine @Inject constructor(
                     )
                 }
 
-                // If context looks mixed Sinhala-English, also surface matching Sinhala phonetic words without overriding English.
-                if (context.isMixedLanguage || context.detectedContextLanguage == DetectedContextLanguage.MIXED) {
-                    sinhalaDictionary.lookupPhoneticPrefix(current.lowercase(), 2).forEach { entry ->
-                        collected.add(
-                            AISuggestion(
-                                text = normalizationService.normalize(entry.sinhalaWord),
-                                originalInput = current,
-                                language = "si",
-                                suggestionType = SuggestionType.TRANSLITERATION,
-                                confidenceScore = 0.70f,
-                                source = SuggestionSource.LOCAL_SINHALA_DICTIONARY,
-                                replacementRange = ReplacementRange(beforeCursorChars = current.length),
-                            ),
-                        )
+                val isAsciiLetters = current.length >= 2 && current.all { it in 'a'..'z' || it in 'A'..'Z' }
+                if (preferences.sinhalaPhoneticEnabled && isAsciiLetters) {
+                    val lower = current.lowercase()
+                    if (englishExact == null && englishPrefixes.size < limit) {
+                        val sinhalaMatches = (
+                            sinhalaDictionary.lookupExactPhonetic(lower) +
+                                sinhalaDictionary.lookupPhoneticPrefix(lower, limit)
+                            )
+                            .distinctBy { "${it.latinInput.lowercase()}|${it.sinhalaWord}" }
+                            .take(limit)
+                        sinhalaMatches.forEachIndexed { idx, entry ->
+                            collected.add(
+                                AISuggestion(
+                                    text = matchFirstCharCase(entry.latinInput, current),
+                                    originalInput = current,
+                                    language = "si",
+                                    suggestionType = SuggestionType.WORD_COMPLETION,
+                                    confidenceScore = (0.88f - idx * 0.04f).coerceAtLeast(0.60f),
+                                    source = SuggestionSource.LOCAL_SINHALA_DICTIONARY,
+                                    replacementRange = ReplacementRange(beforeCursorChars = current.length),
+                                ),
+                            )
+                            collected.add(
+                                AISuggestion(
+                                    text = normalizationService.normalize(entry.sinhalaWord),
+                                    originalInput = current,
+                                    language = "si",
+                                    suggestionType = SuggestionType.TRANSLITERATION,
+                                    confidenceScore = (0.86f - idx * 0.04f).coerceAtLeast(0.58f),
+                                    source = SuggestionSource.LOCAL_SINHALA_DICTIONARY,
+                                    replacementRange = ReplacementRange(beforeCursorChars = current.length),
+                                ),
+                            )
+                        }
+                    } else if (
+                        context.isMixedLanguage ||
+                        context.detectedContextLanguage == DetectedContextLanguage.MIXED ||
+                        context.detectedContextLanguage == DetectedContextLanguage.SINHALA_PHONETIC
+                    ) {
+                        // If context looks mixed Sinhala-English, also surface matching Sinhala phonetic words without overriding English.
+                        sinhalaDictionary.lookupPhoneticPrefix(lower, 2).forEach { entry ->
+                            collected.add(
+                                AISuggestion(
+                                    text = normalizationService.normalize(entry.sinhalaWord),
+                                    originalInput = current,
+                                    language = "si",
+                                    suggestionType = SuggestionType.TRANSLITERATION,
+                                    confidenceScore = 0.70f,
+                                    source = SuggestionSource.LOCAL_SINHALA_DICTIONARY,
+                                    replacementRange = ReplacementRange(beforeCursorChars = current.length),
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -240,7 +292,12 @@ class SuggestionEngine @Inject constructor(
         )
         collected.addAll(corrections)
 
-        if (corrections.isNotEmpty() && personalMatches.isEmpty() && collected.none { it.text == current }) {
+        if (
+            context.languageMode != LanguageMode.SINHALA_PHONETIC &&
+            corrections.isNotEmpty() &&
+            personalMatches.isEmpty() &&
+            collected.none { it.text == current }
+        ) {
             // Preserve the user's exact typed text as top option when showing corrections.
             collected.add(
                 AISuggestion(
@@ -255,7 +312,12 @@ class SuggestionEngine @Inject constructor(
             )
         }
 
-        return suggestionRanker.rank(collected, currentInput = current, limit = limit)
+        return suggestionRanker.rank(
+            candidates = collected,
+            currentInput = current,
+            limit = limit,
+            languageMode = context.languageMode,
+        )
     }
 
     fun evaluateAutocorrectOnSpace(
@@ -398,6 +460,7 @@ class SuggestionEngine @Inject constructor(
                         candidates = local + response.suggestions,
                         currentInput = trigger.context.currentWord,
                         limit = trigger.preferences.suggestionCount.coerceIn(1, 5),
+                        languageMode = trigger.context.languageMode,
                     )
                 } else {
                     local

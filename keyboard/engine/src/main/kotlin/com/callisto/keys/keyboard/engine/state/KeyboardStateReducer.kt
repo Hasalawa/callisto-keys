@@ -1206,7 +1206,7 @@ object KeyboardStateReducer {
             ShiftState.OFF
         } else if (restarting) {
             state.shiftState
-        } else if (targetLanguage == LanguageMode.SINHALA_DIRECT) {
+        } else if (targetLanguage == LanguageMode.SINHALA_DIRECT || targetLanguage == LanguageMode.SINHALA_PHONETIC) {
             ShiftState.OFF
         } else {
             editorConfig.initialShiftState

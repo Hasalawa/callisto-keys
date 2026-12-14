@@ -39,6 +39,7 @@ import com.callisto.keys.domain.model.KeySpacingPreset
 import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.VoiceLanguagePreference
+import com.callisto.keys.keyboard.engine.config.AutoCapMode
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.ImeActionType
@@ -341,6 +342,54 @@ class CallistoKeyboardViewTest {
                 val firstCandidate = processor.state.value.composingState.candidates.first()
                 keyboardView.toolbarView.onCandidateClick?.invoke(firstCandidate)
                 assertTrue(bridge.committed.contains(firstCandidate.text))
+
+                // CAP_SENTENCES session in Sinhala Phonetic keeps shift OFF and lays out visible suggestion pills
+                processor.process(
+                    KeyboardEvent.ConfigurationUpdated(
+                        KeyboardConfiguration(
+                            defaultLanguageMode = LanguageMode.SINHALA_PHONETIC,
+                            rememberLastLanguage = false,
+                        ),
+                    ),
+                )
+                processor.process(
+                    KeyboardEvent.SessionStarted(
+                        EditorConfiguration(
+                            autoCapMode = AutoCapMode.SENTENCES,
+                            initialShiftState = ShiftState.ONESHOT,
+                        ),
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+                assertEquals(LanguageMode.SINHALA_PHONETIC, processor.state.value.languageMode)
+                assertEquals(ShiftState.OFF, processor.state.value.shiftState)
+
+                "hari".forEach { ch ->
+                    tapTile(keyboardView.gridView, findTileById(keyboardView, "key_$ch"))
+                }
+                assertEquals("හරි", bridge.composingUpdates.last())
+                val phoneticPill = findViewByContentDescription(keyboardView.toolbarView, "Suggestion හරි")
+                assertTrue(
+                    "Expected laid-out visible phonetic suggestion pill",
+                    phoneticPill != null && phoneticPill.visibility == View.VISIBLE &&
+                        phoneticPill.width > 0 && phoneticPill.height > 0,
+                )
+
+                // Switch to English mode and type Singlish "kohom" -> lays out visible Singlish suggestion pill
+                keyboardView.toolbarView.onLanguageModeClick?.invoke(
+                    com.callisto.keys.domain.model.LanguageMode.ENGLISH,
+                )
+                "kohom".forEach { ch ->
+                    tapTile(keyboardView.gridView, findTileById(keyboardView, "key_$ch"))
+                }
+                val singlishPill = findViewByContentDescription(keyboardView.toolbarView, "Suggestion kohomada")
+                assertTrue(
+                    "Expected laid-out visible Singlish pill in English mode",
+                    singlishPill != null && singlishPill.visibility == View.VISIBLE &&
+                        singlishPill.width > 0 && singlishPill.height > 0,
+                )
+                singlishPill!!.performClick()
+                assertTrue(bridge.committed.contains("kohomada"))
 
                 // Switch to Sinhala Direct -> renders Sinhala Unicode tiles
                 keyboardView.toolbarView.onLanguageModeClick?.invoke(

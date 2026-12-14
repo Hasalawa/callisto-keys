@@ -274,6 +274,26 @@ class RuleBasedSinhalaTransliterationEngine @Inject constructor(
                 )
             }
         }
+        val ch = input[startIndex]
+        if (ch in 'A'..'Z' &&
+            ch !in SinhalaTransliterationRules.standaloneModifiers &&
+            ch !in UPPERCASE_INDEPENDENT_VOWELS
+        ) {
+            val lowerChar = ch.lowercaseChar()
+            for (rule in SinhalaTransliterationRules.consonants) {
+                if (rule.requiresWordInternalPosition && startIndex == 0) continue
+                val pat = rule.latinPattern
+                if (pat.length == 1 && pat[0] == lowerChar) {
+                    val (prefix, base) = splitPrefixAndBase(rule.baseOutput)
+                    return ConsonantToken(
+                        prefix = prefix,
+                        baseConsonant = base,
+                        alternatives = rule.alternativeOutputs,
+                        endIndex = startIndex + 1,
+                    )
+                }
+            }
+        }
         return null
     }
 
@@ -299,5 +319,9 @@ class RuleBasedSinhalaTransliterationEngine @Inject constructor(
         if (output.length <= 1) return "" to output
         // e.g. "\u0D82\u0DC4" -> prefix "\u0D82", base "\u0DC4"
         return output.dropLast(1) to output.takeLast(1)
+    }
+
+    private companion object {
+        val UPPERCASE_INDEPENDENT_VOWELS = setOf('A', 'I', 'E', 'U', 'O')
     }
 }

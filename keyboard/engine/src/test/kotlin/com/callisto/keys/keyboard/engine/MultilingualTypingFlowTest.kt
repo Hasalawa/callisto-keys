@@ -3,9 +3,11 @@ package com.callisto.keys.keyboard.engine
 import com.callisto.keys.core.common.TimeProvider
 import com.callisto.keys.core.language.model.WordCandidate
 import com.callisto.keys.domain.model.LanguageMode
+import com.callisto.keys.keyboard.engine.config.AndroidInputTypeConstants
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.ImeActionType
+import com.callisto.keys.keyboard.engine.config.InputTypeClassifier
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.editing.BridgeKeyCode
 import com.callisto.keys.keyboard.engine.editing.CursorDirection
@@ -310,5 +312,54 @@ class MultilingualTypingFlowTest {
         assertEquals(-1, bridge.composingStart)
         assertEquals("හරි", bridge.text.toString())
         assertEquals(1, bridge.cursor) // Moved before "රි" (3 - 2 = 1)
+    }
+
+    @Test
+    fun `capSentences editor keeps sinhala phonetic unshifted and surfaces suggestions cleanly`() {
+        val bridge = FakeEditorBridge()
+        val processor = createProcessor(bridge)
+        processor.process(
+            KeyboardEvent.ConfigurationUpdated(
+                KeyboardConfiguration(
+                    defaultLanguageMode = LanguageMode.SINHALA_PHONETIC,
+                    rememberLastLanguage = false,
+                ),
+            ),
+        )
+        val capSentencesEditor = InputTypeClassifier.classify(
+            inputType = AndroidInputTypeConstants.TYPE_CLASS_TEXT or
+                AndroidInputTypeConstants.TYPE_TEXT_FLAG_CAP_SENTENCES,
+            imeOptions = 0,
+        )
+        processor.process(KeyboardEvent.SessionStarted(capSentencesEditor))
+
+        assertEquals(LanguageMode.SINHALA_PHONETIC, processor.state.value.languageMode)
+        assertEquals(ShiftState.OFF, processor.state.value.shiftState)
+
+        typeLetters(processor, "hari")
+        assertEquals("හරි", bridge.text.toString())
+        assertTrue(processor.state.value.composingState.smartSuggestions.any { it.text == "හරි" })
+
+        processor.process(KeyboardEvent.KeyPress(KeyAction.InsertSpace))
+        typeLetters(processor, "kohomada")
+        assertEquals("හරි කොහොමද", bridge.text.toString())
+        assertTrue(processor.state.value.composingState.smartSuggestions.any { it.text == "කොහොමද" })
+    }
+
+    @Test
+    fun `singlish typing in english mode suggests and replaces with selected Singlish word`() {
+        val bridge = FakeEditorBridge()
+        val processor = createProcessor(bridge)
+        processor.process(KeyboardEvent.SessionStarted(EditorConfiguration.Default))
+        processor.process(KeyboardEvent.SetLanguageMode(LanguageMode.ENGLISH))
+
+        typeLetters(processor, "kohom")
+        assertEquals("kohom", bridge.text.toString())
+        val suggestions = processor.state.value.composingState.smartSuggestions
+        val singlishMatch = suggestions.firstOrNull { it.text == "kohomada" }
+        assertTrue("Expected kohomada in English-mode Singlish suggestions, got ${suggestions.map { it.text }}", singlishMatch != null)
+
+        processor.process(KeyboardEvent.SuggestionSelected(singlishMatch!!))
+        assertEquals("kohomada", bridge.text.toString())
     }
 }

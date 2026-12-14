@@ -3,6 +3,7 @@ package com.callisto.keys.core.ai.ranking
 import com.callisto.keys.core.ai.model.AISuggestion
 import com.callisto.keys.core.ai.model.SuggestionSource
 import com.callisto.keys.core.ai.model.SuggestionType
+import com.callisto.keys.domain.model.LanguageMode
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +18,7 @@ class SuggestionRanker @Inject constructor() {
         candidates: List<AISuggestion>,
         currentInput: String,
         limit: Int = 3,
+        languageMode: LanguageMode = LanguageMode.ENGLISH,
     ): List<AISuggestion> {
         if (candidates.isEmpty() || limit <= 0) return emptyList()
 
@@ -31,14 +33,18 @@ class SuggestionRanker @Inject constructor() {
                 candidate.copy(text = trimmed)
             }
             val existing = deduplicated[key]
-            if (existing == null || totalPriority(normalizedCandidate, currentInput) > totalPriority(existing, currentInput)) {
+            if (
+                existing == null ||
+                totalPriority(normalizedCandidate, currentInput, languageMode) >
+                totalPriority(existing, currentInput, languageMode)
+            ) {
                 deduplicated[key] = normalizedCandidate
             }
         }
 
         val sorted = deduplicated.values
             .sortedWith(
-                compareByDescending<AISuggestion> { tierWeight(it, currentInput) }
+                compareByDescending<AISuggestion> { tierWeight(it, currentInput, languageMode) }
                     .thenByDescending { it.confidenceScore }
                     .thenBy { it.text.length }
                     .thenBy { it.text },
@@ -55,10 +61,17 @@ class SuggestionRanker @Inject constructor() {
         return topLocalAndExact
     }
 
-    private fun totalPriority(suggestion: AISuggestion, currentInput: String): Float =
-        tierWeight(suggestion, currentInput) * 10f + suggestion.confidenceScore
+    private fun totalPriority(
+        suggestion: AISuggestion,
+        currentInput: String,
+        languageMode: LanguageMode,
+    ): Float = tierWeight(suggestion, currentInput, languageMode) * 10f + suggestion.confidenceScore
 
-    private fun tierWeight(suggestion: AISuggestion, currentInput: String): Int {
+    private fun tierWeight(
+        suggestion: AISuggestion,
+        currentInput: String,
+        languageMode: LanguageMode,
+    ): Int {
         if (suggestion.suggestionType == SuggestionType.EXACT_INPUT ||
             (currentInput.isNotEmpty() && suggestion.text == currentInput && !suggestion.isAiGenerated)
         ) {
@@ -67,9 +80,15 @@ class SuggestionRanker @Inject constructor() {
         return when (suggestion.source) {
             SuggestionSource.USER_INPUT -> 98
             SuggestionSource.PERSONAL_DICTIONARY -> 92
-            SuggestionSource.LOCAL_ENGLISH_DICTIONARY -> if (suggestion.suggestionType == SuggestionType.WORD_COMPLETION) 85 else 82
-            SuggestionSource.LOCAL_SINHALA_DICTIONARY -> 86
-            SuggestionSource.SINHALA_TRANSLITERATION -> 84
+            SuggestionSource.LOCAL_ENGLISH_DICTIONARY -> when {
+                languageMode != LanguageMode.ENGLISH -> 80
+                suggestion.suggestionType == SuggestionType.WORD_COMPLETION -> 86
+                else -> 83
+            }
+            SuggestionSource.LOCAL_SINHALA_DICTIONARY ->
+                if (languageMode == LanguageMode.ENGLISH) 82 else 88
+            SuggestionSource.SINHALA_TRANSLITERATION ->
+                if (languageMode == LanguageMode.ENGLISH) 80 else 86
             SuggestionSource.LOCAL_AUTOCORRECT -> 78
             SuggestionSource.LOCAL_NGRAM_PREDICTOR -> 74
             SuggestionSource.LOCAL_GRAMMAR_ENGINE -> 72

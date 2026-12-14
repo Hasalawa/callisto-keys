@@ -74,7 +74,8 @@ class PrefixTrieDictionary(
         val stack = ArrayDeque<TrieNode>()
         stack.addLast(node)
 
-        while (stack.isNotEmpty() && collected.size < limit * 4) {
+        val traversalCap = maxOf(limit * 16, 256)
+        while (stack.isNotEmpty() && collected.size < traversalCap) {
             val current = stack.removeLast()
             collected.addAll(current.entries)
             for (child in current.children.values) {

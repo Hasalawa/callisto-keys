@@ -146,4 +146,86 @@ class EnglishAndMixedSuggestionsTest {
         assertEquals(SuggestionSource.PERSONAL_DICTIONARY, suggestions.first().source)
         assertFalse(suggestions.first().isAiGenerated)
     }
+
+    @Test
+    fun singlishTypingInEnglishModeProducesSinglishAndSinhalaSuggestionsWhileKeepingEnglishFirst() {
+        val singlishInputs = mapOf(
+            "kohom" to ("kohomada" to "කොහොමද"),
+            "mama" to ("mama" to "මම"),
+            "ged" to ("gedara" to "ගෙදර"),
+            "krm" to ("krmuda" to "කරමුද"),
+            "pulu" to ("puluwan" to "පුළුවන්"),
+        )
+        singlishInputs.forEach { (typed, expectedPair) ->
+            val ctx = engine.buildContext(
+                textBeforeCursor = typed,
+                currentWord = typed,
+                languageMode = LanguageMode.ENGLISH,
+            )
+            val suggestions = engine.getLocalSuggestions(ctx, defaultPrefs, safePolicy)
+            val texts = suggestions.map { it.text }
+            assertTrue(
+                "Expected Singlish '${expectedPair.first}' and '${expectedPair.second}' for '$typed' in EN mode, got $texts",
+                texts.contains(expectedPair.first) && texts.contains(expectedPair.second),
+            )
+        }
+
+        // Mixed prefix with an English match ("pul" -> "pull") keeps English first and still surfaces Singlish
+        val pulCtx = engine.buildContext(
+            textBeforeCursor = "pul",
+            currentWord = "pul",
+            languageMode = LanguageMode.ENGLISH,
+        )
+        val pulDefault = engine.getLocalSuggestions(pulCtx, defaultPrefs, safePolicy).map { it.text }
+        assertTrue("Expected 'pull' and 'puluwan' for 'pul', got $pulDefault", pulDefault.contains("pull") && pulDefault.contains("puluwan"))
+        val pulExpanded = engine.getLocalSuggestions(pulCtx, defaultPrefs.copy(suggestionCount = 5), safePolicy).map { it.text }
+        assertTrue("Expected Sinhala Unicode candidate for 'pul' within 5 slots, got $pulExpanded", pulExpanded.contains("පුළුවන්"))
+
+        // Pure English words and prefixes continue to prioritize English suggestions first
+        listOf("me" to "me", "how" to "how", "today" to "today").forEach { (input, expectedFirst) ->
+            val ctx = engine.buildContext(
+                textBeforeCursor = input,
+                currentWord = input,
+                languageMode = LanguageMode.ENGLISH,
+            )
+            val suggestions = engine.getLocalSuggestions(ctx, defaultPrefs, safePolicy)
+            assertEquals("Expected English top suggestion for '$input'", expectedFirst, suggestions.first().text)
+        }
+    }
+
+    @Test
+    fun sinhalaPhoneticSuggestionsSkipEnglishAutocorrectAndIgnoreAiOrNoSuggestionsFlagsOnNonSensitiveFields() {
+        val aiDisabledPrefs = defaultPrefs.copy(aiSuggestionsEnabled = false)
+        val nonSensitiveNoSugPolicy = AIPrivacyPolicy(
+            aiSuggestionsEnabled = false,
+            noSuggestions = true,
+        )
+
+        mapOf(
+            "wad" to "වැඩ",
+            "har" to "හරි",
+            "koh" to "කොහොමද",
+            "krm" to "කරමුද",
+        ).forEach { (typed, expectedSinhala) ->
+            val ctx = engine.buildContext(
+                textBeforeCursor = typed,
+                currentWord = typed,
+                languageMode = LanguageMode.SINHALA_PHONETIC,
+            )
+            val suggestions = engine.getLocalSuggestions(ctx, aiDisabledPrefs, nonSensitiveNoSugPolicy)
+            assertTrue(
+                "Expected Sinhala phonetic candidate '$expectedSinhala' for '$typed', got ${suggestions.map { it.text }}",
+                suggestions.any { it.text == expectedSinhala },
+            )
+            assertTrue(
+                "Did not expect English autocorrection for Singlish input '$typed': $suggestions",
+                suggestions.none { it.suggestionType == SuggestionType.AUTOCORRECTION && it.language == "en" },
+            )
+        }
+
+        // Password / sensitive fields must remain strictly empty
+        val sensitivePolicy = AIPrivacyPolicy(isSensitiveField = true, isPasswordOrPin = true)
+        val sensitiveCtx = engine.buildContext("koh", "koh", languageMode = LanguageMode.SINHALA_PHONETIC)
+        assertTrue(engine.getLocalSuggestions(sensitiveCtx, defaultPrefs, sensitivePolicy).isEmpty())
+    }
 }

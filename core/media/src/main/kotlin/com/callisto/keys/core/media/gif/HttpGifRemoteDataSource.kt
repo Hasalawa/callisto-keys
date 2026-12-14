@@ -23,7 +23,9 @@ private const val TAG = "HttpGifDataSource"
 private const val CONNECT_TIMEOUT_MS = 8_000
 private const val READ_TIMEOUT_MS = 10_000
 private const val MAX_JSON_BYTES = 2 * 1024 * 1024 // 2 MB JSON cap
+private const val MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024 // 4 MB thumbnail cap
 private const val MAX_MEDIA_BYTES = 8 * 1024 * 1024 // 8 MB GIF download cap
+private const val USER_AGENT = "CallistoKeys-Android/1.0"
 
 /**
  * Bounded, HTTPS-only remote transport for GIF JSON queries, lazy thumbnails, and GIF file downloads.
@@ -46,6 +48,7 @@ class HttpGifRemoteDataSource @Inject constructor(
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", USER_AGENT)
             }
             val code = connection.responseCode
             if (code !in 200..299) {
@@ -80,9 +83,10 @@ class HttpGifRemoteDataSource @Inject constructor(
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
             }
             if (connection.responseCode !in 200..299) return@withContext null
-            val bytes = connection.inputStream.use { it.readBytesBounded(MAX_JSON_BYTES) }
+            val bytes = connection.inputStream.use { it.readBytesBounded(MAX_THUMBNAIL_BYTES) }
                 ?: return@withContext null
             val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
@@ -117,6 +121,7 @@ class HttpGifRemoteDataSource @Inject constructor(
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
             }
             val code = connection.responseCode
             if (code !in 200..299) {

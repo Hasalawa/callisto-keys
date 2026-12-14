@@ -3,7 +3,10 @@ package com.callisto.keys.keyboard.presentation
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -30,6 +33,7 @@ import com.callisto.keys.core.media.model.MediaPanelTab
 import com.callisto.keys.core.media.model.Sticker
 import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.domain.model.EmojiSkinTonePreference
+import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -75,6 +79,7 @@ class KeyboardMediaPanelView(
     var onDismissFallbackClick: (() -> Unit)? = null
 
     var onLoadGifThumbnail: (suspend (String) -> Bitmap?)? = null
+    var onLoadGifPreviewFile: (suspend (GifItem) -> File?)? = null
     var onLoadStickerThumbnail: (suspend (Sticker) -> Bitmap?)? = null
 
     private val density = resources.displayMetrics.density
@@ -727,6 +732,13 @@ class KeyboardMediaPanelView(
         val image = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
+        val badge = TextView(context).apply {
+            text = "GIF"
+            textSize = 9f
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            setTextColor(vt.accentArgb)
+            setBackgroundColor(Color.argb(165, 0, 0, 0))
+        }
         val label = TextView(context).apply {
             text = gif.title
             textSize = 10.5f
@@ -737,6 +749,7 @@ class KeyboardMediaPanelView(
             setBackgroundColor(Color.argb(145, 0, 0, 0))
         }
         frame.addView(image, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        frame.addView(badge, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
         frame.addView(label, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
 
         val loader = onLoadGifThumbnail
@@ -758,10 +771,24 @@ class KeyboardMediaPanelView(
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = createCardDrawable(vt, highlighted = true)
         }
+        val previewFileLoader = onLoadGifPreviewFile
         val loader = onLoadGifThumbnail
-        if (loader != null) {
+        if (previewFileLoader != null || loader != null) {
             val job = coroutineScope.launch {
-                val bmp = loader(gif.previewUrl)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && previewFileLoader != null) {
+                    val file = previewFileLoader(gif)
+                    if (file != null && file.exists()) {
+                        val drawable = runCatching {
+                            ImageDecoder.decodeDrawable(ImageDecoder.createSource(file))
+                        }.getOrNull()
+                        if (drawable != null) {
+                            img.setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.start()
+                            return@launch
+                        }
+                    }
+                }
+                val bmp = loader?.invoke(gif.previewUrl)
                 if (bmp != null && !bmp.isRecycled) img.setImageBitmap(bmp)
             }
             activeImageJobs.add(job)

@@ -5,9 +5,13 @@ import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.common.MediaError
 import com.callisto.keys.core.media.common.MediaLoadingState
 import com.callisto.keys.core.media.common.MediaResult
+import com.callisto.keys.core.media.gif.BuiltInGifCatalog
+import com.callisto.keys.core.media.gif.ConfigurableGifProvider
+import com.callisto.keys.core.media.gif.Gif89aEncoder
 import com.callisto.keys.core.media.gif.GifProvider
 import com.callisto.keys.core.media.gif.GifProviderConfig
 import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.gif.OriginalGifRenderer
 import com.callisto.keys.core.media.manager.CallistoMediaManager
 import com.callisto.keys.core.media.manager.MediaClock
 import com.callisto.keys.core.media.model.GifItem
@@ -22,7 +26,9 @@ import com.callisto.keys.core.testing.MainDispatcherRule
 import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.KeyboardPreferences
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,12 +131,14 @@ class GifRepositoryAndOrchestrationTest {
     private fun buildManager(
         provider: GifProvider,
         remote: HttpGifRemoteDataSource = mockk(relaxed = true),
+        originalGifRenderer: OriginalGifRenderer = mockk(relaxed = true),
     ): CallistoMediaManager = CallistoMediaManager(
         emojiRepository = InMemoryEmojiRepository(),
         gifRepository = InMemoryGifRepository(),
         stickerRepository = InMemoryStickerRepository(),
         gifProvider = provider,
         gifRemoteDataSource = remote,
+        originalGifRenderer = originalGifRenderer,
         stickerRenderer = mockk<OriginalStickerRenderer>(relaxed = true),
         cacheManager = mockk<MediaCacheManager>(relaxed = true),
         clock = MediaClock { 10_000L },
@@ -225,6 +233,85 @@ class GifRepositoryAndOrchestrationTest {
             assertEquals(100L, insert.inputSessionToken)
             assertEquals("image/gif", insert.mimeType)
             assertEquals(tempFile.absolutePath, insert.filePath)
+        } finally {
+            job.cancel()
+            manager.release()
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun configurable_gif_provider_uses_builtin_animated_catalog_by_default_and_guards_disabled_and_proxy() = runTest {
+        val provider = ConfigurableGifProvider(remoteDataSource = mockk(relaxed = true))
+        val defaultTenor = GifProviderConfig(option = GifProviderOption.TENOR, apiKey = "", proxyBaseUrl = "")
+        val defaultGiphy = GifProviderConfig(option = GifProviderOption.GIPHY, apiKey = "", proxyBaseUrl = "")
+
+        assertTrue(provider.isConfigured(defaultTenor))
+        assertTrue(provider.isConfigured(defaultGiphy))
+
+        val trendingRes = provider.trending(cursor = null, limit = 12, config = defaultTenor) as MediaResult.Success
+        assertEquals(12, trendingRes.data.items.size)
+        assertTrue(trendingRes.data.hasMore)
+        assertTrue(trendingRes.data.items.all { BuiltInGifCatalog.isBuiltInUri(it.mediaUrl) })
+
+        val loveRes = provider.search("love", cursor = null, limit = 10, config = defaultTenor) as MediaResult.Success
+        assertTrue(loveRes.data.items.isNotEmpty())
+        val singlishRes = provider.search("kohomada", cursor = null, limit = 10, config = defaultGiphy) as MediaResult.Success
+        assertTrue(singlishRes.data.items.any { it.id == "gif_kohomada" })
+        assertTrue(provider.suggestions("hap", defaultTenor).isNotEmpty())
+
+        val disabled = GifProviderConfig(option = GifProviderOption.DISABLED)
+        assertTrue(provider.trending(null, 8, disabled) is MediaResult.Failure)
+
+        val unconfiguredProxy = GifProviderConfig(option = GifProviderOption.CUSTOM_PROXY, proxyBaseUrl = "")
+        val proxyRes = provider.trending(null, 8, unconfiguredProxy)
+        assertTrue(proxyRes is MediaResult.Failure)
+        assertTrue((proxyRes as MediaResult.Failure).error is MediaError.ProviderNotConfigured)
+    }
+
+    @Test
+    fun gif89a_encoder_produces_valid_looping_multiframe_gif_stream() {
+        val w = 24
+        val h = 18
+        val frame1 = IntArray(w * h) { idx -> if (idx % 2 == 0) 0xFF1E88E5.toInt() else 0xFF141824.toInt() }
+        val frame2 = IntArray(w * h) { idx -> if (idx < (w * h) / 2) 0xFFFF5C8A.toInt() else 0xFFEFEFEF.toInt() }
+        val out = ByteArrayOutputStream()
+
+        Gif89aEncoder.encode(width = w, height = h, frames = listOf(frame1, frame2), delayMs = 120, output = out)
+        val bytes = out.toByteArray()
+
+        assertEquals("GIF89a", String(bytes, 0, 6, Charsets.US_ASCII))
+        assertTrue(String(bytes, Charsets.US_ASCII).contains("NETSCAPE2.0"))
+        // Two Graphic Control Extensions + two Image Descriptors + GIF trailer 0x3B
+        val descriptorCount = bytes.count { it == 0x2C.toByte() }
+        assertTrue("Expected at least 2 image descriptors", descriptorCount >= 2)
+        assertEquals(0x3B.toByte(), bytes.last())
+    }
+
+    @Test
+    fun builtin_gif_insert_generates_file_via_original_renderer_and_emits_insert_event() = runTest(mainRule.testDispatcher) {
+        val provider = ConfigurableGifProvider(remoteDataSource = mockk(relaxed = true))
+        val remote = mockk<HttpGifRemoteDataSource>(relaxed = true)
+        val renderer = mockk<OriginalGifRenderer>()
+        val tempFile = File.createTempFile("builtin_gif_", ".gif").apply { writeBytes(byteArrayOf(71, 73, 70, 56, 57, 97)) }
+        coEvery { renderer.ensureGifFile("gif_ayubowan") } returns tempFile
+
+        val manager = buildManager(provider, remote, renderer)
+        val events = mutableListOf<MediaInsertEvent>()
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            manager.insertEvents.collect { events += it }
+        }
+        try {
+            val builtInItem = BuiltInGifCatalog.trending(null, 1).items.first { it.id == "gif_ayubowan" }
+            manager.onInputSessionUpdated(inputSessionToken = 42L, isSensitiveField = false)
+            manager.insertGif(builtInItem)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { renderer.ensureGifFile("gif_ayubowan") }
+            val insert = events.filterIsInstance<MediaInsertEvent.InsertRichContent>().single()
+            assertEquals("image/gif", insert.mimeType)
+            assertEquals(tempFile.absolutePath, insert.filePath)
+            assertEquals(42L, insert.inputSessionToken)
         } finally {
             job.cancel()
             manager.release()

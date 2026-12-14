@@ -193,6 +193,7 @@ fun SettingsScreen(
         onClearRecentEmojis = viewModel::onClearRecentEmojis,
         onMediaGifSearchToggled = viewModel::onMediaGifSearchToggled,
         onMediaGifProviderSelected = viewModel::onMediaGifProviderSelected,
+        onMediaGifApiKeySaved = viewModel::onMediaGifApiKeySaved,
         onMediaGifProxyBaseUrlSaved = viewModel::onMediaGifProxyBaseUrlSaved,
         onClearGifCache = viewModel::onClearGifCache,
         onToggleStickerPackEnabled = viewModel::onToggleStickerPackEnabled,
@@ -276,6 +277,7 @@ internal fun SettingsContent(
     onClearRecentEmojis: () -> Unit,
     onMediaGifSearchToggled: (Boolean) -> Unit,
     onMediaGifProviderSelected: (GifProviderOption) -> Unit,
+    onMediaGifApiKeySaved: (String) -> Unit,
     onMediaGifProxyBaseUrlSaved: (String) -> Unit,
     onClearGifCache: () -> Unit,
     onToggleStickerPackEnabled: (String, Boolean) -> Unit,
@@ -952,6 +954,9 @@ internal fun SettingsContent(
             var proxyUrlDraft by remember(uiState.preferences.mediaGifProxyBaseUrl) {
                 mutableStateOf(uiState.preferences.mediaGifProxyBaseUrl)
             }
+            var gifApiKeyDraft by remember(uiState.preferences.mediaGifApiKey) {
+                mutableStateOf(uiState.preferences.mediaGifApiKey)
+            }
             CallistoSurfaceCard {
                 CallistoSectionHeader(
                     title = "EMOJI, GIF & STICKERS",
@@ -1041,6 +1046,31 @@ internal fun SettingsContent(
                     }
                 }
 
+                if (uiState.preferences.mediaGifProvider == GifProviderOption.TENOR ||
+                    uiState.preferences.mediaGifProvider == GifProviderOption.GIPHY
+                ) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = gifApiKeyDraft,
+                        onValueChange = { gifApiKeyDraft = it },
+                        label = { Text("${uiState.preferences.mediaGifProvider.displayName} API Key (Optional)") },
+                        placeholder = { Text("Paste optional Tenor/GIPHY API key") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.accent,
+                            unfocusedBorderColor = palette.borderSubtle,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CallistoButton(
+                        text = "Save API Key",
+                        onClick = { onMediaGifApiKeySaved(gifApiKeyDraft) },
+                    )
+                }
+
                 if (uiState.preferences.mediaGifProvider == GifProviderOption.CUSTOM_PROXY) {
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
@@ -1072,7 +1102,7 @@ internal fun SettingsContent(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Callisto Keys stores zero GIF API keys inside the APK. Tenor/GIPHY providers stay safely inactive unless backed by a secure developer proxy or key configuration, while Emoji & Stickers work 100% offline.",
+                    text = "Callisto Keys bundles zero hardcoded API keys. Built-in animated reaction GIFs load offline out of the box, and entering an optional Tenor/GIPHY key or HTTPS proxy unlocks live online GIF search.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                 )

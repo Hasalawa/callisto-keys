@@ -65,6 +65,7 @@ import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
 import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
 import com.callisto.keys.domain.usecase.SetMediaDisabledStickerPackIdsUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifApiKeyUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifProviderUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifProxyBaseUrlUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifSearchEnabledUseCase
@@ -199,6 +200,7 @@ class SettingsViewModel @Inject constructor(
     private val setDefaultEmojiSkinTone: SetDefaultEmojiSkinToneUseCase,
     private val setMediaGifSearchEnabled: SetMediaGifSearchEnabledUseCase,
     private val setMediaGifProvider: SetMediaGifProviderUseCase,
+    private val setMediaGifApiKey: SetMediaGifApiKeyUseCase,
     private val setMediaGifProxyBaseUrl: SetMediaGifProxyBaseUrlUseCase,
     private val setMediaShowRecentEmojis: SetMediaShowRecentEmojisUseCase,
     private val setMediaDisabledStickerPackIds: SetMediaDisabledStickerPackIdsUseCase,
@@ -543,6 +545,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onMediaGifProviderSelected(provider: GifProviderOption) = runMutation {
         setMediaGifProvider(provider)
+    }
+
+    fun onMediaGifApiKeySaved(apiKey: String) = runMutation {
+        setMediaGifApiKey(apiKey.trim())
     }
 
     fun onMediaGifProxyBaseUrlSaved(url: String) = runMutation {

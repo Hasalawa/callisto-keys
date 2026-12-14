@@ -6,6 +6,7 @@ import com.callisto.keys.core.media.common.MediaResult
 import com.callisto.keys.core.media.gif.GifProvider
 import com.callisto.keys.core.media.gif.GifProviderConfig
 import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.gif.OriginalGifRenderer
 import com.callisto.keys.core.media.manager.CallistoMediaManager
 import com.callisto.keys.core.media.manager.MediaClock
 import com.callisto.keys.core.media.model.EmojiCategory
@@ -55,6 +56,7 @@ class EmojiPersistenceManagerTest {
             stickerRepository = InMemoryStickerRepository(),
             gifProvider = fakeProvider,
             gifRemoteDataSource = mockk<HttpGifRemoteDataSource>(relaxed = true),
+            originalGifRenderer = mockk<OriginalGifRenderer>(relaxed = true),
             stickerRenderer = mockk<OriginalStickerRenderer>(relaxed = true),
             cacheManager = mockk<MediaCacheManager>(relaxed = true),
             clock = MediaClock { clockNow() },

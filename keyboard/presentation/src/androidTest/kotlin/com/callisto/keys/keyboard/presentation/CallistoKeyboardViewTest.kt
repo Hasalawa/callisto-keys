@@ -1,6 +1,10 @@
 package com.callisto.keys.keyboard.presentation
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -20,9 +24,14 @@ import com.callisto.keys.core.clipboard.model.ClipboardState
 import com.callisto.keys.core.clipboard.model.ClipboardTab
 import com.callisto.keys.core.clipboard.model.SnippetCategory
 import com.callisto.keys.core.clipboard.model.TextSnippet
+import com.callisto.keys.core.common.DefaultDispatcherProvider
+import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.common.SystemTimeProvider
+import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.common.MediaLoadingState
 import com.callisto.keys.core.media.emoji.UnicodeEmojiCatalog
+import com.callisto.keys.core.media.gif.BuiltInGifCatalog
+import com.callisto.keys.core.media.gif.OriginalGifRenderer
 import com.callisto.keys.core.media.model.EmojiCategory
 import com.callisto.keys.core.media.model.GifItem
 import com.callisto.keys.core.media.model.MediaPanelState
@@ -121,6 +130,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         lateinit var keyboardView: CallistoKeyboardView
         lateinit var processor: KeyEventProcessor
@@ -301,6 +321,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -411,6 +442,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -659,6 +701,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -796,6 +849,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -884,6 +948,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -986,6 +1061,17 @@ class CallistoKeyboardViewTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bridge = RecordingBridge()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val cacheMgr = MediaCacheManager(context, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val gifRenderer = OriginalGifRenderer(cacheMgr, DefaultDispatcherProvider(), NoOpCallistoLogger)
+        val generatedGif = kotlinx.coroutines.runBlocking { gifRenderer.ensureGifFile("gif_ayubowan") }
+        assertTrue("Expected built-in GIF file to be generated", generatedGif != null && generatedGif.exists() && generatedGif.length() > 100L)
+        val decodedBmp = BitmapFactory.decodeFile(generatedGif!!.absolutePath)
+        assertTrue("Expected BitmapFactory to decode GIF89a at 160x120", decodedBmp != null && decodedBmp.width == 160 && decodedBmp.height == 120)
+        decodedBmp?.recycle()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(generatedGif))
+            assertTrue("Expected AnimatedImageDrawable on Android P+", drawable is AnimatedImageDrawable)
+        }
 
         try {
             instrumentation.runOnMainSync {
@@ -1004,6 +1090,12 @@ class CallistoKeyboardViewTest {
                     onMediaEmojiClick = { clickedEmoji = it.unicode }
                     onMediaStickerInsertClick = { insertedSticker = it }
                     onMediaStickerSelectForPreview = { previewedSticker = it }
+                    onMediaLoadGifThumbnail = { url ->
+                        BuiltInGifCatalog.extractId(url)?.let { gifRenderer.loadPreviewBitmap(it) }
+                    }
+                    onMediaLoadGifPreviewFile = { gif ->
+                        BuiltInGifCatalog.extractId(gif.mediaUrl)?.let { gifRenderer.ensureGifFile(it) }
+                    }
                     renderState(processor.state.value)
                 }
 
@@ -1038,20 +1130,31 @@ class CallistoKeyboardViewTest {
                 assertEquals(sampleEmojis.first().unicode, clickedEmoji)
 
                 // Switch to GIF tab & Stickers tab + apply Minimal Light theme without height jump
+                val builtInGifPage = BuiltInGifCatalog.trending(cursor = null, limit = 4)
                 val openGifState = openEmojiState.copy(
                     activeTab = MediaPanelTab.GIF,
                     gifLoadingState = MediaLoadingState.Loaded,
-                    gifResults = listOf(
-                        GifItem(
-                            id = "g1",
-                            providerId = "test",
-                            title = "Happy Dance",
-                            previewUrl = "https://cdn.example.com/1.gif",
-                            mediaUrl = "https://cdn.example.com/full.gif",
-                        ),
-                    ),
+                    gifResults = builtInGifPage.items,
                 )
                 keyboardView.renderMediaState(openGifState, sensitive = false)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+
+                val firstGif = builtInGifPage.items.first()
+                val gifCard = findViewByContentDescription(keyboardView.mediaPanelView, firstGif.contentDescription)
+                assertTrue("Expected built-in GIF card to be rendered", gifCard != null && gifCard.visibility == View.VISIBLE)
+
+                keyboardView.renderMediaState(openGifState.copy(previewGif = firstGif), sensitive = false)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                assertEquals(baselineBodyHeight, keyboardView.keyboardBodyView.height)
+                val sendGifBtn = findViewByContentDescription(keyboardView.mediaPanelView, "Insert ${firstGif.title}")
+                assertTrue(
+                    "Expected Send GIF preview button inside fixed panel bounds",
+                    sendGifBtn != null && sendGifBtn.visibility == View.VISIBLE && sendGifBtn.height > 0,
+                )
+
                 keyboardView.applyKeyboardTheme(BuiltInThemes.MinimalLight)
 
                 val firstSticker = BuiltInStickerCatalog.builtInPacks.first().stickers.first()

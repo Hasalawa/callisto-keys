@@ -23,10 +23,20 @@ class ConfigurableGifProvider @Inject constructor(
     override val providerName: String = "GIF Provider"
     override val attributionLabel: String = "Powered by configured GIF provider"
 
-    override fun isConfigured(config: GifProviderConfig): Boolean {
-        if (config.option == GifProviderOption.DISABLED) return false
-        return GifUrlValidator.isSafeHttpsUrl(config.proxyBaseUrl) || config.apiKey.isNotBlank()
+    override fun isConfigured(config: GifProviderConfig): Boolean = when (config.option) {
+        GifProviderOption.DISABLED -> false
+        GifProviderOption.TENOR,
+        GifProviderOption.GIPHY,
+        -> true
+        GifProviderOption.CUSTOM_PROXY -> GifUrlValidator.isSafeHttpsUrl(config.proxyBaseUrl)
     }
+
+    private fun hasRemoteConfig(config: GifProviderConfig): Boolean =
+        GifUrlValidator.isSafeHttpsUrl(config.proxyBaseUrl) || config.apiKey.isNotBlank()
+
+    private fun usesBuiltInFallback(config: GifProviderConfig): Boolean =
+        (config.option == GifProviderOption.TENOR || config.option == GifProviderOption.GIPHY) &&
+            !hasRemoteConfig(config)
 
     override suspend fun search(
         query: String,
@@ -36,6 +46,9 @@ class ConfigurableGifProvider @Inject constructor(
     ): MediaResult<GifPage> {
         if (!isConfigured(config)) {
             return MediaResult.Failure(MediaError.ProviderNotConfigured(config.option.displayName))
+        }
+        if (usesBuiltInFallback(config)) {
+            return MediaResult.Success(BuiltInGifCatalog.search(query, cursor, limit))
         }
         val cleanQuery = query.trim()
         if (cleanQuery.isEmpty()) return trending(cursor, limit, config)
@@ -62,6 +75,9 @@ class ConfigurableGifProvider @Inject constructor(
         if (!isConfigured(config)) {
             return MediaResult.Failure(MediaError.ProviderNotConfigured(config.option.displayName))
         }
+        if (usesBuiltInFallback(config)) {
+            return MediaResult.Success(BuiltInGifCatalog.trending(cursor, limit))
+        }
         val url = buildUrl(
             config = config,
             endpoint = "trending",
@@ -78,6 +94,7 @@ class ConfigurableGifProvider @Inject constructor(
 
     override suspend fun suggestions(query: String, config: GifProviderConfig): List<String> {
         if (!isConfigured(config)) return emptyList()
+        if (usesBuiltInFallback(config)) return BuiltInGifCatalog.suggestions(query)
         val clean = query.trim()
         if (clean.length < 2) return emptyList()
         val url = if (GifUrlValidator.isSafeHttpsUrl(config.proxyBaseUrl)) {
@@ -126,7 +143,7 @@ class ConfigurableGifProvider @Inject constructor(
                 val path = if (endpoint == "search") "search" else "featured"
                 val pos = if (!cursor.isNullOrBlank()) "&pos=${encode(cursor)}" else ""
                 val q = if (!query.isNullOrBlank()) "&q=${encode(query)}" else ""
-                "https://tenor.googleapis.com/v2/$path?key=${encode(key)}$q$pos&limit=$safeLimit&media_filter=gif,tinygif"
+                "https://tenor.googleapis.com/v2/$path?key=${encode(key)}&client_key=callisto_keys$q$pos&limit=$safeLimit&media_filter=gif,tinygif"
             }
             GifProviderOption.GIPHY -> {
                 val path = if (endpoint == "search") "search" else "trending"

@@ -265,6 +265,9 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit> =
         runSafe("media_gif_provider") { dataSource.setMediaGifProvider(provider) }
 
+    override suspend fun setMediaGifApiKey(apiKey: String): AppResult<Unit> =
+        runSafe("media_gif_api_key") { dataSource.setMediaGifApiKey(apiKey) }
+
     override suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit> =
         runSafe("media_gif_proxy_base_url") { dataSource.setMediaGifProxyBaseUrl(url) }
 

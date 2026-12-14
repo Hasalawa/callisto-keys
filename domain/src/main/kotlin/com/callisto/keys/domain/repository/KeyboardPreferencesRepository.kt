@@ -84,6 +84,7 @@ interface KeyboardPreferencesRepository {
     suspend fun setDefaultEmojiSkinTone(skinTone: EmojiSkinTonePreference): AppResult<Unit>
     suspend fun setMediaGifSearchEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit>
+    suspend fun setMediaGifApiKey(apiKey: String): AppResult<Unit>
     suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit>
     suspend fun setMediaShowRecentEmojis(show: Boolean): AppResult<Unit>
     suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit>

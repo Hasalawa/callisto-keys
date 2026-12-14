@@ -108,6 +108,7 @@ object CallistoPreferenceKeys {
     val DEFAULT_EMOJI_SKIN_TONE = stringPreferencesKey("default_emoji_skin_tone")
     val MEDIA_GIF_SEARCH_ENABLED = booleanPreferencesKey("media_gif_search_enabled")
     val MEDIA_GIF_PROVIDER = stringPreferencesKey("media_gif_provider")
+    val MEDIA_GIF_API_KEY = stringPreferencesKey("media_gif_api_key")
     val MEDIA_GIF_PROXY_BASE_URL = stringPreferencesKey("media_gif_proxy_base_url")
     val MEDIA_SHOW_RECENT_EMOJIS = booleanPreferencesKey("media_show_recent_emojis")
     val MEDIA_DISABLED_STICKER_PACK_IDS = stringSetPreferencesKey("media_disabled_sticker_pack_ids")
@@ -223,6 +224,7 @@ class CallistoPreferencesDataSource @Inject constructor(
                 mediaGifProvider = GifProviderOption.fromName(
                     prefs[CallistoPreferenceKeys.MEDIA_GIF_PROVIDER],
                 ),
+                mediaGifApiKey = prefs[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] ?: "",
                 mediaGifProxyBaseUrl = prefs[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] ?: "",
                 mediaShowRecentEmojis = prefs[CallistoPreferenceKeys.MEDIA_SHOW_RECENT_EMOJIS] ?: true,
                 mediaDisabledStickerPackIds =
@@ -521,6 +523,10 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setMediaGifProvider(provider: GifProviderOption) {
         dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_PROVIDER] = provider.name }
+    }
+
+    suspend fun setMediaGifApiKey(apiKey: String) {
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] = apiKey.trim() }
     }
 
     suspend fun setMediaGifProxyBaseUrl(url: String) {

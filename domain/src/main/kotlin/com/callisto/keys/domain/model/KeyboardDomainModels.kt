@@ -334,8 +334,8 @@ enum class EmojiSkinTonePreference(
  */
 enum class GifProviderOption(val displayName: String) {
     DISABLED("Off"),
-    TENOR("Tenor (Key/Proxy)"),
-    GIPHY("GIPHY (Key/Proxy)"),
+    TENOR("Tenor (Built-in / Key)"),
+    GIPHY("GIPHY (Built-in / Key)"),
     CUSTOM_PROXY("Custom HTTPS Proxy"),
     ;
 
@@ -406,6 +406,7 @@ data class KeyboardPreferences(
     val defaultEmojiSkinTone: EmojiSkinTonePreference = EmojiSkinTonePreference.DEFAULT,
     val mediaGifSearchEnabled: Boolean = true,
     val mediaGifProvider: GifProviderOption = GifProviderOption.TENOR,
+    val mediaGifApiKey: String = "",
     val mediaGifProxyBaseUrl: String = "",
     val mediaShowRecentEmojis: Boolean = true,
     val mediaDisabledStickerPackIds: Set<String> = emptySet(),

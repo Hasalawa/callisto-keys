@@ -279,6 +279,9 @@ class FakeKeyboardPreferencesRepository(
     override suspend fun setMediaGifProvider(provider: GifProviderOption): AppResult<Unit> =
         mutate { it.copy(mediaGifProvider = provider) }
 
+    override suspend fun setMediaGifApiKey(apiKey: String): AppResult<Unit> =
+        mutate { it.copy(mediaGifApiKey = apiKey.trim()) }
+
     override suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit> =
         mutate { it.copy(mediaGifProxyBaseUrl = url.trim()) }
 

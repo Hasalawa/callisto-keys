@@ -9,9 +9,11 @@ import com.callisto.keys.core.media.common.MediaLoadingState
 import com.callisto.keys.core.media.common.MediaResult
 import com.callisto.keys.core.media.emoji.EmojiSkinToneMapper
 import com.callisto.keys.core.media.emoji.UnicodeEmojiCatalog
+import com.callisto.keys.core.media.gif.BuiltInGifCatalog
 import com.callisto.keys.core.media.gif.GifProvider
 import com.callisto.keys.core.media.gif.GifProviderConfig
 import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.gif.OriginalGifRenderer
 import com.callisto.keys.core.media.insertion.RichContentSupportChecker
 import com.callisto.keys.core.media.model.EmojiCategory
 import com.callisto.keys.core.media.model.EmojiItem
@@ -30,6 +32,7 @@ import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
 import com.callisto.keys.domain.model.EmojiSkinTonePreference
 import com.callisto.keys.domain.model.GifProviderOption
 import com.callisto.keys.domain.model.KeyboardPreferences
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
@@ -54,6 +57,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun interface MediaClock {
     fun currentTimeMillis(): Long
@@ -73,6 +77,7 @@ class CallistoMediaManager @Inject constructor(
     private val stickerRepository: StickerRepository,
     private val gifProvider: GifProvider,
     private val gifRemoteDataSource: HttpGifRemoteDataSource,
+    private val originalGifRenderer: OriginalGifRenderer,
     private val stickerRenderer: OriginalStickerRenderer,
     private val cacheManager: MediaCacheManager,
     private val clock: MediaClock,
@@ -232,15 +237,38 @@ class CallistoMediaManager @Inject constructor(
     }
 
     fun onPreferencesChanged(preferences: KeyboardPreferences) {
+        val prev = preferencesFlow.value
+        val gifConfigChanged =
+            prev.mediaGifSearchEnabled != preferences.mediaGifSearchEnabled ||
+                prev.mediaGifProvider != preferences.mediaGifProvider ||
+                prev.mediaGifProxyBaseUrl != preferences.mediaGifProxyBaseUrl ||
+                prev.mediaGifApiKey != preferences.mediaGifApiKey
         preferencesFlow.value = preferences
+        if (prev.mediaGifApiKey != preferences.mediaGifApiKey) {
+            runtimeGifApiKey = preferences.mediaGifApiKey.trim()
+        }
         selectedSkinToneFlow.value = preferences.defaultEmojiSkinTone
+        val searchEnabled = preferences.mediaGifSearchEnabled &&
+            preferences.mediaGifProvider != GifProviderOption.DISABLED
         _state.update {
             it.copy(
                 skinTone = preferences.defaultEmojiSkinTone,
                 showRecentEmojis = preferences.mediaShowRecentEmojis,
-                gifSearchEnabled = preferences.mediaGifSearchEnabled &&
-                    preferences.mediaGifProvider != GifProviderOption.DISABLED,
+                gifSearchEnabled = searchEnabled,
+                gifResults = if (gifConfigChanged) emptyList() else it.gifResults,
+                gifHasMore = if (gifConfigChanged) false else it.gifHasMore,
+                gifLoadingState = if (gifConfigChanged) MediaLoadingState.Idle else it.gifLoadingState,
             )
+        }
+        if (gifConfigChanged) {
+            nextGifCursor = null
+            if (_state.value.isPanelOpen &&
+                _state.value.activeTab == MediaPanelTab.GIF &&
+                !currentSensitiveField &&
+                searchEnabled
+            ) {
+                triggerGifFetch(_state.value.gifQuery)
+            }
         }
     }
 
@@ -503,7 +531,18 @@ class CallistoMediaManager @Inject constructor(
         val sessionSnapshot = currentInputSessionToken
         scope.launch {
             _state.update { it.copy(statusMessage = "Preparing GIF...") }
-            when (val fileRes = gifRemoteDataSource.downloadGifFile(gif.mediaUrl)) {
+            val fileRes = if (BuiltInGifCatalog.isBuiltInUri(gif.mediaUrl)) {
+                val builtInFile = BuiltInGifCatalog.extractId(gif.mediaUrl)
+                    ?.let { originalGifRenderer.ensureGifFile(it) }
+                if (builtInFile != null) {
+                    MediaResult.Success(builtInFile)
+                } else {
+                    MediaResult.Failure(MediaError.StorageFailure("Unable to generate GIF file"))
+                }
+            } else {
+                gifRemoteDataSource.downloadGifFile(gif.mediaUrl)
+            }
+            when (fileRes) {
                 is MediaResult.Success -> {
                     gifRepository.recordSelection(gif, clock.currentTimeMillis())
                     _state.update { it.copy(previewGif = null, statusMessage = null) }
@@ -512,7 +551,7 @@ class CallistoMediaManager @Inject constructor(
                             filePath = fileRes.data.absolutePath,
                             mimeType = gif.mimeType,
                             description = gif.contentDescription,
-                            linkUrl = gif.linkUrl,
+                            linkUrl = gif.linkUrl.takeIf { it.isNotBlank() },
                             inputSessionToken = sessionSnapshot,
                             gifId = gif.id,
                         ),
@@ -664,7 +703,22 @@ class CallistoMediaManager @Inject constructor(
         _state.update { it.copy(fallbackPrompt = null, statusMessage = null) }
     }
 
-    suspend fun loadGifThumbnail(url: String): Bitmap? = gifRemoteDataSource.loadThumbnailBitmap(url)
+    suspend fun loadGifThumbnail(url: String): Bitmap? =
+        if (BuiltInGifCatalog.isBuiltInUri(url)) {
+            BuiltInGifCatalog.extractId(url)?.let { originalGifRenderer.loadPreviewBitmap(it) }
+        } else {
+            gifRemoteDataSource.loadThumbnailBitmap(url)
+        }
+
+    suspend fun loadGifPreviewFile(gif: GifItem): File? =
+        if (BuiltInGifCatalog.isBuiltInUri(gif.mediaUrl)) {
+            BuiltInGifCatalog.extractId(gif.mediaUrl)?.let { originalGifRenderer.ensureGifFile(it) }
+        } else {
+            withContext(dispatchers.io) {
+                cacheManager.getCachedGifFile(gif.mediaUrl)
+                    .takeIf { it.exists() && it.length() > 0L }
+            }
+        }
 
     suspend fun loadStickerThumbnail(sticker: Sticker): Bitmap? = stickerRenderer.loadPreviewBitmap(sticker)
 
@@ -689,7 +743,7 @@ class CallistoMediaManager @Inject constructor(
         val prefs = preferencesFlow.value
         val config = GifProviderConfig(
             option = prefs.mediaGifProvider,
-            apiKey = runtimeGifApiKey,
+            apiKey = prefs.mediaGifApiKey.trim().ifEmpty { runtimeGifApiKey },
             proxyBaseUrl = prefs.mediaGifProxyBaseUrl,
         )
         if (!prefs.mediaGifSearchEnabled || prefs.mediaGifProvider == GifProviderOption.DISABLED) {

@@ -22,6 +22,7 @@ import com.callisto.keys.core.media.common.MediaResult
 import com.callisto.keys.core.media.gif.GifProvider
 import com.callisto.keys.core.media.gif.GifProviderConfig
 import com.callisto.keys.core.media.gif.HttpGifRemoteDataSource
+import com.callisto.keys.core.media.gif.OriginalGifRenderer
 import com.callisto.keys.core.media.manager.CallistoMediaManager
 import com.callisto.keys.core.media.manager.MediaClock
 import com.callisto.keys.core.media.model.GifPage
@@ -92,6 +93,7 @@ import com.callisto.keys.domain.usecase.SetClipboardShowTimestampsUseCase
 import com.callisto.keys.domain.usecase.SetClipboardViewDensityUseCase
 import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
 import com.callisto.keys.domain.usecase.SetMediaDisabledStickerPackIdsUseCase
+import com.callisto.keys.domain.usecase.SetMediaGifApiKeyUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifProviderUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifProxyBaseUrlUseCase
 import com.callisto.keys.domain.usecase.SetMediaGifSearchEnabledUseCase
@@ -219,6 +221,7 @@ class SettingsViewModelTest {
             stickerRepository = stickerRepo,
             gifProvider = fakeGifProvider,
             gifRemoteDataSource = mockk<HttpGifRemoteDataSource>(relaxed = true),
+            originalGifRenderer = mockk<OriginalGifRenderer>(relaxed = true),
             stickerRenderer = stickerRenderer,
             cacheManager = mediaCache,
             clock = MediaClock { 1_000L },
@@ -284,6 +287,7 @@ class SettingsViewModelTest {
             setDefaultEmojiSkinTone = SetDefaultEmojiSkinToneUseCase(prefsRepo),
             setMediaGifSearchEnabled = SetMediaGifSearchEnabledUseCase(prefsRepo),
             setMediaGifProvider = SetMediaGifProviderUseCase(prefsRepo),
+            setMediaGifApiKey = SetMediaGifApiKeyUseCase(prefsRepo),
             setMediaGifProxyBaseUrl = SetMediaGifProxyBaseUrlUseCase(prefsRepo),
             setMediaShowRecentEmojis = SetMediaShowRecentEmojisUseCase(prefsRepo),
             setMediaDisabledStickerPackIds = SetMediaDisabledStickerPackIdsUseCase(prefsRepo),
@@ -349,6 +353,7 @@ class SettingsViewModelTest {
         viewModel.onMediaShowRecentEmojisToggled(false)
         viewModel.onMediaGifSearchToggled(false)
         viewModel.onMediaGifProviderSelected(GifProviderOption.CUSTOM_PROXY)
+        viewModel.onMediaGifApiKeySaved("test-api-key")
         viewModel.onMediaGifProxyBaseUrlSaved("https://proxy.example.com")
         viewModel.onToggleStickerPackEnabled("callisto_lanka", false)
         advanceUntilIdle()
@@ -384,6 +389,7 @@ class SettingsViewModelTest {
         assertFalse(prefs.mediaShowRecentEmojis)
         assertFalse(prefs.mediaGifSearchEnabled)
         assertEquals(GifProviderOption.CUSTOM_PROXY, prefs.mediaGifProvider)
+        assertEquals("test-api-key", prefs.mediaGifApiKey)
         assertEquals("https://proxy.example.com", prefs.mediaGifProxyBaseUrl)
         assertEquals(setOf("callisto_lanka"), prefs.mediaDisabledStickerPackIds)
         viewModel.onClearClipboardHistory(includePinned = true)

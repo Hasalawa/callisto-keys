@@ -694,6 +694,9 @@ class CallistoKeyboardService : InputMethodService() {
             onMediaLoadGifThumbnail = { url ->
                 mediaManager.loadGifThumbnail(url)
             }
+            onMediaLoadGifPreviewFile = { gif ->
+                mediaManager.loadGifPreviewFile(gif)
+            }
             onMediaLoadStickerThumbnail = { sticker ->
                 mediaManager.loadStickerThumbnail(sticker)
             }

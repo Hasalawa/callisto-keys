@@ -437,6 +437,13 @@ class SetMediaGifProviderUseCase @Inject constructor(
         repository.setMediaGifProvider(provider)
 }
 
+class SetMediaGifApiKeyUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(apiKey: String): AppResult<Unit> =
+        repository.setMediaGifApiKey(apiKey)
+}
+
 class SetMediaGifProxyBaseUrlUseCase @Inject constructor(
     private val repository: KeyboardPreferencesRepository,
 ) {

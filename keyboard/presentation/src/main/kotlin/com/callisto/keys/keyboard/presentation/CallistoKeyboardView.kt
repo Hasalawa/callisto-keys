@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import java.io.File
 
 /**
  * Root View container for Callisto Keys IME input view.
@@ -303,6 +304,10 @@ class CallistoKeyboardView @JvmOverloads constructor(
     var onMediaLoadGifThumbnail: (suspend (String) -> Bitmap?)?
         get() = mediaPanelView.onLoadGifThumbnail
         set(value) { mediaPanelView.onLoadGifThumbnail = value }
+
+    var onMediaLoadGifPreviewFile: (suspend (GifItem) -> File?)?
+        get() = mediaPanelView.onLoadGifPreviewFile
+        set(value) { mediaPanelView.onLoadGifPreviewFile = value }
 
     var onMediaLoadStickerThumbnail: (suspend (Sticker) -> Bitmap?)?
         get() = mediaPanelView.onLoadStickerThumbnail

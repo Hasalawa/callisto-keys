@@ -42,6 +42,10 @@ import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
 import com.callisto.keys.keyboard.theme.repository.ThemeRepository
+import com.callisto.keys.keyboard.swipe.data.repository.SwipeDictionaryRepositoryImpl
+import com.callisto.keys.keyboard.swipe.domain.decoder.DefaultSwipeDecoder
+import com.callisto.keys.keyboard.swipe.domain.decoder.SwipeDecoder
+import com.callisto.keys.keyboard.swipe.domain.repository.SwipeDictionaryRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -143,6 +147,18 @@ abstract class DataModule {
     abstract fun bindStickerRepository(
         impl: RoomStickerRepository,
     ): StickerRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSwipeDictionaryRepository(
+        impl: SwipeDictionaryRepositoryImpl,
+    ): SwipeDictionaryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSwipeDecoder(
+        impl: DefaultSwipeDecoder,
+    ): SwipeDecoder
 
     companion object {
         @Provides

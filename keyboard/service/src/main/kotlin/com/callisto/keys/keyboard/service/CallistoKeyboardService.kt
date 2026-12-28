@@ -16,6 +16,7 @@ import android.view.inputmethod.EditorInfo
 import java.io.File
 import com.callisto.keys.core.ai.engine.SuggestionEngine
 import com.callisto.keys.core.ai.engine.SuggestionTrigger
+import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
 import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
 import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
@@ -54,6 +55,8 @@ import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
 import com.callisto.keys.keyboard.engine.state.KeyboardLanguageServices
 import com.callisto.keys.keyboard.presentation.CallistoKeyboardView
+import com.callisto.keys.keyboard.swipe.domain.repository.SwipeDictionaryRepository
+import com.callisto.keys.keyboard.swipe.domain.usecase.DecodeSwipeGestureUseCase
 import com.callisto.keys.keyboard.theme.model.BuiltInThemes
 import com.callisto.keys.keyboard.theme.model.KeyboardTheme
 import com.callisto.keys.keyboard.theme.repository.ThemeRepository
@@ -134,7 +137,14 @@ class CallistoKeyboardService : InputMethodService() {
     @Inject
     lateinit var updateDefaultEmojiSkinTone: SetDefaultEmojiSkinToneUseCase
 
+    @Inject
+    lateinit var decodeSwipeGestureUseCase: DecodeSwipeGestureUseCase
+
+    @Inject
+    lateinit var swipeDictionaryRepository: SwipeDictionaryRepository
+
     private lateinit var serviceScope: CoroutineScope
+    private lateinit var swipeCandidateController: SwipeCandidateController
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
     private lateinit var eventProcessor: KeyEventProcessor
     private val hardwareKeyHandler = HardwareKeyHandler()
@@ -158,9 +168,15 @@ class CallistoKeyboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatcherProvider.main)
+        swipeCandidateController = SwipeCandidateController(
+            scope = serviceScope,
+            dispatcherProvider = dispatcherProvider,
+            decodeSwipeGestureUseCase = decodeSwipeGestureUseCase,
+        )
         serviceScope.launch(dispatcherProvider.io) {
             dictionaryRepository.ensureSeeded()
             personalDictionaryRepository.warmSnapshot()
+            swipeDictionaryRepository.ensureIndexed()
         }
 
         inputConnectionBridge = AndroidInputConnectionBridge(
@@ -396,6 +412,15 @@ class CallistoKeyboardService : InputMethodService() {
                         voiceTypingEnabled = prefs.voiceTypingEnabled,
                         voiceLanguagePreference = prefs.voiceLanguagePreference,
                         clipboardHistoryEnabled = prefs.clipboardHistoryEnabled,
+                        swipeTypingEnabled = prefs.swipeTypingEnabled,
+                        swipeTrailEnabled = prefs.swipeTrailEnabled,
+                        swipeSensitivity = prefs.swipeSensitivity,
+                        swipeMinDistanceDp = prefs.swipeMinDistanceDp,
+                        swipeSmoothingLevel = prefs.swipeSmoothingLevel,
+                        swipeCandidateCount = prefs.swipeCandidateCount,
+                        swipeAutoInsertEnabled = prefs.swipeAutoInsertEnabled,
+                        swipeEnglishEnabled = prefs.swipeEnglishEnabled,
+                        swipeSinhalaExperimentalEnabled = prefs.swipeSinhalaExperimentalEnabled,
                     )
                     clipboardManager.onPreferencesChanged(prefs)
                     mediaManager.onPreferencesChanged(prefs)
@@ -472,6 +497,14 @@ class CallistoKeyboardService : InputMethodService() {
             fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
+                if (event is KeyboardEvent.SuggestionSelected &&
+                    event.suggestion.suggestionType == SuggestionType.SWIPE_CANDIDATE
+                ) {
+                    swipeDictionaryRepository.recordAcceptedWord(
+                        word = event.suggestion.text,
+                        languageTag = event.suggestion.language,
+                    )
+                }
                 if (!handleClipboardSearchEvent(event) && !handleMediaSearchEvent(event)) {
                     eventProcessor.process(event)
                 }
@@ -507,6 +540,7 @@ class CallistoKeyboardService : InputMethodService() {
             }
             applyKeyboardTheme(latestTheme, latestPreferences)
             onVoiceMicClick = {
+                swipeCandidateController.cancelPending()
                 handleVoiceMicAction()
             }
             onVoiceStopClick = {
@@ -541,6 +575,7 @@ class CallistoKeyboardService : InputMethodService() {
                 handleVoicePermissionOrRetry()
             }
             onClipboardToggleClick = {
+                swipeCandidateController.cancelPending()
                 mediaManager.closePanel()
                 clipboardManager.togglePanel()
             }
@@ -601,6 +636,7 @@ class CallistoKeyboardService : InputMethodService() {
                 clipboardManager.undoDelete()
             }
             onMediaToggleClick = {
+                swipeCandidateController.cancelPending()
                 clipboardManager.closePanel()
                 mediaManager.togglePanel()
             }
@@ -700,6 +736,39 @@ class CallistoKeyboardService : InputMethodService() {
             onMediaLoadStickerThumbnail = { sticker ->
                 mediaManager.loadStickerThumbnail(sticker)
             }
+            onSwipeCompleted = { path, geometry ->
+                val curState = eventProcessor.state.value
+                val voiceState = voiceInputManager.snapshot.value.state
+                val overlayActive = mediaManager.state.value.isPanelOpen ||
+                    clipboardManager.state.value.isPanelOpen ||
+                    (voiceState != VoiceInputState.IDLE && voiceState != VoiceInputState.STOPPED)
+                if (!overlayActive && !curState.editorConfiguration.isSensitive) {
+                    swipeCandidateController.onSwipeCompleted(
+                        path = path,
+                        geometry = geometry,
+                        state = curState,
+                        preferences = latestPreferences,
+                        inputSessionToken = currentInputSessionToken,
+                        currentSessionTokenProvider = { currentInputSessionToken },
+                        textBeforeCursorProvider = {
+                            inputConnectionBridge.getTextBeforeCursor(64)?.toString().orEmpty()
+                        },
+                        onResultEvent = { swipeEvent ->
+                            eventProcessor.process(swipeEvent)
+                            if (swipeEvent is KeyboardEvent.SwipeWordCommitted) {
+                                val normalizedTag = if (swipeEvent.languageMode == LanguageMode.ENGLISH) "en" else "si"
+                                swipeDictionaryRepository.recordAcceptedWord(
+                                    word = swipeEvent.word,
+                                    languageTag = normalizedTag,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            onSwipeCancelled = {
+                swipeCandidateController.cancelPending()
+            }
             renderState(eventProcessor.state.value)
             renderVoiceState(
                 snapshot = voiceInputManager.snapshot.value,
@@ -721,6 +790,7 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        swipeCandidateController.cancelPending()
         keyboardView?.cancelActiveTouches()
         latestEditorInfo = attribute
         val editorConfig = EditorInfoMapper.map(attribute)
@@ -799,6 +869,7 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        swipeCandidateController.cancelPending()
         clipboardManager.onInputViewFinished()
         mediaManager.onInputViewFinished()
         voiceInputManager.cancel()
@@ -893,6 +964,7 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        swipeCandidateController.cancelPending()
         keyboardView?.cancelActiveTouches()
         keyboardView?.requestLayout()
     }
@@ -905,6 +977,9 @@ class CallistoKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        if (::swipeCandidateController.isInitialized) {
+            swipeCandidateController.cancelPending()
+        }
         clipboardManager.release()
         mediaManager.release()
         voiceInputManager.release()

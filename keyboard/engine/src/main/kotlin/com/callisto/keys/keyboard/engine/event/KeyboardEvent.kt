@@ -51,6 +51,19 @@ sealed interface KeyboardEvent {
     data class ApplySentenceAssist(val suggestion: AISuggestion) : KeyboardEvent
     data object DismissSentenceAssist : KeyboardEvent
 
+    data class SwipeWordCommitted(
+        val word: String,
+        val leadingSpace: Boolean,
+        val suggestions: List<AISuggestion>,
+        val languageMode: LanguageMode,
+    ) : KeyboardEvent
+
+    data class SwipeCandidatesReady(
+        val suggestions: List<AISuggestion>,
+        val leadingSpace: Boolean,
+        val languageMode: LanguageMode,
+    ) : KeyboardEvent
+
     data class SessionStarted(
         val editorConfiguration: EditorConfiguration,
         val restarting: Boolean = false,

@@ -14,6 +14,7 @@ enum class SuggestionType {
     GRAMMAR_CORRECTION,
     SENTENCE_REWRITE,
     PERSONAL_DICTIONARY,
+    SWIPE_CANDIDATE,
 }
 
 /**
@@ -28,6 +29,7 @@ enum class SuggestionSource {
     LOCAL_NGRAM_PREDICTOR,
     LOCAL_AUTOCORRECT,
     LOCAL_GRAMMAR_ENGINE,
+    SWIPE_DECODER,
     AI_REMOTE,
     AI_ON_DEVICE,
 }

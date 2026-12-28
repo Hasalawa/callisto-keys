@@ -28,6 +28,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.state.KeyboardState
+import com.callisto.keys.keyboard.swipe.domain.model.GesturePath
+import com.callisto.keys.keyboard.swipe.domain.model.KeyboardGeometry
 import com.callisto.keys.keyboard.theme.model.BackgroundPatternType
 import com.callisto.keys.keyboard.theme.model.BackgroundStyleType
 import com.callisto.keys.keyboard.theme.model.BuiltInThemes
@@ -313,6 +315,14 @@ class CallistoKeyboardView @JvmOverloads constructor(
         get() = mediaPanelView.onLoadStickerThumbnail
         set(value) { mediaPanelView.onLoadStickerThumbnail = value }
 
+    var onSwipeCompleted: ((GesturePath, KeyboardGeometry) -> Unit)?
+        get() = gridView.onSwipeCompleted
+        set(value) { gridView.onSwipeCompleted = value }
+
+    var onSwipeCancelled: (() -> Unit)?
+        get() = gridView.onSwipeCancelled
+        set(value) { gridView.onSwipeCancelled = value }
+
     private var ownedScope: CoroutineScope? = null
     private val activeScope: CoroutineScope
         get() = externalScope ?: (ownedScope ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
@@ -336,6 +346,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
         visibility = INVISIBLE
     }
     val flowerOverlayView = FallingFlowerOverlayView(context)
+    val gestureTrailOverlayView = GestureTrailOverlayView(context)
     val popupOverlayView = KeyPopupOverlayView(context)
     val gridView = KeyboardGridView(
         context = context,
@@ -366,6 +377,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
             val exactH = MeasureSpec.makeMeasureSpec(targetH, MeasureSpec.EXACTLY)
             clipboardPanelView.measure(exactW, exactH)
             mediaPanelView.measure(exactW, exactH)
+            gestureTrailOverlayView.measure(exactW, exactH)
             setMeasuredDimension(
                 resolveSize(targetW, widthMeasureSpec),
                 resolveSize(targetH, heightMeasureSpec),
@@ -375,6 +387,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
 
     private val panelHostFrame = PanelHostFrame(context).apply {
         addView(gridView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(gestureTrailOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(clipboardPanelView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(mediaPanelView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -401,6 +414,11 @@ class CallistoKeyboardView @JvmOverloads constructor(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
         addView(flowerOverlayView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        gridView.onTrailStart = { x, y -> gestureTrailOverlayView.startTrail(x, y) }
+        gridView.onTrailPoint = { x, y -> gestureTrailOverlayView.addTrailPoint(x, y) }
+        gridView.onTrailFinish = { gestureTrailOverlayView.finishTrail() }
+        gridView.onTrailClear = { gestureTrailOverlayView.clearImmediately() }
 
         gridView.onKeyVisualEffect = { cxInGrid, cyInGrid ->
             flowerOverlayView.spawnFromKey(
@@ -527,6 +545,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
         clipboardPanelView.applyTokens(tokens)
         mediaPanelView.applyTokens(tokens)
         gridView.applyTokens(tokens)
+        gestureTrailOverlayView.applyTokens(tokens)
         popupOverlayView.applyTokens(tokens)
     }
 
@@ -535,6 +554,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
         clipboardPanelView.setHapticEnabled(configuration.hapticEnabled)
         mediaPanelView.setHapticEnabled(configuration.hapticEnabled)
         gridView.updateConfiguration(configuration)
+        gestureTrailOverlayView.setTrailEnabled(configuration.swipeTypingEnabled && configuration.swipeTrailEnabled)
         updateFlowerEffectState(
             flowersEnabled = configuration.fallingFlowersEnabled,
             heartsEnabled = configuration.fallingHeartsEnabled,
@@ -563,8 +583,18 @@ class CallistoKeyboardView @JvmOverloads constructor(
         toolbarView.setHapticEnabled(state.configuration.hapticEnabled)
         clipboardPanelView.setHapticEnabled(state.configuration.hapticEnabled)
         mediaPanelView.setHapticEnabled(state.configuration.hapticEnabled)
-        gridView.setSensitiveField(state.editorConfiguration.isSensitive)
+        gridView.setSwipeContext(
+            languageMode = state.languageMode,
+            shiftState = state.shiftState,
+            sensitive = state.editorConfiguration.isSensitive,
+            blockedByOverlayOrVoice = isOverlayBlockingSwipe(state.editorConfiguration.isSensitive),
+        )
         gridView.updateConfiguration(state.configuration)
+        gestureTrailOverlayView.setTrailEnabled(
+            state.configuration.swipeTypingEnabled &&
+                state.configuration.swipeTrailEnabled &&
+                !state.editorConfiguration.isSensitive,
+        )
         updateFlowerEffectState(
             flowersEnabled = state.configuration.fallingFlowersEnabled && !state.editorConfiguration.isSensitive,
             heartsEnabled = state.configuration.fallingHeartsEnabled && !state.editorConfiguration.isSensitive,
@@ -576,11 +606,16 @@ class CallistoKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private var latestVoiceActive: Boolean = false
+
     fun renderVoiceState(
         snapshot: VoiceSessionSnapshot,
         voiceTypingEnabled: Boolean,
         sensitive: Boolean,
     ) {
+        latestVoiceActive = snapshot.state != com.callisto.keys.core.voice.state.VoiceInputState.IDLE &&
+            snapshot.state != com.callisto.keys.core.voice.state.VoiceInputState.STOPPED
+        gridView.setSwipeOverlayBlocked(isOverlayBlockingSwipe(sensitive))
         toolbarView.renderVoiceState(
             voiceTypingEnabled = voiceTypingEnabled,
             sensitive = sensitive,
@@ -614,12 +649,21 @@ class CallistoKeyboardView @JvmOverloads constructor(
         )
     }
 
+    private fun isOverlayBlockingSwipe(sensitive: Boolean): Boolean {
+        if (sensitive) return true
+        val showMediaCards = latestMediaState.isPanelOpen && !latestMediaState.isSearchActive
+        val showClipboardCards = !showMediaCards && latestClipboardState.isPanelOpen && !latestClipboardState.isSearchActive
+        return showMediaCards || showClipboardCards || latestVoiceActive
+    }
+
     private fun syncPanelVisibility(sensitive: Boolean) {
         val showMediaCards = !sensitive && latestMediaState.isPanelOpen && !latestMediaState.isSearchActive
         val showClipboardCards = !sensitive && !showMediaCards &&
             latestClipboardState.isPanelOpen && !latestClipboardState.isSearchActive
+        gridView.setSwipeOverlayBlocked(isOverlayBlockingSwipe(sensitive))
         if (showMediaCards || showClipboardCards) {
             gridView.cancelActiveTouches()
+            gestureTrailOverlayView.clearImmediately()
             popupOverlayView.hideTapPreview()
             gridView.visibility = INVISIBLE
         } else {
@@ -640,6 +684,7 @@ class CallistoKeyboardView @JvmOverloads constructor(
 
     fun cancelActiveTouches() {
         gridView.cancelActiveTouches()
+        gestureTrailOverlayView.clearImmediately()
         flowerOverlayView.clearAndStop()
         popupOverlayView.hideTapPreview()
         popupOverlayView.render(KeyboardState().interactionState)

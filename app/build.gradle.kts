@@ -68,6 +68,7 @@ dependencies {
     implementation(project(":keyboard:engine"))
     implementation(project(":keyboard:presentation"))
     implementation(project(":keyboard:service"))
+    implementation(project(":keyboard:swipe"))
     implementation(project(":keyboard:theme"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:dashboard"))

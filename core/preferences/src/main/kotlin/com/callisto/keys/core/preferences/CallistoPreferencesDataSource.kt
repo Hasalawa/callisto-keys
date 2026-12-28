@@ -30,6 +30,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import dagger.Module
@@ -112,6 +114,15 @@ object CallistoPreferenceKeys {
     val MEDIA_GIF_PROXY_BASE_URL = stringPreferencesKey("media_gif_proxy_base_url")
     val MEDIA_SHOW_RECENT_EMOJIS = booleanPreferencesKey("media_show_recent_emojis")
     val MEDIA_DISABLED_STICKER_PACK_IDS = stringSetPreferencesKey("media_disabled_sticker_pack_ids")
+    val SWIPE_TYPING_ENABLED = booleanPreferencesKey("swipe_typing_enabled")
+    val SWIPE_TRAIL_ENABLED = booleanPreferencesKey("swipe_trail_enabled")
+    val SWIPE_SENSITIVITY = stringPreferencesKey("swipe_sensitivity")
+    val SWIPE_MIN_DISTANCE_DP = intPreferencesKey("swipe_min_distance_dp")
+    val SWIPE_SMOOTHING_LEVEL = stringPreferencesKey("swipe_smoothing_level")
+    val SWIPE_CANDIDATE_COUNT = intPreferencesKey("swipe_candidate_count")
+    val SWIPE_AUTO_INSERT_ENABLED = booleanPreferencesKey("swipe_auto_insert_enabled")
+    val SWIPE_ENGLISH_ENABLED = booleanPreferencesKey("swipe_english_enabled")
+    val SWIPE_SINHALA_EXPERIMENTAL_ENABLED = booleanPreferencesKey("swipe_sinhala_experimental_enabled")
 }
 
 /**
@@ -229,6 +240,16 @@ class CallistoPreferencesDataSource @Inject constructor(
                 mediaShowRecentEmojis = prefs[CallistoPreferenceKeys.MEDIA_SHOW_RECENT_EMOJIS] ?: true,
                 mediaDisabledStickerPackIds =
                     prefs[CallistoPreferenceKeys.MEDIA_DISABLED_STICKER_PACK_IDS] ?: emptySet(),
+                swipeTypingEnabled = prefs[CallistoPreferenceKeys.SWIPE_TYPING_ENABLED] ?: true,
+                swipeTrailEnabled = prefs[CallistoPreferenceKeys.SWIPE_TRAIL_ENABLED] ?: true,
+                swipeSensitivity = SwipeSensitivity.fromName(prefs[CallistoPreferenceKeys.SWIPE_SENSITIVITY]),
+                swipeMinDistanceDp = (prefs[CallistoPreferenceKeys.SWIPE_MIN_DISTANCE_DP] ?: 36).coerceIn(20, 64),
+                swipeSmoothingLevel = SwipeSmoothingLevel.fromName(prefs[CallistoPreferenceKeys.SWIPE_SMOOTHING_LEVEL]),
+                swipeCandidateCount = (prefs[CallistoPreferenceKeys.SWIPE_CANDIDATE_COUNT] ?: 3).coerceIn(1, 5),
+                swipeAutoInsertEnabled = prefs[CallistoPreferenceKeys.SWIPE_AUTO_INSERT_ENABLED] ?: true,
+                swipeEnglishEnabled = prefs[CallistoPreferenceKeys.SWIPE_ENGLISH_ENABLED] ?: true,
+                swipeSinhalaExperimentalEnabled =
+                    prefs[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] ?: false,
             )
         }
 
@@ -402,6 +423,15 @@ class CallistoPreferencesDataSource @Inject constructor(
             prefs[CallistoPreferenceKeys.ONBOARDING_COMPLETED] = onboardingDone
             prefs[CallistoPreferenceKeys.FALLING_FLOWERS_ENABLED] = true
             prefs[CallistoPreferenceKeys.FALLING_HEARTS_ENABLED] = true
+            prefs[CallistoPreferenceKeys.SWIPE_TYPING_ENABLED] = true
+            prefs[CallistoPreferenceKeys.SWIPE_TRAIL_ENABLED] = true
+            prefs[CallistoPreferenceKeys.SWIPE_SENSITIVITY] = SwipeSensitivity.MEDIUM.name
+            prefs[CallistoPreferenceKeys.SWIPE_MIN_DISTANCE_DP] = 36
+            prefs[CallistoPreferenceKeys.SWIPE_SMOOTHING_LEVEL] = SwipeSmoothingLevel.MEDIUM.name
+            prefs[CallistoPreferenceKeys.SWIPE_CANDIDATE_COUNT] = 3
+            prefs[CallistoPreferenceKeys.SWIPE_AUTO_INSERT_ENABLED] = true
+            prefs[CallistoPreferenceKeys.SWIPE_ENGLISH_ENABLED] = true
+            prefs[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] = false
         }
     }
 
@@ -539,6 +569,42 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>) {
         dataStore.edit { it[CallistoPreferenceKeys.MEDIA_DISABLED_STICKER_PACK_IDS] = packIds }
+    }
+
+    suspend fun setSwipeTypingEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_TYPING_ENABLED] = enabled }
+    }
+
+    suspend fun setSwipeTrailEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_TRAIL_ENABLED] = enabled }
+    }
+
+    suspend fun setSwipeSensitivity(sensitivity: SwipeSensitivity) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_SENSITIVITY] = sensitivity.name }
+    }
+
+    suspend fun setSwipeMinDistanceDp(distanceDp: Int) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_MIN_DISTANCE_DP] = distanceDp.coerceIn(20, 64) }
+    }
+
+    suspend fun setSwipeSmoothingLevel(level: SwipeSmoothingLevel) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_SMOOTHING_LEVEL] = level.name }
+    }
+
+    suspend fun setSwipeCandidateCount(count: Int) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_CANDIDATE_COUNT] = count.coerceIn(1, 5) }
+    }
+
+    suspend fun setSwipeAutoInsertEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_AUTO_INSERT_ENABLED] = enabled }
+    }
+
+    suspend fun setSwipeEnglishEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_ENGLISH_ENABLED] = enabled }
+    }
+
+    suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] = enabled }
     }
 }
 

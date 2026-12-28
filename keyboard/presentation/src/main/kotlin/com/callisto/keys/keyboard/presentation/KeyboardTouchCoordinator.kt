@@ -7,6 +7,8 @@ import com.callisto.keys.keyboard.engine.event.KeyAction
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.gesture.KeyGestureHandler
 import com.callisto.keys.keyboard.engine.layout.KeyDefinition
+import com.callisto.keys.keyboard.swipe.domain.model.GesturePath
+import com.callisto.keys.keyboard.swipe.domain.model.KeyboardGeometry
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
 
@@ -24,6 +26,9 @@ class KeyboardTouchCoordinator(
     private val onFeedback: (KeyTileView, KeyAction) -> Unit,
     private val onEvent: (KeyboardEvent) -> Unit,
     private val onTapPreview: (label: String?, centerXNorm: Float, topNorm: Float) -> Unit = { _, _, _ -> },
+    private val swipeController: SwipeGestureController? = null,
+    private val onSwipeCompleted: (GesturePath, KeyboardGeometry) -> Unit = { _, _ -> },
+    private val onSwipeCancelled: () -> Unit = {},
 ) {
     private var gestureHandler = KeyGestureHandler(scope)
     private val activePointers = LinkedHashMap<Int, ActivePointer>()
@@ -80,12 +85,13 @@ class KeyboardTouchCoordinator(
 
         // Flush any earlier non-repeatable pointer so fast two-thumb typing never drops keys.
         if (activePointers.isNotEmpty()) {
+            swipeController?.cancel()
             val existingIds = activePointers.keys.toList()
             for (existingId in existingIds) {
                 val existing = activePointers[existingId] ?: continue
                 val existingKey = existing.tile.keyDefinition ?: continue
                 if (!existingKey.isRepeatable && !existing.cursorDragActive && popupPointerId != existingId) {
-                    finalizePointerCommit(existingId)
+                    finalizePointerCommit(existingId, event.eventTime)
                 }
             }
         }
@@ -97,6 +103,7 @@ class KeyboardTouchCoordinator(
         val key = tile.keyDefinition ?: return true
         when {
             key.isRepeatable -> {
+                swipeController?.cancel()
                 onFeedback(tile, key.primaryAction)
                 onEvent(KeyboardEvent.KeyPress(key.primaryAction))
                 gestureHandler.startRepeat(
@@ -112,11 +119,17 @@ class KeyboardTouchCoordinator(
             }
 
             key.supportsCursorDrag || key.longPressOptions.isNotEmpty() || key.longPressAction != null -> {
+                if (!key.supportsCursorDrag) {
+                    swipeController?.onDown(pointerId, tile, x, y, event.eventTime)
+                }
                 showTapPreviewIfEligible(tile, key)
                 scheduleLongPressForPointer(pointerId, key)
             }
 
-            else -> showTapPreviewIfEligible(tile, key)
+            else -> {
+                swipeController?.onDown(pointerId, tile, x, y, event.eventTime)
+                showTapPreviewIfEligible(tile, key)
+            }
         }
         return true
     }
@@ -180,6 +193,21 @@ class KeyboardTouchCoordinator(
             }
 
             if (pointer.longPressTriggered) {
+                swipeController?.cancel()
+                pointer.lastX = x
+                continue
+            }
+
+            val swipeOutcome = swipeController?.onMove(pointerId, x, y, event.eventTime)
+                ?: SwipeMoveOutcome.NotTracking
+            if (swipeOutcome == SwipeMoveOutcome.SwipeJustActivated ||
+                swipeOutcome == SwipeMoveOutcome.SwipeContinuing
+            ) {
+                if (swipeOutcome == SwipeMoveOutcome.SwipeJustActivated) {
+                    gestureHandler.cancelLongPress()
+                    onTapPreview(null, 0.5f, 0.5f)
+                    pointer.tile.setKeyPressedState(false)
+                }
                 pointer.lastX = x
                 continue
             }
@@ -216,17 +244,23 @@ class KeyboardTouchCoordinator(
     private fun handlePointerUp(event: MotionEvent): Boolean {
         val index = event.actionIndex
         val pointerId = event.getPointerId(index)
-        finalizePointerCommit(pointerId)
+        finalizePointerCommit(pointerId, event.eventTime, event.getX(index), event.getY(index))
         return true
     }
 
-    private fun finalizePointerCommit(pointerId: Int) {
+    private fun finalizePointerCommit(
+        pointerId: Int,
+        eventTimeMs: Long = 0L,
+        upX: Float? = null,
+        upY: Float? = null,
+    ) {
         val pointer = activePointers.remove(pointerId) ?: return
         pointer.tile.setKeyPressedState(false)
         onTapPreview(null, 0.5f, 0.5f)
 
         val key = pointer.tile.keyDefinition
         if (key?.isRepeatable == true) {
+            swipeController?.cancel()
             gestureHandler.cancelRepeat()
             onEvent(KeyboardEvent.CancelInteractions)
             return
@@ -235,6 +269,7 @@ class KeyboardTouchCoordinator(
         gestureHandler.cancelLongPress()
 
         if (popupPointerId == pointerId) {
+            swipeController?.cancel()
             popupPointerId = null
             onFeedback(pointer.tile, KeyAction.CommitPunctuation("."))
             onEvent(KeyboardEvent.PopupOptionCommit(popupSelectedIndex))
@@ -242,10 +277,30 @@ class KeyboardTouchCoordinator(
         }
 
         if (cursorControlPointerId == pointerId || pointer.cursorDragActive) {
+            swipeController?.cancel()
             cursorControlPointerId = null
             gestureHandler.resetCursorDrag()
             onEvent(KeyboardEvent.SpacebarCursorEnd)
             return
+        }
+
+        if (swipeController != null && upX != null && upY != null) {
+            when (val swipeUp = swipeController.onUp(pointerId, upX, upY, eventTimeMs)) {
+                is SwipeUpOutcome.Completed -> {
+                    onFeedback(pointer.tile, KeyAction.InsertSpace)
+                    onSwipeCompleted(swipeUp.path, swipeUp.geometry)
+                    return
+                }
+
+                SwipeUpOutcome.InvalidOrCancelled -> {
+                    onSwipeCancelled()
+                    return
+                }
+
+                SwipeUpOutcome.NotSwiping -> Unit
+            }
+        } else {
+            swipeController?.cancel()
         }
 
         if (!pointer.longPressTriggered && key != null) {
@@ -300,6 +355,8 @@ class KeyboardTouchCoordinator(
     }
 
     fun cancelAllTouches() {
+        swipeController?.cancel()
+        onSwipeCancelled()
         gestureHandler.cancelAll()
         popupPointerId = null
         cursorControlPointerId = null

@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":domain"))
     implementation(project(":keyboard:engine"))
     implementation(project(":keyboard:presentation"))
+    implementation(project(":keyboard:swipe"))
     implementation(project(":keyboard:theme"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)

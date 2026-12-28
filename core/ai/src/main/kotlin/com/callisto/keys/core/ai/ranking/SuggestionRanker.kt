@@ -80,6 +80,7 @@ class SuggestionRanker @Inject constructor() {
         return when (suggestion.source) {
             SuggestionSource.USER_INPUT -> 98
             SuggestionSource.PERSONAL_DICTIONARY -> 92
+            SuggestionSource.SWIPE_DECODER -> 90
             SuggestionSource.LOCAL_ENGLISH_DICTIONARY -> when {
                 languageMode != LanguageMode.ENGLISH -> 80
                 suggestion.suggestionType == SuggestionType.WORD_COMPLETION -> 86

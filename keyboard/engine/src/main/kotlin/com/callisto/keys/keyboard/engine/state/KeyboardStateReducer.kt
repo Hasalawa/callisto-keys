@@ -376,6 +376,30 @@ object KeyboardStateReducer {
                 ),
             )
 
+            is KeyboardEvent.SwipeWordCommitted -> reduceSwipeWordCommitted(
+                state = state,
+                event = event,
+                layoutEngine = layoutEngine,
+            )
+
+            is KeyboardEvent.SwipeCandidatesReady -> {
+                if (state.editorConfiguration.isSensitive) {
+                    ReductionResult(state)
+                } else {
+                    ReductionResult(
+                        state = clearPopup(state).copy(
+                            composingState = state.composingState.copy(
+                                smartSuggestions = event.suggestions,
+                                pendingSwipeLeadingSpace = event.leadingSpace,
+                                lastSwipeCommit = null,
+                                suggestionsDismissed = false,
+                                isAiLoading = false,
+                            ),
+                        ),
+                    )
+                }
+            }
+
             is KeyboardEvent.SessionStarted -> reduceSessionStarted(
                 state = state,
                 editorConfig = event.editorConfiguration,
@@ -829,6 +853,8 @@ object KeyboardStateReducer {
             englishBuffer = nextEnglish,
             textBeforeCursorWindow = nextWindow,
             lastAutocorrectUndo = null,
+            lastSwipeCommit = null,
+            pendingSwipeLeadingSpace = false,
             suggestionsDismissed = false,
         )
         val nextState = cleaned.copy(composingState = updatedComposing)
@@ -936,6 +962,47 @@ object KeyboardStateReducer {
         val cleaned = clearPopup(state)
         val composing = cleaned.composingState
         val isNextWord = suggestion.suggestionType == SuggestionType.NEXT_WORD
+        val isSwipeCandidate = suggestion.suggestionType == SuggestionType.SWIPE_CANDIDATE
+
+        if (isSwipeCandidate) {
+            if (cleaned.editorConfiguration.isSensitive) return ReductionResult(cleaned)
+            val previousSwipe = composing.lastSwipeCommit
+            val action: KeyAction
+            val nextWindow: String
+            val postShiftState: KeyboardState
+            if (previousSwipe != null) {
+                val replaceLen = previousSwipe.insertedWord.length
+                action = KeyAction.ReplaceBeforeCursor(replaceLen, suggestion.text)
+                nextWindow = trimTrailing(composing.textBeforeCursorWindow, replaceLen) + suggestion.text
+                postShiftState = cleaned
+            } else {
+                val prefix = if (composing.pendingSwipeLeadingSpace) " " else ""
+                val commitText = prefix + suggestion.text
+                action = KeyAction.CommitText(commitText)
+                nextWindow = appendWindow(composing.textBeforeCursorWindow, commitText)
+                postShiftState = if (cleaned.shiftState == ShiftState.ONESHOT) {
+                    withLayoutConfig(
+                        state = cleaned,
+                        nextMode = cleaned.mode,
+                        nextShift = ShiftState.OFF,
+                        nextLanguage = cleaned.languageMode,
+                        layoutEngine = KeyboardLayoutEngine,
+                    )
+                } else {
+                    cleaned
+                }
+            }
+            val nextComposing = ComposingState(
+                textBeforeCursorWindow = nextWindow,
+                suggestionsDismissed = false,
+            )
+            val nextState = postShiftState.copy(composingState = nextComposing)
+            val nextPredictions = refreshSmartSuggestions(nextState, languageServices)
+            return ReductionResult(
+                state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextPredictions)),
+                actions = listOf(action),
+            )
+        }
 
         val action: KeyAction
         val nextWindow: String
@@ -977,6 +1044,52 @@ object KeyboardStateReducer {
         return ReductionResult(
             state = nextState.copy(composingState = nextComposing.copy(smartSuggestions = nextSmart)),
             actions = listOf(action),
+        )
+    }
+
+    private fun reduceSwipeWordCommitted(
+        state: KeyboardState,
+        event: KeyboardEvent.SwipeWordCommitted,
+        layoutEngine: KeyboardLayoutEngine,
+    ): ReductionResult {
+        if (state.editorConfiguration.isSensitive) return ReductionResult(state)
+        val cleaned = clearPopup(state)
+        val postShift = if (cleaned.shiftState == ShiftState.ONESHOT) {
+            withLayoutConfig(
+                state = cleaned,
+                nextMode = cleaned.mode,
+                nextShift = ShiftState.OFF,
+                nextLanguage = cleaned.languageMode,
+                layoutEngine = layoutEngine,
+            )
+        } else {
+            cleaned
+        }
+        val composing = postShift.composingState
+        val prefix = if (event.leadingSpace) " " else ""
+        val commitText = prefix + event.word
+        val actions = buildList {
+            if (composing.isComposing) {
+                add(KeyAction.CommitText(composing.activeComposingText))
+            }
+            add(KeyAction.CommitText(commitText))
+        }
+        val windowDelta = if (composing.isComposing) composing.activeComposingText + commitText else commitText
+        val nextComposing = ComposingState(
+            textBeforeCursorWindow = appendWindow(composing.textBeforeCursorWindow, windowDelta),
+            smartSuggestions = event.suggestions,
+            isAiLoading = false,
+            suggestionsDismissed = false,
+            lastSwipeCommit = SwipeCommitState(
+                insertedWord = event.word,
+                leadingSpace = event.leadingSpace,
+                languageMode = event.languageMode,
+            ),
+            pendingSwipeLeadingSpace = false,
+        )
+        return ReductionResult(
+            state = postShift.copy(composingState = nextComposing),
+            actions = actions,
         )
     }
 

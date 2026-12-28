@@ -17,6 +17,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import kotlinx.coroutines.flow.Flow
@@ -88,4 +90,13 @@ interface KeyboardPreferencesRepository {
     suspend fun setMediaGifProxyBaseUrl(url: String): AppResult<Unit>
     suspend fun setMediaShowRecentEmojis(show: Boolean): AppResult<Unit>
     suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit>
+    suspend fun setSwipeTypingEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setSwipeTrailEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setSwipeSensitivity(sensitivity: SwipeSensitivity): AppResult<Unit>
+    suspend fun setSwipeMinDistanceDp(distanceDp: Int): AppResult<Unit>
+    suspend fun setSwipeSmoothingLevel(level: SwipeSmoothingLevel): AppResult<Unit>
+    suspend fun setSwipeCandidateCount(count: Int): AppResult<Unit>
+    suspend fun setSwipeAutoInsertEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setSwipeEnglishEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit>
 }

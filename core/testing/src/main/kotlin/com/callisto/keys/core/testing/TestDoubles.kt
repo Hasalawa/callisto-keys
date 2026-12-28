@@ -20,6 +20,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.ImeStatusRepository
@@ -290,6 +292,33 @@ class FakeKeyboardPreferencesRepository(
 
     override suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit> =
         mutate { it.copy(mediaDisabledStickerPackIds = packIds) }
+
+    override suspend fun setSwipeTypingEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(swipeTypingEnabled = enabled) }
+
+    override suspend fun setSwipeTrailEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(swipeTrailEnabled = enabled) }
+
+    override suspend fun setSwipeSensitivity(sensitivity: SwipeSensitivity): AppResult<Unit> =
+        mutate { it.copy(swipeSensitivity = sensitivity) }
+
+    override suspend fun setSwipeMinDistanceDp(distanceDp: Int): AppResult<Unit> =
+        mutate { it.copy(swipeMinDistanceDp = distanceDp.coerceIn(20, 64)) }
+
+    override suspend fun setSwipeSmoothingLevel(level: SwipeSmoothingLevel): AppResult<Unit> =
+        mutate { it.copy(swipeSmoothingLevel = level) }
+
+    override suspend fun setSwipeCandidateCount(count: Int): AppResult<Unit> =
+        mutate { it.copy(swipeCandidateCount = count.coerceIn(1, 5)) }
+
+    override suspend fun setSwipeAutoInsertEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(swipeAutoInsertEnabled = enabled) }
+
+    override suspend fun setSwipeEnglishEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(swipeEnglishEnabled = enabled) }
+
+    override suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(swipeSinhalaExperimentalEnabled = enabled) }
 
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {

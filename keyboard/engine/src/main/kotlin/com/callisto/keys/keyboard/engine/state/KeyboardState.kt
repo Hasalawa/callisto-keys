@@ -12,6 +12,16 @@ import com.callisto.keys.keyboard.engine.layout.KeyboardLayoutEngine
 import com.callisto.keys.keyboard.engine.layout.PopupOption
 
 /**
+ * Records the most recently auto-inserted swipe word so tapping an alternative
+ * suggestion chip replaces it cleanly without duplicating text.
+ */
+data class SwipeCommitState(
+    val insertedWord: String,
+    val leadingSpace: Boolean,
+    val languageMode: LanguageMode,
+)
+
+/**
  * Active phonetic or direct Sinhala composition state paired with offline suggestions.
  */
 data class ComposingState(
@@ -29,6 +39,8 @@ data class ComposingState(
     val sentenceAssistVisible: Boolean = false,
     val sentenceAssistStyle: RewriteStyle = RewriteStyle.GRAMMAR_FIX,
     val sentenceAssistSuggestions: List<AISuggestion> = emptyList(),
+    val lastSwipeCommit: SwipeCommitState? = null,
+    val pendingSwipeLeadingSpace: Boolean = false,
 ) {
     val isComposing: Boolean
         get() = latinBuffer.isNotEmpty() || directBuffer.isNotEmpty() || activeComposingText.isNotEmpty()

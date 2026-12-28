@@ -18,6 +18,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.ImeStatusRepository
@@ -463,4 +465,67 @@ class SetMediaDisabledStickerPackIdsUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(packIds: Set<String>): AppResult<Unit> =
         repository.setMediaDisabledStickerPackIds(packIds)
+}
+
+class SetSwipeTypingEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSwipeTypingEnabled(enabled)
+}
+
+class SetSwipeTrailEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSwipeTrailEnabled(enabled)
+}
+
+class SetSwipeSensitivityUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(sensitivity: SwipeSensitivity): AppResult<Unit> =
+        repository.setSwipeSensitivity(sensitivity)
+}
+
+class SetSwipeMinDistanceDpUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(distanceDp: Int): AppResult<Unit> =
+        repository.setSwipeMinDistanceDp(distanceDp)
+}
+
+class SetSwipeSmoothingLevelUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(level: SwipeSmoothingLevel): AppResult<Unit> =
+        repository.setSwipeSmoothingLevel(level)
+}
+
+class SetSwipeCandidateCountUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(count: Int): AppResult<Unit> =
+        repository.setSwipeCandidateCount(count)
+}
+
+class SetSwipeAutoInsertEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSwipeAutoInsertEnabled(enabled)
+}
+
+class SetSwipeEnglishEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSwipeEnglishEnabled(enabled)
+}
+
+class SetSwipeSinhalaExperimentalEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setSwipeSinhalaExperimentalEnabled(enabled)
 }

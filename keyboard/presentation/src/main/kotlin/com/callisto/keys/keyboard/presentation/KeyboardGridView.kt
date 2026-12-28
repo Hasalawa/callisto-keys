@@ -5,9 +5,16 @@ import android.content.res.Configuration
 import android.view.MotionEvent
 import android.view.ViewGroup
 import com.callisto.keys.core.designsystem.KeyboardVisualTokens
+import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
+import com.callisto.keys.keyboard.engine.event.KeyAction
 import com.callisto.keys.keyboard.engine.event.KeyboardEvent
 import com.callisto.keys.keyboard.engine.layout.KeyboardLayout
+import com.callisto.keys.keyboard.engine.state.KeyboardMode
+import com.callisto.keys.keyboard.engine.state.ShiftState
+import com.callisto.keys.keyboard.swipe.domain.model.GesturePath
+import com.callisto.keys.keyboard.swipe.domain.model.KeyBounds
+import com.callisto.keys.keyboard.swipe.domain.model.KeyboardGeometry
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -23,11 +30,30 @@ class KeyboardGridView(
     var onKeyboardEvent: ((KeyboardEvent) -> Unit)? = null
     var onTapPreviewChanged: ((label: String?, centerXNorm: Float, topNorm: Float) -> Unit)? = null
     var onKeyVisualEffect: ((centerXInGrid: Float, centerYInGrid: Float) -> Unit)? = null
+    var onSwipeCompleted: ((GesturePath, KeyboardGeometry) -> Unit)? = null
+    var onSwipeCancelled: (() -> Unit)? = null
+    var onTrailStart: ((Float, Float) -> Unit)? = null
+    var onTrailPoint: ((Float, Float) -> Unit)? = null
+    var onTrailFinish: (() -> Unit)? = null
+    var onTrailClear: (() -> Unit)? = null
 
     private val iconRenderer = KeyboardIconRenderer()
     private val feedbackController = KeyboardFeedbackController(context)
     private val density = resources.displayMetrics.density
     private var sensitiveField: Boolean = false
+    private var currentLanguageMode: LanguageMode = LanguageMode.ENGLISH
+    private var currentShiftState: ShiftState = ShiftState.OFF
+    private var blockedByOverlayOrVoice: Boolean = false
+    private val tileById = HashMap<String, KeyTileView>(48)
+
+    private val swipeController = SwipeGestureController(
+        density = density,
+        onTrailStart = { x, y -> onTrailStart?.invoke(x, y) },
+        onTrailPoint = { x, y -> onTrailPoint?.invoke(x, y) },
+        onTrailFinish = { onTrailFinish?.invoke() },
+        onTrailClear = { onTrailClear?.invoke() },
+        findTileById = { keyId -> tileById[keyId] },
+    )
 
     private val touchCoordinator = KeyboardTouchCoordinator(
         scope = coroutineScope,
@@ -53,6 +79,9 @@ class KeyboardGridView(
                 onTapPreviewChanged?.invoke(null, cx, top)
             }
         },
+        swipeController = swipeController,
+        onSwipeCompleted = { path, geometry -> onSwipeCompleted?.invoke(path, geometry) },
+        onSwipeCancelled = { onSwipeCancelled?.invoke() },
     )
 
     private var layoutModel: KeyboardLayout? = null
@@ -68,8 +97,39 @@ class KeyboardGridView(
 
     fun setSensitiveField(sensitive: Boolean) {
         sensitiveField = sensitive
+        swipeController.updateGuards(sensitive = sensitiveField, blockedByOverlayOrVoice = blockedByOverlayOrVoice)
         if (sensitive) {
             onTapPreviewChanged?.invoke(null, 0.5f, 0.5f)
+        }
+    }
+
+    fun setSwipeContext(
+        languageMode: LanguageMode,
+        shiftState: ShiftState,
+        sensitive: Boolean,
+        blockedByOverlayOrVoice: Boolean,
+    ) {
+        val changed = currentLanguageMode != languageMode ||
+            currentShiftState != shiftState ||
+            sensitiveField != sensitive ||
+            this.blockedByOverlayOrVoice != blockedByOverlayOrVoice
+        currentLanguageMode = languageMode
+        currentShiftState = shiftState
+        sensitiveField = sensitive
+        this.blockedByOverlayOrVoice = blockedByOverlayOrVoice
+        swipeController.updateGuards(sensitive = sensitive, blockedByOverlayOrVoice = blockedByOverlayOrVoice)
+        if (sensitive) {
+            onTapPreviewChanged?.invoke(null, 0.5f, 0.5f)
+        }
+        if (changed) {
+            rebuildGeometrySnapshot()
+        }
+    }
+
+    fun setSwipeOverlayBlocked(blocked: Boolean) {
+        if (blockedByOverlayOrVoice != blocked) {
+            blockedByOverlayOrVoice = blocked
+            swipeController.updateGuards(sensitive = sensitiveField, blockedByOverlayOrVoice = blocked)
         }
     }
 
@@ -82,6 +142,7 @@ class KeyboardGridView(
             configuration = newConfig
             feedbackController.updateConfiguration(newConfig)
             touchCoordinator.updateConfiguration(newConfig)
+            swipeController.updateConfiguration(newConfig)
             if (layoutMetricsChanged) {
                 requestLayout()
             }
@@ -155,6 +216,7 @@ class KeyboardGridView(
             }
         }
         rowTiles.clear()
+        tileById.clear()
         removeAllViews()
 
         val visualTokens = tokens
@@ -190,6 +252,7 @@ class KeyboardGridView(
                     tile.bind(key, visualTokens)
                 }
                 rowList.add(tile)
+                tileById[key.id] = tile
                 addView(tile)
             }
             rowTiles.add(rowList)
@@ -200,13 +263,17 @@ class KeyboardGridView(
     private fun rebindTiles() {
         val layout = layoutModel ?: return
         val visualTokens = tokens ?: return
+        tileById.clear()
         for (r in layout.rows.indices) {
             val keys = layout.rows[r].keys
             val views = rowTiles.getOrNull(r) ?: continue
             for (c in keys.indices) {
-                views.getOrNull(c)?.bind(keys[c], visualTokens)
+                val tile = views.getOrNull(c) ?: continue
+                tile.bind(keys[c], visualTokens)
+                tileById[keys[c].id] = tile
             }
         }
+        rebuildGeometrySnapshot()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -301,6 +368,56 @@ class KeyboardGridView(
             }
             currentTop += rowHeight + vGapPx
         }
+        rebuildGeometrySnapshot()
+    }
+
+    private fun rebuildGeometrySnapshot() {
+        val layout = layoutModel ?: return
+        if (width <= 0 || height <= 0) return
+        val boundsList = ArrayList<KeyBounds>(36)
+        for (row in rowTiles) {
+            for (tile in row) {
+                val key = tile.keyDefinition ?: continue
+                val commitAction = key.primaryAction as? KeyAction.CommitText
+                val isSwipeable = layout.mode == KeyboardMode.ALPHABET &&
+                    commitAction != null &&
+                    !key.isRepeatable &&
+                    !key.supportsCursorDrag &&
+                    commitAction.text.isNotEmpty()
+                val normalizedChar = if (isSwipeable) {
+                    val raw = commitAction!!.text
+                    if (currentLanguageMode == LanguageMode.SINHALA_DIRECT) {
+                        raw
+                    } else {
+                        raw.lowercase()
+                    }
+                } else {
+                    ""
+                }
+                boundsList.add(
+                    KeyBounds(
+                        keyId = key.id,
+                        label = key.primaryLabel,
+                        normalizedChar = normalizedChar,
+                        left = tile.left.toFloat(),
+                        top = tile.top.toFloat(),
+                        right = tile.right.toFloat(),
+                        bottom = tile.bottom.toFloat(),
+                        isSwipeable = isSwipeable,
+                    ),
+                )
+            }
+        }
+        swipeController.updateGeometry(
+            KeyboardGeometry(
+                width = width.toFloat(),
+                height = height.toFloat(),
+                mode = layout.mode,
+                languageMode = currentLanguageMode,
+                shiftState = currentShiftState,
+                keys = boundsList,
+            ),
+        )
     }
 
     private fun findTileAt(x: Float, y: Float): KeyTileView? {

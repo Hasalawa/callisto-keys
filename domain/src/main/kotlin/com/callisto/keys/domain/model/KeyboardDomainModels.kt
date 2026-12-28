@@ -346,6 +346,43 @@ enum class GifProviderOption(val displayName: String) {
 }
 
 /**
+ * Sensitivity preset governing swipe activation distance and key-proximity radius.
+ */
+enum class SwipeSensitivity(
+    val displayName: String,
+    val distanceMultiplier: Float,
+    val proximityRadiusBonus: Float,
+) {
+    LOW("Low", distanceMultiplier = 1.25f, proximityRadiusBonus = -0.15f),
+    MEDIUM("Medium", distanceMultiplier = 1.0f, proximityRadiusBonus = 0.0f),
+    HIGH("High", distanceMultiplier = 0.78f, proximityRadiusBonus = 0.25f),
+    ;
+
+    companion object {
+        fun fromName(value: String?): SwipeSensitivity =
+            entries.firstOrNull { it.name == value } ?: MEDIUM
+    }
+}
+
+/**
+ * Smoothing preset controlling moving-average passes applied to raw swipe paths.
+ */
+enum class SwipeSmoothingLevel(
+    val displayName: String,
+    val passes: Int,
+) {
+    LOW("Low", passes = 0),
+    MEDIUM("Medium", passes = 1),
+    HIGH("High", passes = 2),
+    ;
+
+    companion object {
+        fun fromName(value: String?): SwipeSmoothingLevel =
+            entries.firstOrNull { it.name == value } ?: MEDIUM
+    }
+}
+
+/**
  * Complete local user preferences for Callisto Keys.
  */
 data class KeyboardPreferences(
@@ -410,6 +447,15 @@ data class KeyboardPreferences(
     val mediaGifProxyBaseUrl: String = "",
     val mediaShowRecentEmojis: Boolean = true,
     val mediaDisabledStickerPackIds: Set<String> = emptySet(),
+    val swipeTypingEnabled: Boolean = true,
+    val swipeTrailEnabled: Boolean = true,
+    val swipeSensitivity: SwipeSensitivity = SwipeSensitivity.MEDIUM,
+    val swipeMinDistanceDp: Int = 36,
+    val swipeSmoothingLevel: SwipeSmoothingLevel = SwipeSmoothingLevel.MEDIUM,
+    val swipeCandidateCount: Int = 3,
+    val swipeAutoInsertEnabled: Boolean = true,
+    val swipeEnglishEnabled: Boolean = true,
+    val swipeSinhalaExperimentalEnabled: Boolean = false,
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

@@ -31,6 +31,7 @@ class KeyTileView(
 
     private var tokens: KeyboardVisualTokens? = null
     private var isKeyPressed: Boolean = false
+    private var isSwipeHighlighted: Boolean = false
 
     private val density = resources.displayMetrics.density
     private val shadowRect = RectF()
@@ -114,6 +115,13 @@ class KeyTileView(
         }
     }
 
+    fun setSwipeHighlighted(highlighted: Boolean) {
+        if (isSwipeHighlighted != highlighted) {
+            isSwipeHighlighted = highlighted
+            invalidate()
+        }
+    }
+
     private fun updatePaintMetrics(visualTokens: KeyboardVisualTokens, key: KeyDefinition) {
         val textSp = when {
             key.visualStyle == KeyVisualStyle.SPACEBAR -> 12f
@@ -154,13 +162,14 @@ class KeyTileView(
             faceRect.set(0f, pressInsetY, w, h)
         }
 
-        facePaint.color = resolveFaceColor(key.visualStyle, visualTokens, isKeyPressed)
+        val highlightActive = isKeyPressed || isSwipeHighlighted
+        facePaint.color = resolveFaceColor(key.visualStyle, visualTokens, isKeyPressed, isSwipeHighlighted)
         canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, facePaint)
 
-        strokePaint.color = if (isKeyPressed) visualTokens.accentArgb else visualTokens.keyStrokeArgb
+        strokePaint.color = if (highlightActive) visualTokens.accentArgb else visualTokens.keyStrokeArgb
         canvas.drawRoundRect(faceRect, cornerRadius, cornerRadius, strokePaint)
 
-        if (isKeyPressed && key.visualStyle != KeyVisualStyle.ACCENT_ACTION) {
+        if (highlightActive && key.visualStyle != KeyVisualStyle.ACCENT_ACTION) {
             accentBarPaint.color = visualTokens.accentArgb
             val barH = 2.2f * density
             val barMargin = cornerRadius * 0.7f
@@ -215,6 +224,7 @@ class KeyTileView(
         style: KeyVisualStyle,
         visualTokens: KeyboardVisualTokens,
         pressed: Boolean,
+        swipeHighlighted: Boolean,
     ): Int {
         if (pressed) {
             return if (style == KeyVisualStyle.ACCENT_ACTION) {
@@ -223,12 +233,26 @@ class KeyTileView(
                 visualTokens.pressedKeyArgb
             }
         }
-        return when (style) {
+        val base = when (style) {
             KeyVisualStyle.STANDARD -> visualTokens.standardKeyArgb
             KeyVisualStyle.FUNCTIONAL -> visualTokens.functionalKeyArgb
             KeyVisualStyle.SPACEBAR -> visualTokens.spacebarKeyArgb
             KeyVisualStyle.ACCENT_ACTION -> visualTokens.accentArgb
         }
+        return if (swipeHighlighted && style != KeyVisualStyle.ACCENT_ACTION) {
+            blendColor(base, visualTokens.accentArgb, 0.24f)
+        } else {
+            base
+        }
+    }
+
+    private fun blendColor(base: Int, accent: Int, ratio: Float): Int {
+        val inv = 1f - ratio
+        val a = android.graphics.Color.alpha(base)
+        val r = (android.graphics.Color.red(base) * inv + android.graphics.Color.red(accent) * ratio).toInt().coerceIn(0, 255)
+        val g = (android.graphics.Color.green(base) * inv + android.graphics.Color.green(accent) * ratio).toInt().coerceIn(0, 255)
+        val b = (android.graphics.Color.blue(base) * inv + android.graphics.Color.blue(accent) * ratio).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(a, r, g, b)
     }
 
     private fun resolveContentColor(

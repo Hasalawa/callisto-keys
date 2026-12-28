@@ -12,6 +12,8 @@ import com.callisto.keys.domain.model.KeyboardPreferences
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 
 /**
@@ -57,6 +59,15 @@ data class KeyboardConfiguration(
     val voiceTypingEnabled: Boolean = true,
     val voiceLanguagePreference: VoiceLanguagePreference = VoiceLanguagePreference.DEVICE_DEFAULT,
     val clipboardHistoryEnabled: Boolean = true,
+    val swipeTypingEnabled: Boolean = true,
+    val swipeTrailEnabled: Boolean = true,
+    val swipeSensitivity: SwipeSensitivity = SwipeSensitivity.MEDIUM,
+    val swipeMinDistanceDp: Int = 36,
+    val swipeSmoothingLevel: SwipeSmoothingLevel = SwipeSmoothingLevel.MEDIUM,
+    val swipeCandidateCount: Int = 3,
+    val swipeAutoInsertEnabled: Boolean = true,
+    val swipeEnglishEnabled: Boolean = true,
+    val swipeSinhalaExperimentalEnabled: Boolean = false,
 ) {
     fun toPreferences(): KeyboardPreferences = KeyboardPreferences(
         soundEnabled = soundEnabled,
@@ -93,6 +104,15 @@ data class KeyboardConfiguration(
         voiceTypingEnabled = voiceTypingEnabled,
         voiceLanguagePreference = voiceLanguagePreference,
         clipboardHistoryEnabled = clipboardHistoryEnabled,
+        swipeTypingEnabled = swipeTypingEnabled,
+        swipeTrailEnabled = swipeTrailEnabled,
+        swipeSensitivity = swipeSensitivity,
+        swipeMinDistanceDp = swipeMinDistanceDp.coerceIn(20, 64),
+        swipeSmoothingLevel = swipeSmoothingLevel,
+        swipeCandidateCount = swipeCandidateCount.coerceIn(1, 5),
+        swipeAutoInsertEnabled = swipeAutoInsertEnabled,
+        swipeEnglishEnabled = swipeEnglishEnabled,
+        swipeSinhalaExperimentalEnabled = swipeSinhalaExperimentalEnabled,
     )
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)
@@ -135,6 +155,12 @@ data class KeyboardConfiguration(
         }
         require(suggestionCount in 1..5) {
             "Suggestion count must be between 1 and 5"
+        }
+        require(swipeMinDistanceDp in 20..64) {
+            "Swipe minimum distance must be between 20dp and 64dp"
+        }
+        require(swipeCandidateCount in 1..5) {
+            "Swipe candidate count must be between 1 and 5"
         }
         this
     }

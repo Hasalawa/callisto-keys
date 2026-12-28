@@ -15,6 +15,7 @@ import com.callisto.keys.feature.settings.AboutScreen
 import com.callisto.keys.feature.settings.PersonalDictionaryScreen
 import com.callisto.keys.feature.settings.SettingsScreen
 import com.callisto.keys.feature.settings.SnippetManagerScreen
+import com.callisto.keys.feature.settings.swipe.SwipeSettingsScreen
 import com.callisto.keys.feature.themes.CustomThemeStudioScreen
 import com.callisto.keys.feature.themes.ThemeStoreScreen
 
@@ -25,6 +26,7 @@ object CallistoRoutes {
     const val SETTINGS = "settings"
     const val PERSONAL_DICTIONARY = "personal_dictionary"
     const val SNIPPET_MANAGER = "snippet_manager"
+    const val SWIPE_SETTINGS = "swipe_settings"
     const val THEME_STORE = "theme_store"
     const val THEME_STUDIO = "theme_studio"
     const val THEME_STUDIO_ROUTE = "theme_studio?themeId={themeId}&sourceId={sourceId}"
@@ -93,6 +95,7 @@ fun CallistoNavHost(
                 onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
                 onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
                 onOpenSnippetManager = { navController.navigate(CallistoRoutes.SNIPPET_MANAGER) },
+                onOpenSwipeSettings = { navController.navigate(CallistoRoutes.SWIPE_SETTINGS) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
             )
         }
@@ -105,6 +108,12 @@ fun CallistoNavHost(
 
         composable(CallistoRoutes.SNIPPET_MANAGER) {
             SnippetManagerScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(CallistoRoutes.SWIPE_SETTINGS) {
+            SwipeSettingsScreen(
                 onBack = { navController.popBackStack() },
             )
         }

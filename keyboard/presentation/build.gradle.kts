@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":core:language"))
     implementation(project(":domain"))
     implementation(project(":keyboard:engine"))
+    implementation(project(":keyboard:swipe"))
     implementation(project(":keyboard:theme"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

@@ -20,6 +20,8 @@ import com.callisto.keys.domain.model.KeyboardThemeMode
 import com.callisto.keys.domain.model.LanguageMode
 import com.callisto.keys.domain.model.SinhalaInputMethod
 import com.callisto.keys.domain.model.SoundLevel
+import com.callisto.keys.domain.model.SwipeSensitivity
+import com.callisto.keys.domain.model.SwipeSmoothingLevel
 import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.model.VoiceStopBehavior
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
@@ -276,6 +278,33 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
 
     override suspend fun setMediaDisabledStickerPackIds(packIds: Set<String>): AppResult<Unit> =
         runSafe("media_disabled_sticker_pack_ids") { dataSource.setMediaDisabledStickerPackIds(packIds) }
+
+    override suspend fun setSwipeTypingEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("swipe_typing_enabled") { dataSource.setSwipeTypingEnabled(enabled) }
+
+    override suspend fun setSwipeTrailEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("swipe_trail_enabled") { dataSource.setSwipeTrailEnabled(enabled) }
+
+    override suspend fun setSwipeSensitivity(sensitivity: SwipeSensitivity): AppResult<Unit> =
+        runSafe("swipe_sensitivity") { dataSource.setSwipeSensitivity(sensitivity) }
+
+    override suspend fun setSwipeMinDistanceDp(distanceDp: Int): AppResult<Unit> =
+        runSafe("swipe_min_distance_dp") { dataSource.setSwipeMinDistanceDp(distanceDp) }
+
+    override suspend fun setSwipeSmoothingLevel(level: SwipeSmoothingLevel): AppResult<Unit> =
+        runSafe("swipe_smoothing_level") { dataSource.setSwipeSmoothingLevel(level) }
+
+    override suspend fun setSwipeCandidateCount(count: Int): AppResult<Unit> =
+        runSafe("swipe_candidate_count") { dataSource.setSwipeCandidateCount(count) }
+
+    override suspend fun setSwipeAutoInsertEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("swipe_auto_insert_enabled") { dataSource.setSwipeAutoInsertEnabled(enabled) }
+
+    override suspend fun setSwipeEnglishEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("swipe_english_enabled") { dataSource.setSwipeEnglishEnabled(enabled) }
+
+    override suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("swipe_sinhala_experimental_enabled") { dataSource.setSwipeSinhalaExperimentalEnabled(enabled) }
 
     private suspend inline fun runSafe(
         settingName: String,

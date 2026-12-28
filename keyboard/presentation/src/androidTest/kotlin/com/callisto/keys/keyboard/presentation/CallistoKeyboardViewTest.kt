@@ -14,10 +14,31 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.callisto.keys.core.ai.context.ContextBuilder
+import com.callisto.keys.core.ai.dictionary.EnglishSeedDictionary
+import com.callisto.keys.core.ai.engine.NextWordPredictor
 import com.callisto.keys.core.ai.model.AISuggestion
 import com.callisto.keys.core.ai.model.RewriteStyle
 import com.callisto.keys.core.ai.model.SuggestionSource
 import com.callisto.keys.core.ai.model.SuggestionType
+import com.callisto.keys.core.ai.privacy.AIPrivacyManager
+import com.callisto.keys.core.ai.repository.InMemoryPersonalDictionaryRepository
+import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEngine
+import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
+import com.callisto.keys.core.language.repository.InMemorySinhalaDictionaryRepository
+import com.callisto.keys.keyboard.swipe.data.dictionary.DictionaryIndexer
+import com.callisto.keys.keyboard.swipe.data.dictionary.LocalDictionaryDataSource
+import com.callisto.keys.keyboard.swipe.data.dictionary.WordFrequencyStore
+import com.callisto.keys.keyboard.swipe.data.repository.SwipeDictionaryRepositoryImpl
+import com.callisto.keys.keyboard.swipe.domain.decoder.CandidateGenerator
+import com.callisto.keys.keyboard.swipe.domain.decoder.CandidateRanker
+import com.callisto.keys.keyboard.swipe.domain.decoder.DefaultSwipeDecoder
+import com.callisto.keys.keyboard.swipe.domain.model.GesturePath
+import com.callisto.keys.keyboard.swipe.domain.model.GestureResult
+import com.callisto.keys.keyboard.swipe.domain.model.KeyboardGeometry
+import com.callisto.keys.keyboard.swipe.domain.model.SwipeConfiguration
+import com.callisto.keys.keyboard.swipe.domain.recognizer.GestureNormalizer
+import com.callisto.keys.keyboard.swipe.domain.recognizer.KeyHitTester
 import com.callisto.keys.core.clipboard.model.ClipboardCategory
 import com.callisto.keys.core.clipboard.model.ClipboardItem
 import com.callisto.keys.core.clipboard.model.ClipboardState
@@ -1199,6 +1220,187 @@ class CallistoKeyboardViewTest {
                 keyboardView.renderMediaState(openStickersState, sensitive = true)
                 assertEquals(View.INVISIBLE, keyboardView.toolbarView.mediaButtonView.visibility)
                 assertEquals(View.INVISIBLE, keyboardView.mediaPanelView.visibility)
+
+                keyboardView.releaseCachedResources()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun keyboardViewRecognizesRealSwipeGestureInsertsWordSupportsAlternativeSelectionAndCancelsSafely() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val bridge = RecordingBridge()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        val englishSeed = EnglishSeedDictionary()
+        val sinhalaRepo = InMemorySinhalaDictionaryRepository()
+        val norm = SinhalaNormalizationService()
+        val swipeRepo = SwipeDictionaryRepositoryImpl(
+            LocalDictionaryDataSource(englishSeed),
+            InMemoryPersonalDictionaryRepository(),
+            sinhalaRepo,
+            norm,
+            DictionaryIndexer(),
+            WordFrequencyStore(),
+        )
+        kotlinx.coroutines.runBlocking { swipeRepo.ensureIndexed() }
+        val hitTester = KeyHitTester()
+        val normalizer = GestureNormalizer()
+        val decoder = DefaultSwipeDecoder(
+            CandidateGenerator(swipeRepo, hitTester),
+            CandidateRanker(normalizer, swipeRepo, NextWordPredictor(AIPrivacyManager()), ContextBuilder()),
+            RuleBasedSinhalaTransliterationEngine(sinhalaRepo, norm),
+        )
+
+        try {
+            instrumentation.runOnMainSync {
+                val processor = KeyEventProcessor(
+                    dispatcher = KeyActionDispatcher(TextEditingController(bridge)),
+                    timeProvider = SystemTimeProvider(),
+                )
+                val keyboardView = CallistoKeyboardView(context, externalScope = scope)
+                keyboardView.onKeyboardEvent = { event -> processor.process(event) }
+                keyboardView.renderState(processor.state.value)
+
+                var capturedPath: GesturePath? = null
+                var capturedGeometry: KeyboardGeometry? = null
+                var cancelledCount = 0
+                keyboardView.onSwipeCompleted = { path, geometry ->
+                    capturedPath = path
+                    capturedGeometry = geometry
+                }
+                keyboardView.onSwipeCancelled = { cancelledCount++ }
+
+                val widthSpec = View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY)
+                val heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+
+                // 1. Normal tap typing continues to work
+                tapTile(keyboardView.gridView, findTileById(keyboardView, "key_a"))
+                assertEquals(listOf("a"), bridge.committed)
+                bridge.committed.clear()
+
+                // 2. Real MotionEvent swipe across measured key_h -> key_e -> key_l -> key_o
+                val swipeIds = listOf("key_h", "key_e", "key_l", "key_o")
+                val tiles = swipeIds.map { findTileById(keyboardView, it) }
+                val baseTime = SystemClock.uptimeMillis()
+                var t = baseTime
+                val startX = (tiles.first().left + tiles.first().right) * 0.5f
+                val startY = (tiles.first().top + tiles.first().bottom) * 0.5f
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(baseTime, t, MotionEvent.ACTION_DOWN, startX, startY, 0))
+                for (i in 0 until tiles.lastIndex) {
+                    val a = tiles[i]
+                    val b = tiles[i + 1]
+                    val ax = (a.left + a.right) * 0.5f
+                    val ay = (a.top + a.bottom) * 0.5f
+                    val bx = (b.left + b.right) * 0.5f
+                    val by = (b.top + b.bottom) * 0.5f
+                    for (step in 1..4) {
+                        t += 20L
+                        val f = step / 4f
+                        keyboardView.gridView.onTouchEvent(
+                            MotionEvent.obtain(baseTime, t, MotionEvent.ACTION_MOVE, ax + (bx - ax) * f, ay + (by - ay) * f, 0),
+                        )
+                    }
+                }
+                val endX = (tiles.last().left + tiles.last().right) * 0.5f
+                val endY = (tiles.last().top + tiles.last().bottom) * 0.5f
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(baseTime, t + 20L, MotionEvent.ACTION_UP, endX, endY, 0))
+
+                assertTrue("Expected swipe gesture to complete without stray tap", capturedPath != null && capturedGeometry != null)
+                assertTrue("Expected no stray KeyPress during swipe", bridge.committed.isEmpty())
+
+                val decodeResult = decoder.decode(
+                    path = capturedPath!!,
+                    geometry = capturedGeometry!!,
+                    config = SwipeConfiguration(candidateCount = 3),
+                )
+                assertTrue("Expected Recognized swipe result, got $decodeResult", decodeResult is GestureResult.Recognized)
+                val recognized = decodeResult as GestureResult.Recognized
+                assertEquals("hello", recognized.candidates.first().word.lowercase())
+                assertTrue("Decode latency should remain responsive (< 250ms)", recognized.decodeTimeMs < 250L)
+
+                val aiSuggestions = recognized.candidates.map {
+                    AISuggestion(
+                        text = it.word,
+                        originalInput = it.rawKeySequence,
+                        language = it.languageTag,
+                        suggestionType = SuggestionType.SWIPE_CANDIDATE,
+                        confidenceScore = it.confidence,
+                        source = SuggestionSource.SWIPE_DECODER,
+                    )
+                }
+                processor.process(
+                    KeyboardEvent.SwipeWordCommitted(
+                        word = aiSuggestions.first().text,
+                        leadingSpace = false,
+                        suggestions = aiSuggestions,
+                        languageMode = LanguageMode.ENGLISH,
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+                assertEquals(listOf("hello"), bridge.committed)
+
+                // Selecting alternative replaces inserted word cleanly without duplication
+                val alt = AISuggestion(
+                    text = "help",
+                    originalInput = "helo",
+                    language = "en",
+                    suggestionType = SuggestionType.SWIPE_CANDIDATE,
+                    confidenceScore = 0.72f,
+                    source = SuggestionSource.SWIPE_DECODER,
+                )
+                processor.process(KeyboardEvent.SuggestionSelected(alt))
+                assertTrue("Expected delete+replace before cursor", bridge.deleteCount > 0)
+                assertEquals("help", bridge.committed.last())
+
+                // 3. ACTION_CANCEL during swipe does not emit swipe completion or key press
+                capturedPath = null
+                val preCancelCommits = bridge.committed.size
+                val cancelBase = SystemClock.uptimeMillis()
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(cancelBase, cancelBase, MotionEvent.ACTION_DOWN, startX, startY, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(cancelBase, cancelBase + 30L, MotionEvent.ACTION_MOVE, endX, endY, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(cancelBase, cancelBase + 50L, MotionEvent.ACTION_CANCEL, endX, endY, 0))
+                assertTrue(capturedPath == null)
+                assertEquals(preCancelCommits, bridge.committed.size)
+                assertTrue(cancelledCount > 0)
+
+                // 4. Sensitive password field disables swipe tracking completely
+                processor.process(
+                    KeyboardEvent.SessionStarted(
+                        EditorConfiguration(fieldType = EditorFieldType.PASSWORD, isSensitive = true),
+                    ),
+                )
+                keyboardView.renderState(processor.state.value)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                val pwBase = SystemClock.uptimeMillis()
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(pwBase, pwBase, MotionEvent.ACTION_DOWN, startX, startY, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(pwBase, pwBase + 40L, MotionEvent.ACTION_MOVE, endX, endY, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(pwBase, pwBase + 60L, MotionEvent.ACTION_UP, endX, endY, 0))
+                assertTrue("Expected swipe disabled in password field", capturedPath == null)
+
+                // 5. Number layout disables swipe tracking cleanly
+                processor.process(
+                    KeyboardEvent.SessionStarted(
+                        EditorConfiguration(fieldType = EditorFieldType.TEXT, isSensitive = false),
+                    ),
+                )
+                processor.process(KeyboardEvent.KeyPress(com.callisto.keys.keyboard.engine.event.KeyAction.SwitchMode(KeyboardMode.NUMBER)))
+                keyboardView.renderState(processor.state.value)
+                keyboardView.measure(widthSpec, heightSpec)
+                keyboardView.layout(0, 0, keyboardView.measuredWidth, keyboardView.measuredHeight)
+                val numBase = SystemClock.uptimeMillis()
+                val numTile = findTileById(keyboardView, "num_1")
+                val numTile2 = findTileById(keyboardView, "num_5")
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(numBase, numBase, MotionEvent.ACTION_DOWN, (numTile.left + numTile.right) * 0.5f, (numTile.top + numTile.bottom) * 0.5f, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(numBase, numBase + 40L, MotionEvent.ACTION_MOVE, (numTile2.left + numTile2.right) * 0.5f, (numTile2.top + numTile2.bottom) * 0.5f, 0))
+                keyboardView.gridView.onTouchEvent(MotionEvent.obtain(numBase, numBase + 60L, MotionEvent.ACTION_UP, (numTile2.left + numTile2.right) * 0.5f, (numTile2.top + numTile2.bottom) * 0.5f, 0))
+                assertTrue("Expected swipe disabled in number mode", capturedPath == null)
 
                 keyboardView.releaseCachedResources()
             }

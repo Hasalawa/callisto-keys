@@ -31,6 +31,7 @@ dependencies {
     implementation(project(":core:media"))
     implementation(project(":core:preferences"))
     implementation(project(":domain"))
+    implementation(project(":keyboard:swipe"))
     implementation(project(":keyboard:theme"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.datastore.preferences)

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
@@ -91,6 +92,7 @@ fun SettingsScreen(
     onOpenThemeStudio: () -> Unit = {},
     onOpenPersonalDictionary: () -> Unit = {},
     onOpenSnippetManager: () -> Unit = {},
+    onOpenSwipeSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -125,6 +127,7 @@ fun SettingsScreen(
         onOpenThemeStudio = onOpenThemeStudio,
         onOpenPersonalDictionary = onOpenPersonalDictionary,
         onOpenSnippetManager = onOpenSnippetManager,
+        onOpenSwipeSettings = onOpenSwipeSettings,
         onOpenAbout = onOpenAbout,
         onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
@@ -217,6 +220,7 @@ internal fun SettingsContent(
     onOpenThemeStudio: () -> Unit,
     onOpenPersonalDictionary: () -> Unit,
     onOpenSnippetManager: () -> Unit,
+    onOpenSwipeSettings: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
@@ -627,6 +631,26 @@ internal fun SettingsContent(
                     valueRange = 1f..5f,
                     steps = 3,
                     onValueChange = { onSuggestionCountChanged(it.toInt().coerceIn(1, 5)) },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val swipeSummary = if (uiState.preferences.swipeTypingEnabled) {
+                    val trailLabel = if (uiState.preferences.swipeTrailEnabled) "Trail on" else "Trail off"
+                    val langLabel = if (uiState.preferences.swipeSinhalaExperimentalEnabled) {
+                        "EN + SI (Exp)"
+                    } else if (uiState.preferences.swipeEnglishEnabled) {
+                        "English"
+                    } else {
+                        "No language"
+                    }
+                    "On • $trailLabel • $langLabel"
+                } else {
+                    "Off • Tap typing only"
+                }
+                CallistoSettingsItem(
+                    title = "Swipe Typing",
+                    subtitle = swipeSummary,
+                    leadingIcon = Icons.Outlined.Gesture,
+                    onClick = onOpenSwipeSettings,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 CallistoSettingsItem(

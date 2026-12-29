@@ -20,6 +20,11 @@ data class PersonalDictionaryUiState(
     val newWordInput: String = "",
     val selectedLanguage: String = "en",
     val searchQuery: String = "",
+    val editingEntryId: Long? = null,
+    val editWordInput: String = "",
+    val editLanguage: String = "en",
+    val importExportText: String = "",
+    val showClearConfirmation: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -101,6 +106,150 @@ class PersonalDictionaryViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> _uiState.update {
                     it.copy(errorMessage = result.message, statusMessage = null)
+                }
+            }
+        }
+    }
+
+    fun onStartEdit(entry: PersonalDictionaryEntry) {
+        _uiState.update {
+            it.copy(
+                editingEntryId = entry.id,
+                editWordInput = entry.word,
+                editLanguage = entry.language,
+                errorMessage = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    fun onEditWordChanged(value: String) {
+        _uiState.update { it.copy(editWordInput = value, errorMessage = null) }
+    }
+
+    fun onEditLanguageChanged(language: String) {
+        val clean = if (language.equals("si", ignoreCase = true)) "si" else "en"
+        _uiState.update { it.copy(editLanguage = clean, errorMessage = null) }
+    }
+
+    fun onCancelEdit() {
+        _uiState.update {
+            it.copy(editingEntryId = null, editWordInput = "", editLanguage = "en", errorMessage = null)
+        }
+    }
+
+    fun onSaveEdit() {
+        val state = _uiState.value
+        val id = state.editingEntryId ?: return
+        val word = state.editWordInput.trim()
+        if (word.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Updated word cannot be blank.") }
+            return
+        }
+        viewModelScope.launch {
+            when (val result = repository.updateWord(id = id, newWord = word, language = state.editLanguage)) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(
+                        editingEntryId = null,
+                        editWordInput = "",
+                        statusMessage = "Updated \"${result.value.word}\"",
+                        errorMessage = null,
+                    )
+                }
+                is AppResult.Failure -> _uiState.update {
+                    it.copy(errorMessage = result.message, statusMessage = null)
+                }
+            }
+        }
+    }
+
+    fun onImportExportTextChanged(value: String) {
+        _uiState.update { it.copy(importExportText = value, errorMessage = null) }
+    }
+
+    /**
+     * Serializes the personal dictionary into a portable, human-readable `language\tword` TSV format.
+     */
+    fun exportToPortableText(): String {
+        val exported = _uiState.value.entries.joinToString("\n") { "${it.language}\t${it.word}" }
+        _uiState.update {
+            it.copy(
+                importExportText = exported,
+                statusMessage = if (exported.isEmpty()) {
+                    "Dictionary is empty."
+                } else {
+                    "Exported ${_uiState.value.entries.size} entries below."
+                },
+                errorMessage = null,
+            )
+        }
+        return exported
+    }
+
+    /**
+     * Imports lines in `word` or `en|si<TAB>word` format after trimming and deduplicating.
+     */
+    fun onImportFromText(rawText: String = _uiState.value.importExportText) {
+        val lines = rawText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .take(500)
+            .toList()
+        if (lines.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "Paste one word per line (or en<TAB>word) to import.") }
+            return
+        }
+        viewModelScope.launch {
+            var importedCount = 0
+            for (line in lines) {
+                val tabIdx = line.indexOf('\t')
+                val (lang, word) = if (tabIdx > 0) {
+                    val rawLang = line.substring(0, tabIdx).trim().lowercase()
+                    val resolvedLang = if (rawLang == "si") "si" else "en"
+                    resolvedLang to line.substring(tabIdx + 1).trim()
+                } else {
+                    val hasSinhala = line.any { it.code in 0x0D80..0x0DFF }
+                    (if (hasSinhala) "si" else _uiState.value.selectedLanguage) to line
+                }
+                if (word.length in 1..40 && word.none { it.isWhitespace() }) {
+                    val res = repository.addWord(word = word, language = lang)
+                    if (res is AppResult.Success) importedCount++
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Imported $importedCount entries locally.",
+                    errorMessage = null,
+                )
+            }
+        }
+    }
+
+    fun onRequestClearAll() {
+        _uiState.update { it.copy(showClearConfirmation = true) }
+    }
+
+    fun onDismissClearAll() {
+        _uiState.update { it.copy(showClearConfirmation = false) }
+    }
+
+    fun onClearAllConfirmed() {
+        viewModelScope.launch {
+            when (val result = repository.clearAll()) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(
+                        showClearConfirmation = false,
+                        editingEntryId = null,
+                        statusMessage = "Cleared personal dictionary.",
+                        errorMessage = null,
+                    )
+                }
+                is AppResult.Failure -> _uiState.update {
+                    it.copy(
+                        showClearConfirmation = false,
+                        errorMessage = result.message,
+                        statusMessage = null,
+                    )
                 }
             }
         }

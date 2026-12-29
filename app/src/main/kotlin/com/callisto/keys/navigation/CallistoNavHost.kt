@@ -11,6 +11,8 @@ import com.callisto.keys.BuildConfig
 import com.callisto.keys.MainAppUiState
 import com.callisto.keys.feature.dashboard.DashboardScreen
 import com.callisto.keys.feature.onboarding.OnboardingScreen
+import com.callisto.keys.feature.personalization.presentation.PersonalizationDashboardScreen
+import com.callisto.keys.feature.personalization.presentation.PersonalizationSettingsScreen
 import com.callisto.keys.feature.settings.AboutScreen
 import com.callisto.keys.feature.settings.PersonalDictionaryScreen
 import com.callisto.keys.feature.settings.SettingsScreen
@@ -27,6 +29,8 @@ object CallistoRoutes {
     const val PERSONAL_DICTIONARY = "personal_dictionary"
     const val SNIPPET_MANAGER = "snippet_manager"
     const val SWIPE_SETTINGS = "swipe_settings"
+    const val PERSONALIZATION_DASHBOARD = "personalization_dashboard"
+    const val PERSONALIZATION_SETTINGS = "personalization_settings"
     const val THEME_STORE = "theme_store"
     const val THEME_STUDIO = "theme_studio"
     const val THEME_STUDIO_ROUTE = "theme_studio?themeId={themeId}&sourceId={sourceId}"
@@ -84,6 +88,7 @@ fun CallistoNavHost(
                 onOpenSettings = { navController.navigate(CallistoRoutes.SETTINGS) },
                 onOpenThemeStore = { navController.navigate(CallistoRoutes.THEME_STORE) },
                 onOpenThemeStudio = { navController.navigate(CallistoRoutes.studioRoute()) },
+                onOpenPersonalization = { navController.navigate(CallistoRoutes.PERSONALIZATION_DASHBOARD) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
             )
         }
@@ -96,6 +101,7 @@ fun CallistoNavHost(
                 onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
                 onOpenSnippetManager = { navController.navigate(CallistoRoutes.SNIPPET_MANAGER) },
                 onOpenSwipeSettings = { navController.navigate(CallistoRoutes.SWIPE_SETTINGS) },
+                onOpenPersonalizationSettings = { navController.navigate(CallistoRoutes.PERSONALIZATION_SETTINGS) },
                 onOpenAbout = { navController.navigate(CallistoRoutes.ABOUT) },
             )
         }
@@ -115,6 +121,22 @@ fun CallistoNavHost(
         composable(CallistoRoutes.SWIPE_SETTINGS) {
             SwipeSettingsScreen(
                 onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(CallistoRoutes.PERSONALIZATION_DASHBOARD) {
+            PersonalizationDashboardScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPersonalizationSettings = { navController.navigate(CallistoRoutes.PERSONALIZATION_SETTINGS) },
+                onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
+                onOpenThemes = { navController.navigate(CallistoRoutes.THEME_STORE) },
+            )
+        }
+
+        composable(CallistoRoutes.PERSONALIZATION_SETTINGS) {
+            PersonalizationSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenPersonalDictionary = { navController.navigate(CallistoRoutes.PERSONAL_DICTIONARY) },
             )
         }
 

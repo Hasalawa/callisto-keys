@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +66,7 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenThemeStore: () -> Unit = {},
     onOpenThemeStudio: () -> Unit = {},
+    onOpenPersonalization: () -> Unit = {},
     onOpenAbout: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -107,6 +109,7 @@ fun DashboardScreen(
         onOpenSettings = onOpenSettings,
         onOpenThemeStore = onOpenThemeStore,
         onOpenThemeStudio = onOpenThemeStudio,
+        onOpenPersonalization = onOpenPersonalization,
         onOpenAbout = onOpenAbout,
         onDismissError = viewModel::clearError,
     )
@@ -121,6 +124,7 @@ internal fun DashboardContent(
     onOpenSettings: () -> Unit,
     onOpenThemeStore: () -> Unit,
     onOpenThemeStudio: () -> Unit,
+    onOpenPersonalization: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onDismissError: () -> Unit,
 ) {
@@ -324,6 +328,12 @@ internal fun DashboardContent(
                 title = "Custom Theme Studio",
                 subtitle = "Design custom palettes, backgrounds & key shapes",
                 onClick = onOpenThemeStudio,
+            )
+            NavigationRow(
+                icon = Icons.Outlined.PersonOutline,
+                title = "Personalization Hub",
+                subtitle = "Adaptive recommendations, learning controls & privacy-safe insights",
+                onClick = onOpenPersonalization,
             )
             NavigationRow(
                 icon = Icons.Outlined.Settings,

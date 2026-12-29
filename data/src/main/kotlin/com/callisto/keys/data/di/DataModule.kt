@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.callisto.keys.core.ai.provider.AIProvider
 import com.callisto.keys.core.ai.provider.DisabledAIProvider
+import com.callisto.keys.core.ai.ranking.SuggestionPersonalizationHook
 import com.callisto.keys.core.ai.repository.DefaultSuggestionRepository
 import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
 import com.callisto.keys.core.ai.repository.SuggestionRepository
@@ -17,6 +18,8 @@ import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
 import com.callisto.keys.core.media.repository.EmojiRepository
 import com.callisto.keys.core.media.repository.GifRepository
 import com.callisto.keys.core.media.repository.StickerRepository
+import com.callisto.keys.core.personalization.domain.engine.SuggestionRankingPersonalizer
+import com.callisto.keys.core.personalization.domain.repository.TypingBehaviorRepository
 import com.callisto.keys.data.local.CallistoDatabase
 import com.callisto.keys.data.local.ClipboardHistoryDao
 import com.callisto.keys.data.local.CustomThemeDao
@@ -24,6 +27,7 @@ import com.callisto.keys.data.local.EmojiUsageDao
 import com.callisto.keys.data.local.GifItemDao
 import com.callisto.keys.data.local.ImportedStickerDao
 import com.callisto.keys.data.local.KeyboardBackgroundImageStorage
+import com.callisto.keys.data.local.PersonalizationDao
 import com.callisto.keys.data.local.PersonalDictionaryDao
 import com.callisto.keys.data.local.SinhalaDictionaryDao
 import com.callisto.keys.data.local.StickerUsageDao
@@ -38,6 +42,7 @@ import com.callisto.keys.data.repository.RoomSinhalaDictionaryRepository
 import com.callisto.keys.data.repository.RoomStickerRepository
 import com.callisto.keys.data.repository.RoomTextSnippetRepository
 import com.callisto.keys.data.repository.RoomThemeRepository
+import com.callisto.keys.data.repository.RoomTypingBehaviorRepository
 import com.callisto.keys.domain.repository.ImeStatusRepository
 import com.callisto.keys.domain.repository.KeyboardPreferencesRepository
 import com.callisto.keys.keyboard.theme.repository.BackgroundImageImporter
@@ -160,6 +165,18 @@ abstract class DataModule {
         impl: DefaultSwipeDecoder,
     ): SwipeDecoder
 
+    @Binds
+    @Singleton
+    abstract fun bindTypingBehaviorRepository(
+        impl: RoomTypingBehaviorRepository,
+    ): TypingBehaviorRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSuggestionPersonalizationHook(
+        impl: SuggestionRankingPersonalizer,
+    ): SuggestionPersonalizationHook
+
     companion object {
         @Provides
         @Singleton
@@ -174,6 +191,7 @@ abstract class DataModule {
             CallistoDatabase.MIGRATION_2_3,
             CallistoDatabase.MIGRATION_3_4,
             CallistoDatabase.MIGRATION_4_5,
+            CallistoDatabase.MIGRATION_5_6,
         ).build()
 
         @Provides
@@ -220,5 +238,10 @@ abstract class DataModule {
         fun provideImportedStickerDao(
             database: CallistoDatabase,
         ): ImportedStickerDao = database.importedStickerDao()
+
+        @Provides
+        fun providePersonalizationDao(
+            database: CallistoDatabase,
+        ): PersonalizationDao = database.personalizationDao()
     }
 }

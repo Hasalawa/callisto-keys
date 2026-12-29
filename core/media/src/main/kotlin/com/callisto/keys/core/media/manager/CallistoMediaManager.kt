@@ -136,14 +136,23 @@ class CallistoMediaManager @Inject constructor(
             selectedEmojiCategoryFlow,
             selectedSkinToneFlow,
             searchQueryFlow.map { it.trim() }.distinctUntilChanged(),
-            preferencesFlow.map { it.mediaShowRecentEmojis }.distinctUntilChanged(),
-        ) { usageMap, category, skinTone, query, showRecent ->
-            EmojiInputBundle(usageMap, category, skinTone, query, showRecent)
+            preferencesFlow.map {
+                it.mediaShowRecentEmojis to (it.personalizationEnabled && it.personalizedEmojiOrderingEnabled)
+            }.distinctUntilChanged(),
+        ) { usageMap, category, skinTone, query, (showRecent, personalizedOrdering) ->
+            EmojiInputBundle(usageMap, category, skinTone, query, showRecent, personalizedOrdering)
         }.map { bundle ->
             val now = clock.currentTimeMillis()
             val allWithUsage = EmojiSortingStrategy.resolveAllWithUsage(bundle.usageMap)
             val recent = if (bundle.showRecent) {
-                EmojiSortingStrategy.sortRecent(bundle.usageMap.values, now).mapNotNull { rec ->
+                val sortedRecords = if (bundle.personalizedOrdering) {
+                    EmojiSortingStrategy.sortRecent(bundle.usageMap.values, now)
+                } else {
+                    bundle.usageMap.values
+                        .filter { it.usageCount > 0 }
+                        .sortedByDescending { it.lastUsedAt }
+                }
+                sortedRecords.mapNotNull { rec ->
                     val base = allWithUsage.firstOrNull { it.unicode == rec.baseUnicode } ?: return@mapNotNull null
                     base.copy(
                         unicode = EmojiSkinToneMapper.applySkinTone(
@@ -323,11 +332,22 @@ class CallistoMediaManager @Inject constructor(
         val nextOpen = !_state.value.isPanelOpen
         if (!nextOpen) {
             searchQueryFlow.value = ""
-        } else if (_state.value.activeTab == MediaPanelTab.GIF &&
-            _state.value.gifResults.isEmpty() &&
-            _state.value.gifSearchEnabled
-        ) {
-            triggerGifFetch(_state.value.gifQuery)
+        } else {
+            val prefs = preferencesFlow.value
+            if (prefs.personalizationEnabled && prefs.personalizedEmojiOrderingEnabled) {
+                val preferredCat = runCatching {
+                    EmojiCategory.valueOf(prefs.preferredEmojiCategory)
+                }.getOrNull()
+                if (preferredCat != null && searchQueryFlow.value.isEmpty()) {
+                    selectedEmojiCategoryFlow.value = preferredCat
+                }
+            }
+            if (_state.value.activeTab == MediaPanelTab.GIF &&
+                _state.value.gifResults.isEmpty() &&
+                _state.value.gifSearchEnabled
+            ) {
+                triggerGifFetch(_state.value.gifQuery)
+            }
         }
         _state.update {
             it.copy(
@@ -841,6 +861,7 @@ class CallistoMediaManager @Inject constructor(
         val skinTone: EmojiSkinTonePreference,
         val query: String,
         val showRecent: Boolean,
+        val personalizedOrdering: Boolean = true,
     )
 
     private data class EmojiOutputBundle(

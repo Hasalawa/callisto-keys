@@ -17,8 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GifItemEntity::class,
         StickerUsageEntity::class,
         ImportedStickerEntity::class,
+        SuggestionFeedbackEntity::class,
+        BehaviorCounterEntity::class,
+        AdaptiveRecommendationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class CallistoDatabase : RoomDatabase() {
@@ -31,6 +34,7 @@ abstract class CallistoDatabase : RoomDatabase() {
     abstract fun gifItemDao(): GifItemDao
     abstract fun stickerUsageDao(): StickerUsageDao
     abstract fun importedStickerDao(): ImportedStickerDao
+    abstract fun personalizationDao(): PersonalizationDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -226,6 +230,60 @@ abstract class CallistoDatabase : RoomDatabase() {
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_media_imported_stickers_createdAt` ON `media_imported_stickers` (`createdAt`)",
+                )
+            }
+        }
+
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personalization_suggestion_feedback` (
+                        `normalizedCandidate` TEXT NOT NULL,
+                        `languageTag` TEXT NOT NULL,
+                        `acceptedCount` INTEGER NOT NULL,
+                        `rejectedCount` INTEGER NOT NULL,
+                        `correctionCount` INTEGER NOT NULL,
+                        `swipeAcceptedCount` INTEGER NOT NULL,
+                        `lastUpdatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`normalizedCandidate`, `languageTag`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_personalization_suggestion_feedback_lastUpdatedAt` ON `personalization_suggestion_feedback` (`lastUpdatedAt`)",
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personalization_behavior_counters` (
+                        `bucket` TEXT NOT NULL,
+                        `metricKey` TEXT NOT NULL,
+                        `count` INTEGER NOT NULL,
+                        `lastUpdatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`bucket`, `metricKey`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_personalization_behavior_counters_bucket` ON `personalization_behavior_counters` (`bucket`)",
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personalization_recommendations` (
+                        `id` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `previousValue` TEXT,
+                        `suggestedValue` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_personalization_recommendations_status` ON `personalization_recommendations` (`status`)",
                 )
             }
         }

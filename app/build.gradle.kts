@@ -60,6 +60,7 @@ dependencies {
     implementation(project(":core:ai"))
     implementation(project(":core:clipboard"))
     implementation(project(":core:media"))
+    implementation(project(":core:personalization"))
     implementation(project(":core:voice"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:preferences"))
@@ -72,6 +73,7 @@ dependencies {
     implementation(project(":keyboard:theme"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:dashboard"))
+    implementation(project(":feature:personalization"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:themes"))
 

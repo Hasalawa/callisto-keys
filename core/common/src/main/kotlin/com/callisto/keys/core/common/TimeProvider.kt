@@ -5,6 +5,7 @@ package com.callisto.keys.core.common
  */
 interface TimeProvider {
     fun elapsedRealtimeMillis(): Long
+    fun currentTimeMillis(): Long = System.currentTimeMillis()
 }
 
 class SystemTimeProvider : TimeProvider {

@@ -123,6 +123,14 @@ object CallistoPreferenceKeys {
     val SWIPE_AUTO_INSERT_ENABLED = booleanPreferencesKey("swipe_auto_insert_enabled")
     val SWIPE_ENGLISH_ENABLED = booleanPreferencesKey("swipe_english_enabled")
     val SWIPE_SINHALA_EXPERIMENTAL_ENABLED = booleanPreferencesKey("swipe_sinhala_experimental_enabled")
+    val PERSONALIZATION_ENABLED = booleanPreferencesKey("personalization_enabled")
+    val PERSONALIZED_SUGGESTIONS_ENABLED = booleanPreferencesKey("personalized_suggestions_enabled")
+    val LEARN_ACCEPTED_SUGGESTIONS = booleanPreferencesKey("learn_accepted_suggestions")
+    val LEARN_FROM_CORRECTIONS = booleanPreferencesKey("learn_from_corrections")
+    val LANGUAGE_PREFERENCE_ASSISTANCE_ENABLED = booleanPreferencesKey("language_preference_assistance_enabled")
+    val ADAPTIVE_RECOMMENDATIONS_ENABLED = booleanPreferencesKey("adaptive_recommendations_enabled")
+    val PERSONALIZED_EMOJI_ORDERING_ENABLED = booleanPreferencesKey("personalized_emoji_ordering_enabled")
+    val PREFERRED_EMOJI_CATEGORY = stringPreferencesKey("preferred_emoji_category")
 }
 
 /**
@@ -250,6 +258,19 @@ class CallistoPreferencesDataSource @Inject constructor(
                 swipeEnglishEnabled = prefs[CallistoPreferenceKeys.SWIPE_ENGLISH_ENABLED] ?: true,
                 swipeSinhalaExperimentalEnabled =
                     prefs[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] ?: false,
+                personalizationEnabled = prefs[CallistoPreferenceKeys.PERSONALIZATION_ENABLED] ?: true,
+                personalizedSuggestionsEnabled =
+                    prefs[CallistoPreferenceKeys.PERSONALIZED_SUGGESTIONS_ENABLED] ?: true,
+                learnAcceptedSuggestions = prefs[CallistoPreferenceKeys.LEARN_ACCEPTED_SUGGESTIONS] ?: true,
+                learnFromCorrections = prefs[CallistoPreferenceKeys.LEARN_FROM_CORRECTIONS] ?: true,
+                languagePreferenceAssistanceEnabled =
+                    prefs[CallistoPreferenceKeys.LANGUAGE_PREFERENCE_ASSISTANCE_ENABLED] ?: true,
+                adaptiveRecommendationsEnabled =
+                    prefs[CallistoPreferenceKeys.ADAPTIVE_RECOMMENDATIONS_ENABLED] ?: true,
+                personalizedEmojiOrderingEnabled =
+                    prefs[CallistoPreferenceKeys.PERSONALIZED_EMOJI_ORDERING_ENABLED] ?: true,
+                preferredEmojiCategory =
+                    prefs[CallistoPreferenceKeys.PREFERRED_EMOJI_CATEGORY] ?: "SMILEYS_EMOTION",
             )
         }
 
@@ -432,6 +453,14 @@ class CallistoPreferencesDataSource @Inject constructor(
             prefs[CallistoPreferenceKeys.SWIPE_AUTO_INSERT_ENABLED] = true
             prefs[CallistoPreferenceKeys.SWIPE_ENGLISH_ENABLED] = true
             prefs[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] = false
+            prefs[CallistoPreferenceKeys.PERSONALIZATION_ENABLED] = true
+            prefs[CallistoPreferenceKeys.PERSONALIZED_SUGGESTIONS_ENABLED] = true
+            prefs[CallistoPreferenceKeys.LEARN_ACCEPTED_SUGGESTIONS] = true
+            prefs[CallistoPreferenceKeys.LEARN_FROM_CORRECTIONS] = true
+            prefs[CallistoPreferenceKeys.LANGUAGE_PREFERENCE_ASSISTANCE_ENABLED] = true
+            prefs[CallistoPreferenceKeys.ADAPTIVE_RECOMMENDATIONS_ENABLED] = true
+            prefs[CallistoPreferenceKeys.PERSONALIZED_EMOJI_ORDERING_ENABLED] = true
+            prefs[CallistoPreferenceKeys.PREFERRED_EMOJI_CATEGORY] = "SMILEYS_EMOTION"
         }
     }
 
@@ -605,6 +634,38 @@ class CallistoPreferencesDataSource @Inject constructor(
 
     suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean) {
         dataStore.edit { it[CallistoPreferenceKeys.SWIPE_SINHALA_EXPERIMENTAL_ENABLED] = enabled }
+    }
+
+    suspend fun setPersonalizationEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.PERSONALIZATION_ENABLED] = enabled }
+    }
+
+    suspend fun setPersonalizedSuggestionsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.PERSONALIZED_SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setLearnAcceptedSuggestions(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.LEARN_ACCEPTED_SUGGESTIONS] = enabled }
+    }
+
+    suspend fun setLearnFromCorrections(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.LEARN_FROM_CORRECTIONS] = enabled }
+    }
+
+    suspend fun setLanguagePreferenceAssistanceEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.LANGUAGE_PREFERENCE_ASSISTANCE_ENABLED] = enabled }
+    }
+
+    suspend fun setAdaptiveRecommendationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.ADAPTIVE_RECOMMENDATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setPersonalizedEmojiOrderingEnabled(enabled: Boolean) {
+        dataStore.edit { it[CallistoPreferenceKeys.PERSONALIZED_EMOJI_ORDERING_ENABLED] = enabled }
+    }
+
+    suspend fun setPreferredEmojiCategory(category: String) {
+        dataStore.edit { it[CallistoPreferenceKeys.PREFERRED_EMOJI_CATEGORY] = category.ifBlank { "SMILEYS_EMOTION" } }
     }
 }
 

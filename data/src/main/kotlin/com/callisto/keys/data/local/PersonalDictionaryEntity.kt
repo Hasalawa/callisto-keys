@@ -57,6 +57,9 @@ interface PersonalDictionaryDao {
     @Query("SELECT * FROM personal_dictionary ORDER BY usageCount DESC, createdAt DESC")
     suspend fun getAll(): List<PersonalDictionaryEntity>
 
+    @Query("SELECT * FROM personal_dictionary WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): PersonalDictionaryEntity?
+
     @Query("SELECT * FROM personal_dictionary WHERE normalizedWord = :normalizedWord AND language = :language LIMIT 1")
     suspend fun findByNormalizedAndLanguage(normalizedWord: String, language: String): PersonalDictionaryEntity?
 
@@ -65,6 +68,9 @@ interface PersonalDictionaryDao {
 
     @Query("DELETE FROM personal_dictionary WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM personal_dictionary")
+    suspend fun deleteAll()
 
     @Query("UPDATE personal_dictionary SET usageCount = usageCount + 1 WHERE normalizedWord = :normalizedWord AND language = :language")
     suspend fun incrementUsage(normalizedWord: String, language: String)

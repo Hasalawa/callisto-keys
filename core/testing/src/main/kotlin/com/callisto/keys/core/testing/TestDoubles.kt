@@ -320,6 +320,30 @@ class FakeKeyboardPreferencesRepository(
     override suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit> =
         mutate { it.copy(swipeSinhalaExperimentalEnabled = enabled) }
 
+    override suspend fun setPersonalizationEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(personalizationEnabled = enabled) }
+
+    override suspend fun setPersonalizedSuggestionsEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(personalizedSuggestionsEnabled = enabled) }
+
+    override suspend fun setLearnAcceptedSuggestions(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(learnAcceptedSuggestions = enabled) }
+
+    override suspend fun setLearnFromCorrections(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(learnFromCorrections = enabled) }
+
+    override suspend fun setLanguagePreferenceAssistanceEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(languagePreferenceAssistanceEnabled = enabled) }
+
+    override suspend fun setAdaptiveRecommendationsEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(adaptiveRecommendationsEnabled = enabled) }
+
+    override suspend fun setPersonalizedEmojiOrderingEnabled(enabled: Boolean): AppResult<Unit> =
+        mutate { it.copy(personalizedEmojiOrderingEnabled = enabled) }
+
+    override suspend fun setPreferredEmojiCategory(category: String): AppResult<Unit> =
+        mutate { it.copy(preferredEmojiCategory = category.ifBlank { "SMILEYS_EMOTION" }) }
+
     private fun mutate(transform: (KeyboardPreferences) -> KeyboardPreferences): AppResult<Unit> {
         if (failNextWrite) {
             failNextWrite = false

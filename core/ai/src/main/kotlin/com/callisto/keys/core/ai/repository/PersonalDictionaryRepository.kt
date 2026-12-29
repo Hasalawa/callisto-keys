@@ -21,7 +21,9 @@ interface PersonalDictionaryRepository {
     fun containsWord(word: String, language: String? = null): Boolean
     fun searchPrefix(prefix: String, language: String? = null, limit: Int = 5): List<PersonalDictionaryEntry>
     suspend fun addWord(word: String, language: String = "en"): AppResult<PersonalDictionaryEntry>
+    suspend fun updateWord(id: Long, newWord: String, language: String): AppResult<PersonalDictionaryEntry>
     suspend fun removeWord(id: Long): AppResult<Unit>
+    suspend fun clearAll(): AppResult<Unit>
     suspend fun recordUsage(normalizedWord: String, language: String)
 }
 
@@ -96,8 +98,33 @@ class InMemoryPersonalDictionaryRepository @Inject constructor(
         return AppResult.Success(requireNotNull(saved))
     }
 
+    override suspend fun updateWord(id: Long, newWord: String, language: String): AppResult<PersonalDictionaryEntry> {
+        val trimmed = newWord.trim()
+        if (trimmed.isEmpty()) {
+            return AppResult.Failure("Word cannot be blank")
+        }
+        val normalized = trimmed.lowercase()
+        val lang = language.trim().lowercase().ifEmpty { "en" }
+        val existing = entriesFlow.value.firstOrNull { it.id == id }
+            ?: return AppResult.Failure("Entry not found")
+        val duplicate = entriesFlow.value.firstOrNull {
+            it.id != id && it.normalizedWord == normalized && it.language == lang
+        }
+        if (duplicate != null) {
+            return AppResult.Failure("\"$trimmed\" already exists for ${if (lang == "si") "Sinhala" else "English"}")
+        }
+        val updated = existing.copy(word = trimmed, language = lang, normalizedWord = normalized)
+        entriesFlow.update { current -> current.map { if (it.id == id) updated else it } }
+        return AppResult.Success(updated)
+    }
+
     override suspend fun removeWord(id: Long): AppResult<Unit> {
         entriesFlow.update { current -> current.filterNot { it.id == id } }
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun clearAll(): AppResult<Unit> {
+        entriesFlow.value = emptyList()
         return AppResult.Success(Unit)
     }
 

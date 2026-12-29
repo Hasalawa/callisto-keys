@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +94,7 @@ fun SettingsScreen(
     onOpenPersonalDictionary: () -> Unit = {},
     onOpenSnippetManager: () -> Unit = {},
     onOpenSwipeSettings: () -> Unit = {},
+    onOpenPersonalizationSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -128,6 +130,7 @@ fun SettingsScreen(
         onOpenPersonalDictionary = onOpenPersonalDictionary,
         onOpenSnippetManager = onOpenSnippetManager,
         onOpenSwipeSettings = onOpenSwipeSettings,
+        onOpenPersonalizationSettings = onOpenPersonalizationSettings,
         onOpenAbout = onOpenAbout,
         onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
@@ -221,6 +224,7 @@ internal fun SettingsContent(
     onOpenPersonalDictionary: () -> Unit,
     onOpenSnippetManager: () -> Unit,
     onOpenSwipeSettings: () -> Unit = {},
+    onOpenPersonalizationSettings: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
@@ -651,6 +655,22 @@ internal fun SettingsContent(
                     subtitle = swipeSummary,
                     leadingIcon = Icons.Outlined.Gesture,
                     onClick = onOpenSwipeSettings,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                val personalizationSummary = if (uiState.preferences.personalizationEnabled) {
+                    if (uiState.preferences.personalizedSuggestionsEnabled) {
+                        "On • Personalized ranking active"
+                    } else {
+                        "On • Ranking paused"
+                    }
+                } else {
+                    "Off • No local learning"
+                }
+                CallistoSettingsItem(
+                    title = "Personalization & Learning",
+                    subtitle = personalizationSummary,
+                    leadingIcon = Icons.Outlined.PersonOutline,
+                    onClick = onOpenPersonalizationSettings,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 CallistoSettingsItem(

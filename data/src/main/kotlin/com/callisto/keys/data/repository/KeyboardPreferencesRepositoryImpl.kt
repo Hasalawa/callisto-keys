@@ -306,6 +306,30 @@ class KeyboardPreferencesRepositoryImpl @Inject constructor(
     override suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit> =
         runSafe("swipe_sinhala_experimental_enabled") { dataSource.setSwipeSinhalaExperimentalEnabled(enabled) }
 
+    override suspend fun setPersonalizationEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("personalization_enabled") { dataSource.setPersonalizationEnabled(enabled) }
+
+    override suspend fun setPersonalizedSuggestionsEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("personalized_suggestions_enabled") { dataSource.setPersonalizedSuggestionsEnabled(enabled) }
+
+    override suspend fun setLearnAcceptedSuggestions(enabled: Boolean): AppResult<Unit> =
+        runSafe("learn_accepted_suggestions") { dataSource.setLearnAcceptedSuggestions(enabled) }
+
+    override suspend fun setLearnFromCorrections(enabled: Boolean): AppResult<Unit> =
+        runSafe("learn_from_corrections") { dataSource.setLearnFromCorrections(enabled) }
+
+    override suspend fun setLanguagePreferenceAssistanceEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("language_preference_assistance_enabled") { dataSource.setLanguagePreferenceAssistanceEnabled(enabled) }
+
+    override suspend fun setAdaptiveRecommendationsEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("adaptive_recommendations_enabled") { dataSource.setAdaptiveRecommendationsEnabled(enabled) }
+
+    override suspend fun setPersonalizedEmojiOrderingEnabled(enabled: Boolean): AppResult<Unit> =
+        runSafe("personalized_emoji_ordering_enabled") { dataSource.setPersonalizedEmojiOrderingEnabled(enabled) }
+
+    override suspend fun setPreferredEmojiCategory(category: String): AppResult<Unit> =
+        runSafe("preferred_emoji_category") { dataSource.setPreferredEmojiCategory(category) }
+
     private suspend inline fun runSafe(
         settingName: String,
         crossinline block: suspend () -> Unit,

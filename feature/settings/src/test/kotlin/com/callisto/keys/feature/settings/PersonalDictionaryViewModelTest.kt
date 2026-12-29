@@ -57,5 +57,27 @@ class PersonalDictionaryViewModelTest {
 
         assertEquals(1, viewModel.uiState.value.entries.size)
         assertTrue(viewModel.uiState.value.entries.none { it.id == idToRemove })
+
+        // Edit existing Sinhala entry
+        val sinhalaEntry = viewModel.uiState.value.entries.first()
+        viewModel.onStartEdit(sinhalaEntry)
+        viewModel.onEditWordChanged("කැලිස්ටෝව")
+        viewModel.onSaveEdit()
+        advanceUntilIdle()
+        assertEquals("කැලිස්ටෝව", viewModel.uiState.value.entries.first().word)
+
+        // Export and import portable TSV
+        val exported = viewModel.exportToPortableText()
+        assertTrue(exported.contains("si\tකැලිස්ටෝව"))
+        viewModel.onImportFromText("en\tKotlintest\nsi\tආයුබෝවන්")
+        advanceUntilIdle()
+        assertEquals(3, viewModel.uiState.value.entries.size)
+
+        // Clear all with confirmation
+        viewModel.onRequestClearAll()
+        assertTrue(viewModel.uiState.value.showClearConfirmation)
+        viewModel.onClearAllConfirmed()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.entries.isEmpty())
     }
 }

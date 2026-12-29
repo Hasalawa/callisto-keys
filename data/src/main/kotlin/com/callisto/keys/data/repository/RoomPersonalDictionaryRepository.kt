@@ -111,6 +111,37 @@ class RoomPersonalDictionaryRepository @Inject constructor(
             }
         }
 
+    override suspend fun updateWord(id: Long, newWord: String, language: String): AppResult<PersonalDictionaryEntry> =
+        withContext(dispatchers.io) {
+            val trimmed = newWord.trim()
+            if (trimmed.isEmpty()) {
+                return@withContext AppResult.Failure("Word cannot be blank")
+            }
+            val normalized = trimmed.lowercase()
+            val lang = language.trim().lowercase().ifEmpty { "en" }
+            try {
+                val existing = dao.findById(id)
+                    ?: return@withContext AppResult.Failure("Entry not found")
+                val duplicate = dao.findByNormalizedAndLanguage(normalized, lang)
+                if (duplicate != null && duplicate.id != id) {
+                    return@withContext AppResult.Failure(
+                        "\"$trimmed\" already exists for ${if (lang == "si") "Sinhala" else "English"}",
+                    )
+                }
+                val updated = existing.copy(
+                    word = trimmed,
+                    language = lang,
+                    normalizedWord = normalized,
+                )
+                dao.upsert(updated)
+                refreshSnapshotLocked()
+                AppResult.Success(updated.toDomain())
+            } catch (t: Throwable) {
+                logger.error(TAG, "Failed updating personal dictionary word", t)
+                AppResult.Failure("Unable to update word locally", t)
+            }
+        }
+
     override suspend fun removeWord(id: Long): AppResult<Unit> =
         withContext(dispatchers.io) {
             try {
@@ -120,6 +151,18 @@ class RoomPersonalDictionaryRepository @Inject constructor(
             } catch (t: Throwable) {
                 logger.error(TAG, "Failed removing personal dictionary word", t)
                 AppResult.Failure("Unable to remove word", t)
+            }
+        }
+
+    override suspend fun clearAll(): AppResult<Unit> =
+        withContext(dispatchers.io) {
+            try {
+                dao.deleteAll()
+                snapshot = emptyList()
+                AppResult.Success(Unit)
+            } catch (t: Throwable) {
+                logger.error(TAG, "Failed clearing personal dictionary", t)
+                AppResult.Failure("Unable to clear personal dictionary", t)
             }
         }
 

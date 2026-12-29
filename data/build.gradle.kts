@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:clipboard"))
     implementation(project(":core:language"))
     implementation(project(":core:media"))
+    implementation(project(":core:personalization"))
     implementation(project(":core:preferences"))
     implementation(project(":domain"))
     implementation(project(":keyboard:swipe"))

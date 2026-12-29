@@ -26,6 +26,7 @@ import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.insertion.MediaContentInserter
 import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
+import com.callisto.keys.data.local.AdaptiveRecommendationEntity
 import com.callisto.keys.data.local.CallistoDatabase
 import com.callisto.keys.data.local.ClipboardItemEntity
 import com.callisto.keys.data.local.EmojiUsageEntity
@@ -151,13 +152,14 @@ class CallistoDatabaseMigrationTest {
         }
         v3Helper.writableDatabase.close()
 
-        // 2. Re-open with Room v5 and migrations v3 -> v4 -> v5
+        // 2. Re-open with Room v6 and migrations v3 -> v4 -> v5 -> v6
         val db = Room.databaseBuilder(context, CallistoDatabase::class.java, dbName)
             .addMigrations(
                 CallistoDatabase.MIGRATION_1_2,
                 CallistoDatabase.MIGRATION_2_3,
                 CallistoDatabase.MIGRATION_3_4,
                 CallistoDatabase.MIGRATION_4_5,
+                CallistoDatabase.MIGRATION_5_6,
             )
             .build()
 
@@ -288,6 +290,42 @@ class CallistoDatabaseMigrationTest {
                 ),
             )
             assertEquals(1, importedDao.observeAll().first().size)
+
+            // Phase 10 Personalization DAOs (v6)
+            val pDao = db.personalizationDao()
+            pDao.incrementFeedbackBounded(
+                candidate = "hello",
+                languageTag = "en",
+                acceptedDelta = 3,
+                rejectedDelta = 0,
+                correctionDelta = 0,
+                swipeAcceptedDelta = 1,
+                timestampMs = 6_000L,
+                maxKeep = 500,
+            )
+            val fb = pDao.findFeedback("hello", "en")
+            assertEquals(3, fb?.acceptedCount)
+            assertEquals(1, fb?.swipeAcceptedCount)
+
+            pDao.incrementCounterAtomic("language", "SINHALA_PHONETIC", delta = 2, timestampMs = 6_100L)
+            assertEquals(2, pDao.findCounter("language", "SINHALA_PHONETIC")?.count)
+
+            pDao.upsertRecommendation(
+                AdaptiveRecommendationEntity(
+                    id = "rec_default_lang_SINHALA_PHONETIC",
+                    type = "DEFAULT_LANGUAGE",
+                    status = "APPROVED",
+                    previousValue = "ENGLISH",
+                    suggestedValue = "SINHALA_PHONETIC",
+                    updatedAt = 6_200L,
+                ),
+            )
+            assertEquals(1, pDao.getAllRecommendations().size)
+
+            // Granular clear leaves personal dictionary intact
+            pDao.clearFeedback()
+            assertEquals(0, pDao.getAllFeedback().size)
+            assertEquals(1, db.personalDictionaryDao().getAll().size)
         } finally {
             db.close()
         }

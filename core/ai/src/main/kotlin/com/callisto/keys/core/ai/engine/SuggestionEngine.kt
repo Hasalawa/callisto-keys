@@ -14,6 +14,7 @@ import com.callisto.keys.core.ai.model.SuggestionSource
 import com.callisto.keys.core.ai.model.SuggestionType
 import com.callisto.keys.core.ai.privacy.AIPrivacyManager
 import com.callisto.keys.core.ai.privacy.AIPrivacyPolicy
+import com.callisto.keys.core.ai.ranking.SuggestionPersonalizationHook
 import com.callisto.keys.core.ai.ranking.SuggestionRanker
 import com.callisto.keys.core.ai.repository.InMemoryPersonalDictionaryRepository
 import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
@@ -77,6 +78,7 @@ class SuggestionEngine @Inject constructor(
     private val contextBuilder: ContextBuilder,
     private val privacyManager: AIPrivacyManager,
     private val suggestionRepository: SuggestionRepository?,
+    private val personalizationHook: SuggestionPersonalizationHook = SuggestionPersonalizationHook.NoOp,
 ) {
     fun buildContext(
         textBeforeCursor: String,
@@ -112,11 +114,17 @@ class SuggestionEngine @Inject constructor(
                 nextWordEnabled = preferences.nextWordPredictionEnabled,
                 limit = limit,
             )
-            return suggestionRanker.rank(
+            val rankedNext = suggestionRanker.rank(
                 candidates = nextWords,
                 currentInput = "",
                 limit = limit,
                 languageMode = context.languageMode,
+            )
+            return personalizationHook.personalize(
+                candidates = rankedNext,
+                preferences = preferences,
+                languageMode = context.languageMode,
+                isSensitiveField = policy.isSensitiveField || policy.isPasswordOrPin,
             )
         }
 
@@ -312,11 +320,17 @@ class SuggestionEngine @Inject constructor(
             )
         }
 
-        return suggestionRanker.rank(
+        val ranked = suggestionRanker.rank(
             candidates = collected,
             currentInput = current,
             limit = limit,
             languageMode = context.languageMode,
+        )
+        return personalizationHook.personalize(
+            candidates = ranked,
+            preferences = preferences,
+            languageMode = context.languageMode,
+            isSensitiveField = policy.isSensitiveField || policy.isPasswordOrPin,
         )
     }
 
@@ -492,6 +506,7 @@ class SuggestionEngine @Inject constructor(
             personalDictionary: PersonalDictionaryRepository = InMemoryPersonalDictionaryRepository(),
             wordCandidateProvider: WordCandidateProvider,
             normalizationService: SinhalaNormalizationService = SinhalaNormalizationService(),
+            personalizationHook: SuggestionPersonalizationHook = SuggestionPersonalizationHook.NoOp,
         ): SuggestionEngine {
             val privacyManager = AIPrivacyManager()
             val englishDict = EnglishSeedDictionary()
@@ -516,6 +531,7 @@ class SuggestionEngine @Inject constructor(
                 contextBuilder = contextBuilder,
                 privacyManager = privacyManager,
                 suggestionRepository = null,
+                personalizationHook = personalizationHook,
             )
         }
     }

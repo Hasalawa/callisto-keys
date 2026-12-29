@@ -529,3 +529,59 @@ class SetSwipeSinhalaExperimentalEnabledUseCase @Inject constructor(
     suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
         repository.setSwipeSinhalaExperimentalEnabled(enabled)
 }
+
+class SetPersonalizationEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setPersonalizationEnabled(enabled)
+}
+
+class SetPersonalizedSuggestionsEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setPersonalizedSuggestionsEnabled(enabled)
+}
+
+class SetLearnAcceptedSuggestionsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setLearnAcceptedSuggestions(enabled)
+}
+
+class SetLearnFromCorrectionsUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setLearnFromCorrections(enabled)
+}
+
+class SetLanguagePreferenceAssistanceEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setLanguagePreferenceAssistanceEnabled(enabled)
+}
+
+class SetAdaptiveRecommendationsEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setAdaptiveRecommendationsEnabled(enabled)
+}
+
+class SetPersonalizedEmojiOrderingEnabledUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(enabled: Boolean): AppResult<Unit> =
+        repository.setPersonalizedEmojiOrderingEnabled(enabled)
+}
+
+class SetPreferredEmojiCategoryUseCase @Inject constructor(
+    private val repository: KeyboardPreferencesRepository,
+) {
+    suspend operator fun invoke(category: String): AppResult<Unit> =
+        repository.setPreferredEmojiCategory(category)
+}

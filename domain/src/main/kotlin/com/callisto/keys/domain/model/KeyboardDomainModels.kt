@@ -456,6 +456,14 @@ data class KeyboardPreferences(
     val swipeAutoInsertEnabled: Boolean = true,
     val swipeEnglishEnabled: Boolean = true,
     val swipeSinhalaExperimentalEnabled: Boolean = false,
+    val personalizationEnabled: Boolean = true,
+    val personalizedSuggestionsEnabled: Boolean = true,
+    val learnAcceptedSuggestions: Boolean = true,
+    val learnFromCorrections: Boolean = true,
+    val languagePreferenceAssistanceEnabled: Boolean = true,
+    val adaptiveRecommendationsEnabled: Boolean = true,
+    val personalizedEmojiOrderingEnabled: Boolean = true,
+    val preferredEmojiCategory: String = "SMILEYS_EMOTION",
 ) {
     val effectiveHeightDp: Int
         get() = (customHeightDp ?: heightPreset.keyboardBodyHeightDp).coerceIn(180, 320)

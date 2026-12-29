@@ -32,6 +32,9 @@ import com.callisto.keys.core.media.insertion.RichContentSupportChecker
 import com.callisto.keys.core.media.manager.CallistoMediaManager
 import com.callisto.keys.core.media.model.MediaInsertEvent
 import com.callisto.keys.core.media.model.RichContentInsertResult
+import com.callisto.keys.core.personalization.domain.engine.PersonalizationEngine
+import com.callisto.keys.core.personalization.domain.model.PersonalizationEvent
+import com.callisto.keys.core.personalization.domain.repository.TypingBehaviorRepository
 import com.callisto.keys.core.voice.VoiceInputManager
 import com.callisto.keys.core.voice.permission.VoicePermissionStatus
 import com.callisto.keys.core.voice.state.VoiceInputState
@@ -41,6 +44,7 @@ import com.callisto.keys.domain.model.VoiceLanguagePreference
 import com.callisto.keys.domain.usecase.ObserveKeyboardPreferencesUseCase
 import com.callisto.keys.domain.usecase.SetClipboardCapturePausedUseCase
 import com.callisto.keys.domain.usecase.SetDefaultEmojiSkinToneUseCase
+import com.callisto.keys.domain.usecase.SetPreferredEmojiCategoryUseCase
 import com.callisto.keys.domain.usecase.UpdateLastUsedLanguageModeUseCase
 import com.callisto.keys.keyboard.engine.config.EditorFieldType
 import com.callisto.keys.keyboard.engine.config.KeyboardConfiguration
@@ -143,6 +147,15 @@ class CallistoKeyboardService : InputMethodService() {
     @Inject
     lateinit var swipeDictionaryRepository: SwipeDictionaryRepository
 
+    @Inject
+    lateinit var personalizationEngine: PersonalizationEngine
+
+    @Inject
+    lateinit var typingBehaviorRepository: TypingBehaviorRepository
+
+    @Inject
+    lateinit var setPreferredEmojiCategory: SetPreferredEmojiCategoryUseCase
+
     private lateinit var serviceScope: CoroutineScope
     private lateinit var swipeCandidateController: SwipeCandidateController
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
@@ -177,6 +190,7 @@ class CallistoKeyboardService : InputMethodService() {
             dictionaryRepository.ensureSeeded()
             personalDictionaryRepository.warmSnapshot()
             swipeDictionaryRepository.ensureIndexed()
+            typingBehaviorRepository.warmSnapshot()
         }
 
         inputConnectionBridge = AndroidInputConnectionBridge(
@@ -421,6 +435,14 @@ class CallistoKeyboardService : InputMethodService() {
                         swipeAutoInsertEnabled = prefs.swipeAutoInsertEnabled,
                         swipeEnglishEnabled = prefs.swipeEnglishEnabled,
                         swipeSinhalaExperimentalEnabled = prefs.swipeSinhalaExperimentalEnabled,
+                        personalizationEnabled = prefs.personalizationEnabled,
+                        personalizedSuggestionsEnabled = prefs.personalizedSuggestionsEnabled,
+                        learnAcceptedSuggestions = prefs.learnAcceptedSuggestions,
+                        learnFromCorrections = prefs.learnFromCorrections,
+                        languagePreferenceAssistanceEnabled = prefs.languagePreferenceAssistanceEnabled,
+                        adaptiveRecommendationsEnabled = prefs.adaptiveRecommendationsEnabled,
+                        personalizedEmojiOrderingEnabled = prefs.personalizedEmojiOrderingEnabled,
+                        preferredEmojiCategory = prefs.preferredEmojiCategory,
                     )
                     clipboardManager.onPreferencesChanged(prefs)
                     mediaManager.onPreferencesChanged(prefs)
@@ -497,6 +519,8 @@ class CallistoKeyboardService : InputMethodService() {
             fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
+                val stateBefore = eventProcessor.state.value
+                recordPersonalizationEvent(event, stateBefore)
                 if (event is KeyboardEvent.SuggestionSelected &&
                     event.suggestion.suggestionType == SuggestionType.SWIPE_CANDIDATE
                 ) {
@@ -507,6 +531,13 @@ class CallistoKeyboardService : InputMethodService() {
                 }
                 if (!handleClipboardSearchEvent(event) && !handleMediaSearchEvent(event)) {
                     eventProcessor.process(event)
+                }
+                if (event is KeyboardEvent.CycleLanguageMode || event is KeyboardEvent.SetLanguageMode) {
+                    val stateAfter = eventProcessor.state.value
+                    emitPersonalizationSignal(
+                        PersonalizationEvent.LanguageModeUsed(stateAfter.languageMode),
+                        stateAfter,
+                    )
                 }
                 if (event is KeyboardEvent.RequestSentenceAssist && latestPreferences.allowRemoteAiProcessing) {
                     val curState = eventProcessor.state.value
@@ -663,6 +694,21 @@ class CallistoKeyboardService : InputMethodService() {
             }
             onMediaEmojiCategorySelected = { category ->
                 mediaManager.selectEmojiCategory(category)
+                val curState = eventProcessor.state.value
+                emitPersonalizationSignal(
+                    PersonalizationEvent.EmojiCategoryUsed(category.name),
+                    curState,
+                )
+                if (
+                    latestPreferences.personalizationEnabled &&
+                    latestPreferences.personalizedEmojiOrderingEnabled &&
+                    !curState.editorConfiguration.isSensitive &&
+                    !curState.editorConfiguration.noPersonalizedLearning
+                ) {
+                    serviceScope.launch(dispatcherProvider.io) {
+                        setPreferredEmojiCategory(category.name)
+                    }
+                }
             }
             onMediaSkinToneSelected = { tone ->
                 mediaManager.selectSkinTone(tone)
@@ -1006,6 +1052,111 @@ class CallistoKeyboardService : InputMethodService() {
             isSoftKeyboardFlag = isSoft,
             interceptPrintableKeys = false,
         )
+    }
+
+    private fun recordPersonalizationEvent(
+        event: KeyboardEvent,
+        stateBefore: com.callisto.keys.keyboard.engine.state.KeyboardState,
+    ) {
+        when (event) {
+            is KeyboardEvent.SuggestionSelected -> {
+                val sug = event.suggestion
+                emitPersonalizationSignal(
+                    PersonalizationEvent.SuggestionAccepted(
+                        candidateText = sug.text,
+                        languageTag = sug.language,
+                        isSwipe = sug.suggestionType == SuggestionType.SWIPE_CANDIDATE,
+                    ),
+                    stateBefore,
+                )
+                if (
+                    sug.suggestionType == SuggestionType.PERSONAL_DICTIONARY &&
+                    !stateBefore.editorConfiguration.isSensitive &&
+                    !stateBefore.editorConfiguration.noPersonalizedLearning &&
+                    latestPreferences.personalizationEnabled
+                ) {
+                    serviceScope.launch(dispatcherProvider.io) {
+                        personalDictionaryRepository.recordUsage(sug.text, sug.language)
+                    }
+                }
+            }
+
+            is KeyboardEvent.CandidateSelected -> {
+                emitPersonalizationSignal(
+                    PersonalizationEvent.SuggestionAccepted(
+                        candidateText = event.candidate.text,
+                        languageTag = "si",
+                        isSwipe = false,
+                    ),
+                    stateBefore,
+                )
+            }
+
+            KeyboardEvent.DismissSuggestions -> {
+                val top = stateBefore.composingState.smartSuggestions.firstOrNull()
+                if (top != null && top.suggestionType != SuggestionType.EXACT_INPUT) {
+                    emitPersonalizationSignal(
+                        PersonalizationEvent.SuggestionRejected(
+                            candidateText = top.text,
+                            languageTag = top.language,
+                        ),
+                        stateBefore,
+                    )
+                }
+            }
+
+            is KeyboardEvent.KeyPress -> when (val action = event.action) {
+                KeyAction.DeleteBackward -> {
+                    val undo = stateBefore.composingState.lastAutocorrectUndo
+                    if (undo != null) {
+                        emitPersonalizationSignal(
+                            PersonalizationEvent.AutocorrectReverted(
+                                rejectedCorrection = undo.correctedWord,
+                                languageTag = "en",
+                            ),
+                            stateBefore,
+                        )
+                    }
+                }
+
+                is KeyAction.SwitchMode -> {
+                    emitPersonalizationSignal(
+                        PersonalizationEvent.LayoutModeUsed(action.targetMode.name),
+                        stateBefore,
+                    )
+                }
+
+                is KeyAction.CommitPunctuation -> {
+                    emitPersonalizationSignal(
+                        PersonalizationEvent.SymbolUsed(action.text),
+                        stateBefore,
+                    )
+                }
+
+                else -> Unit
+            }
+
+            else -> Unit
+        }
+    }
+
+    private fun emitPersonalizationSignal(
+        event: PersonalizationEvent,
+        state: com.callisto.keys.keyboard.engine.state.KeyboardState,
+    ) {
+        val editor = state.editorConfiguration
+        if (editor.isSensitive || editor.noPersonalizedLearning || !latestPreferences.personalizationEnabled) {
+            return
+        }
+        val prefsSnapshot = latestPreferences
+        serviceScope.launch(dispatcherProvider.default) {
+            personalizationEngine.processEvent(
+                event = event,
+                preferences = prefsSnapshot,
+                isSensitiveField = editor.isSensitive,
+                noPersonalizedLearning = editor.noPersonalizedLearning,
+            )
+        }
     }
 
     private fun handleClipboardSearchEvent(event: KeyboardEvent): Boolean {

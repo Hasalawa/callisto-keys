@@ -99,4 +99,12 @@ interface KeyboardPreferencesRepository {
     suspend fun setSwipeAutoInsertEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setSwipeEnglishEnabled(enabled: Boolean): AppResult<Unit>
     suspend fun setSwipeSinhalaExperimentalEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setPersonalizationEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setPersonalizedSuggestionsEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setLearnAcceptedSuggestions(enabled: Boolean): AppResult<Unit>
+    suspend fun setLearnFromCorrections(enabled: Boolean): AppResult<Unit>
+    suspend fun setLanguagePreferenceAssistanceEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setAdaptiveRecommendationsEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setPersonalizedEmojiOrderingEnabled(enabled: Boolean): AppResult<Unit>
+    suspend fun setPreferredEmojiCategory(category: String): AppResult<Unit>
 }

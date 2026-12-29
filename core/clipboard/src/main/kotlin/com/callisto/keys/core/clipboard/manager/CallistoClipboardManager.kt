@@ -76,6 +76,9 @@ class CallistoClipboardManager @Inject constructor(
     private var currentSensitiveField: Boolean = false
 
     @Volatile
+    private var currentNoPersonalizedLearning: Boolean = false
+
+    @Volatile
     private var previousHistoryEnabled: Boolean = true
 
     init {
@@ -143,9 +146,14 @@ class CallistoClipboardManager @Inject constructor(
         }
     }
 
-    fun onInputSessionUpdated(inputSessionToken: Long, isSensitiveField: Boolean) {
+    fun onInputSessionUpdated(
+        inputSessionToken: Long,
+        isSensitiveField: Boolean,
+        noPersonalizedLearning: Boolean = false,
+    ) {
         currentInputSessionToken = inputSessionToken
         currentSensitiveField = isSensitiveField
+        currentNoPersonalizedLearning = noPersonalizedLearning
         _state.update {
             it.copy(
                 isSensitiveField = isSensitiveField,
@@ -160,10 +168,11 @@ class CallistoClipboardManager @Inject constructor(
         inputSessionToken: Long,
         isSensitiveField: Boolean,
         preferences: KeyboardPreferences,
+        noPersonalizedLearning: Boolean = false,
     ) {
         onPreferencesChanged(preferences)
-        onInputSessionUpdated(inputSessionToken, isSensitiveField)
-        if (!isSensitiveField && preferences.clipboardHistoryEnabled) {
+        onInputSessionUpdated(inputSessionToken, isSensitiveField, noPersonalizedLearning)
+        if (!isSensitiveField && !noPersonalizedLearning && preferences.clipboardHistoryEnabled) {
             systemClipboard.startObserving {
                 captureCurrentClipboard(manualTrigger = false)
             }
@@ -269,6 +278,9 @@ class CallistoClipboardManager @Inject constructor(
     }
 
     fun captureCurrentClipboard(manualTrigger: Boolean) {
+        if (!manualTrigger && (currentSensitiveField || currentNoPersonalizedLearning)) {
+            return
+        }
         val prefs = preferencesFlow.value
         scope.launch {
             val outcome = when (val read = systemClipboard.readPrimaryClip()) {
@@ -407,8 +419,32 @@ class CallistoClipboardManager @Inject constructor(
     fun copyToSystemClipboard(label: String, text: String): Boolean =
         systemClipboard.writePlainText(label, text)
 
-    fun release() {
+    /**
+     * Cleans up ephemeral IME session state when `InputMethodService.onDestroy()` runs
+     * WITHOUT cancelling the singleton [CoroutineScope], so recreating the IME service
+     * in the same process keeps clipboard history fully functional.
+     */
+    fun onServiceDestroyed() {
         systemClipboard.stopObserving()
+        searchQueryFlow.value = ""
+        currentSensitiveField = false
+        currentNoPersonalizedLearning = false
+        _state.update {
+            it.copy(
+                isPanelOpen = false,
+                isSearchActive = false,
+                searchQuery = "",
+                clearConfirmationPending = false,
+                statusMessage = null,
+            )
+        }
+    }
+
+    /**
+     * Permanently cancels this manager's scope. Intended strictly for test teardown.
+     */
+    fun release() {
+        onServiceDestroyed()
         scope.cancel()
     }
 

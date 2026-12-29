@@ -10,6 +10,8 @@ import com.callisto.keys.core.ai.repository.PersonalDictionaryRepository
 import com.callisto.keys.core.ai.repository.SuggestionRepository
 import com.callisto.keys.core.clipboard.repository.ClipboardHistoryRepository
 import com.callisto.keys.core.clipboard.repository.TextSnippetRepository
+import com.callisto.keys.core.common.CallistoLogger
+import com.callisto.keys.core.common.performance.KeyboardStartupMetrics
 import com.callisto.keys.core.language.dictionary.OfflineWordCandidateProvider
 import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.RuleBasedSinhalaTransliterationEngine
@@ -21,6 +23,7 @@ import com.callisto.keys.core.media.repository.StickerRepository
 import com.callisto.keys.core.personalization.domain.engine.SuggestionRankingPersonalizer
 import com.callisto.keys.core.personalization.domain.repository.TypingBehaviorRepository
 import com.callisto.keys.data.local.CallistoDatabase
+import com.callisto.keys.data.local.CorruptionRecoveringOpenHelperFactory
 import com.callisto.keys.data.local.ClipboardHistoryDao
 import com.callisto.keys.data.local.CustomThemeDao
 import com.callisto.keys.data.local.EmojiUsageDao
@@ -182,10 +185,17 @@ abstract class DataModule {
         @Singleton
         fun provideCallistoDatabase(
             @ApplicationContext context: Context,
+            logger: CallistoLogger,
+            startupMetrics: KeyboardStartupMetrics,
         ): CallistoDatabase = Room.databaseBuilder(
             context,
             CallistoDatabase::class.java,
             "callisto_keys.db",
+        ).openHelperFactory(
+            CorruptionRecoveringOpenHelperFactory(
+                logger = logger,
+                startupMetrics = startupMetrics,
+            ),
         ).addMigrations(
             CallistoDatabase.MIGRATION_1_2,
             CallistoDatabase.MIGRATION_2_3,

@@ -95,6 +95,7 @@ fun SettingsScreen(
     onOpenSnippetManager: () -> Unit = {},
     onOpenSwipeSettings: () -> Unit = {},
     onOpenPersonalizationSettings: () -> Unit = {},
+    onOpenPrivacySecurity: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -131,6 +132,7 @@ fun SettingsScreen(
         onOpenSnippetManager = onOpenSnippetManager,
         onOpenSwipeSettings = onOpenSwipeSettings,
         onOpenPersonalizationSettings = onOpenPersonalizationSettings,
+        onOpenPrivacySecurity = onOpenPrivacySecurity,
         onOpenAbout = onOpenAbout,
         onCategorySelected = viewModel::onCategorySelected,
         onSoundToggled = viewModel::onSoundToggled,
@@ -225,6 +227,7 @@ internal fun SettingsContent(
     onOpenSnippetManager: () -> Unit,
     onOpenSwipeSettings: () -> Unit = {},
     onOpenPersonalizationSettings: () -> Unit = {},
+    onOpenPrivacySecurity: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onCategorySelected: (SettingsCategory) -> Unit,
     onSoundToggled: (Boolean) -> Unit,
@@ -1327,6 +1330,13 @@ internal fun SettingsContent(
                     text = "Restore Default Preferences",
                     onClick = { showResetDialog = true },
                     primary = false,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                CallistoSettingsItem(
+                    title = "Privacy & Security Center",
+                    subtitle = "Security posture, permissions, latency diagnostics & local data wipe",
+                    leadingIcon = Icons.Outlined.Lock,
+                    onClick = onOpenPrivacySecurity,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 CallistoSettingsItem(

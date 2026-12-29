@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
+import com.callisto.keys.core.common.security.SecurityPolicy
 import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.common.MediaError
 import com.callisto.keys.core.media.common.MediaResult
@@ -11,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
 import javax.inject.Inject
@@ -29,6 +31,13 @@ private const val USER_AGENT = "CallistoKeys-Android/1.0"
 
 /**
  * Bounded, HTTPS-only remote transport for GIF JSON queries, lazy thumbnails, and GIF file downloads.
+ *
+ * Security hardening:
+ * - Disables automatic redirects (`instanceFollowRedirects = false`) on every connection.
+ * - Manually follows HTTP 301/302/303/307/308 up to [SecurityPolicy.MAX_REDIRECT_HOPS] while
+ *   re-validating every hop against [GifUrlValidator.isSafeHttpsUrl] to prevent SSRF/downgrade bypasses.
+ * - Verifies GIF magic bytes (`GIF87a` / `GIF89a`) before persisting downloaded GIFs.
+ * - Always cleans up temporary files on error or cancellation.
  */
 @Singleton
 class HttpGifRemoteDataSource @Inject constructor(
@@ -42,20 +51,15 @@ class HttpGifRemoteDataSource @Inject constructor(
         }
         var connection: HttpsURLConnection? = null
         try {
-            connection = (URL(url).openConnection() as HttpsURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = false
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
+            val opened = openValidatedHttpsConnection(url, acceptHeader = "application/json")
+                ?: return@withContext MediaResult.Failure(MediaError.InvalidMediaUrl)
+            connection = opened
             val code = connection.responseCode
             if (code !in 200..299) {
                 return@withContext MediaResult.Failure(MediaError.HttpFailure(code))
             }
             val body = connection.inputStream.use { stream ->
-                readBoundedBytes(stream.readBytesBounded(MAX_JSON_BYTES))
+                stream.readBytesBounded(MAX_JSON_BYTES)
             } ?: return@withContext MediaResult.Failure(MediaError.FileTooLarge)
             MediaResult.Success(String(body, Charsets.UTF_8))
         } catch (ce: CancellationException) {
@@ -78,13 +82,9 @@ class HttpGifRemoteDataSource @Inject constructor(
 
         var connection: HttpsURLConnection? = null
         try {
-            connection = (URL(url).openConnection() as HttpsURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
+            val opened = openValidatedHttpsConnection(url, acceptHeader = "image/*")
+                ?: return@withContext null
+            connection = opened
             if (connection.responseCode !in 200..299) return@withContext null
             val bytes = connection.inputStream.use { it.readBytesBounded(MAX_THUMBNAIL_BYTES) }
                 ?: return@withContext null
@@ -115,14 +115,12 @@ class HttpGifRemoteDataSource @Inject constructor(
         }
 
         var connection: HttpsURLConnection? = null
+        val tempFile = File(target.parentFile, "${target.name}.tmp")
+        var movedToTarget = false
         try {
-            connection = (URL(url).openConnection() as HttpsURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-            }
+            val opened = openValidatedHttpsConnection(url, acceptHeader = "image/gif,image/*")
+                ?: return@withContext MediaResult.Failure(MediaError.InvalidMediaUrl)
+            connection = opened
             val code = connection.responseCode
             if (code !in 200..299) {
                 return@withContext MediaResult.Failure(MediaError.HttpFailure(code))
@@ -134,11 +132,16 @@ class HttpGifRemoteDataSource @Inject constructor(
             val bytes = connection.inputStream.use { it.readBytesBounded(MAX_MEDIA_BYTES) }
                 ?: return@withContext MediaResult.Failure(MediaError.FileTooLarge)
 
-            val tempFile = File(target.parentFile, "${target.name}.tmp")
+            if (!hasValidGifHeader(bytes)) {
+                return@withContext MediaResult.Failure(MediaError.InvalidResponse)
+            }
+
             FileOutputStream(tempFile).use { it.write(bytes) }
-            if (!tempFile.renameTo(target)) {
+            if (tempFile.renameTo(target)) {
+                movedToTarget = true
+            } else {
                 tempFile.copyTo(target, overwrite = true)
-                tempFile.delete()
+                movedToTarget = true
             }
             cacheManager.pruneExpiredAndEnforceCap()
             MediaResult.Success(target)
@@ -153,10 +156,61 @@ class HttpGifRemoteDataSource @Inject constructor(
             MediaResult.Failure(MediaError.StorageFailure("Download failed"))
         } finally {
             connection?.disconnect()
+            if (!movedToTarget || tempFile.exists()) {
+                runCatching { if (tempFile.exists()) tempFile.delete() }
+            }
         }
     }
 
-    private fun readBoundedBytes(bytes: ByteArray?): ByteArray? = bytes
+    private fun openValidatedHttpsConnection(
+        initialUrl: String,
+        acceptHeader: String?,
+        maxRedirects: Int = SecurityPolicy.MAX_REDIRECT_HOPS,
+    ): HttpsURLConnection? {
+        var currentUrl = initialUrl
+        for (hop in 0..maxRedirects) {
+            if (!GifUrlValidator.isSafeHttpsUrl(currentUrl)) return null
+            val conn = (URL(currentUrl).openConnection() as? HttpsURLConnection) ?: return null
+            conn.apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", USER_AGENT)
+                if (acceptHeader != null) {
+                    setRequestProperty("Accept", acceptHeader)
+                }
+            }
+            val code = conn.responseCode
+            if (code in REDIRECT_CODES) {
+                val location = conn.getHeaderField("Location")?.trim()
+                conn.disconnect()
+                if (location.isNullOrEmpty() || hop >= maxRedirects) {
+                    return null
+                }
+                val resolved = runCatching { URI(currentUrl).resolve(location).toString() }.getOrNull()
+                    ?: return null
+                if (!GifUrlValidator.isSafeHttpsUrl(resolved)) {
+                    logger.warn(TAG, "Blocked unsafe redirect hop=$hop")
+                    return null
+                }
+                currentUrl = resolved
+            } else {
+                return conn
+            }
+        }
+        return null
+    }
+
+    private fun hasValidGifHeader(bytes: ByteArray): Boolean {
+        if (bytes.size < 6) return false
+        return bytes[0] == 'G'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == '8'.code.toByte() &&
+            (bytes[4] == '7'.code.toByte() || bytes[4] == '9'.code.toByte()) &&
+            bytes[5] == 'a'.code.toByte()
+    }
 
     private fun java.io.InputStream.readBytesBounded(maxBytes: Int): ByteArray? {
         val out = ByteArrayOutputStream()
@@ -170,5 +224,9 @@ class HttpGifRemoteDataSource @Inject constructor(
             out.write(buf, 0, read)
         }
         return out.toByteArray()
+    }
+
+    private companion object {
+        val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     }
 }

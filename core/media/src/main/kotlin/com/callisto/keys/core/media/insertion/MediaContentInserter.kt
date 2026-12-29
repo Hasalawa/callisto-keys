@@ -9,7 +9,6 @@ import androidx.core.content.FileProvider
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
 import com.callisto.keys.core.common.CallistoLogger
-import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.gif.GifUrlValidator
 import com.callisto.keys.core.media.model.RichContentInsertResult
 import com.callisto.keys.keyboard.engine.config.EditorConfiguration
@@ -27,14 +26,14 @@ private const val TAG = "MediaContentInserter"
 @Singleton
 class MediaContentInserter @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val cacheManager: MediaCacheManager,
+    private val contentUriValidator: ContentUriValidator,
     private val logger: CallistoLogger,
 ) {
     val fileProviderAuthority: String
         get() = "${context.packageName}.media.fileprovider"
 
-    fun buildShareUri(localFile: File): Uri? {
-        if (!localFile.exists() || !cacheManager.isPathInsideApprovedRoots(localFile)) {
+    fun buildShareUri(localFile: File, mimeType: String = "image/png"): Uri? {
+        if (!contentUriValidator.isValidLocalMediaFile(localFile, mimeType)) {
             return null
         }
         return runCatching {
@@ -62,7 +61,7 @@ class MediaContentInserter @Inject constructor(
             return RichContentInsertResult.Failed("Input session changed before media insertion")
         }
 
-        val shareUri = buildShareUri(localFile)
+        val shareUri = buildShareUri(localFile, mimeType)
             ?: return RichContentInsertResult.Failed("Media file is unavailable or outside approved directory")
 
         val safeLinkUri = linkUrl?.takeIf { GifUrlValidator.isSafeHttpsUrl(it) }?.let { Uri.parse(it) }
@@ -108,6 +107,15 @@ class MediaContentInserter @Inject constructor(
             )
         }.onFailure {
             logger.warn(TAG, "commitContent failed", it)
+            if (!targetPackage.isNullOrBlank()) {
+                runCatching {
+                    context.revokeUriPermission(
+                        targetPackage,
+                        shareUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
         }.getOrDefault(false)
 
         return if (committed) {

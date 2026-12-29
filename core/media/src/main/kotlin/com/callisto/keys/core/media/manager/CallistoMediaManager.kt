@@ -3,6 +3,7 @@ package com.callisto.keys.core.media.manager
 import android.graphics.Bitmap
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
+import com.callisto.keys.core.common.performance.CachePolicy
 import com.callisto.keys.core.media.cache.MediaCacheManager
 import com.callisto.keys.core.media.common.MediaError
 import com.callisto.keys.core.media.common.MediaLoadingState
@@ -110,6 +111,9 @@ class CallistoMediaManager @Inject constructor(
 
     @Volatile
     private var currentSensitiveField: Boolean = false
+
+    @Volatile
+    private var currentNoPersonalizedLearning: Boolean = false
 
     @Volatile
     private var currentSupportedMimeTypes: Set<String> = emptySet()
@@ -286,9 +290,11 @@ class CallistoMediaManager @Inject constructor(
         isSensitiveField: Boolean,
         supportedContentMimeTypes: Set<String> = emptySet(),
         targetPackageName: String? = null,
+        noPersonalizedLearning: Boolean = false,
     ) {
         currentInputSessionToken = inputSessionToken
         currentSensitiveField = isSensitiveField
+        currentNoPersonalizedLearning = noPersonalizedLearning
         currentSupportedMimeTypes = supportedContentMimeTypes
         currentTargetPackageName = targetPackageName
         _state.update {
@@ -491,12 +497,14 @@ class CallistoMediaManager @Inject constructor(
         }
         val rendered = item.unicode
         _insertEvents.tryEmit(MediaInsertEvent.CommitEmoji(rendered))
-        scope.launch {
-            emojiRepository.recordUsage(
-                baseUnicode = baseUnicode,
-                renderedUnicode = rendered,
-                timestampMs = clock.currentTimeMillis(),
-            )
+        if (!currentSensitiveField && !currentNoPersonalizedLearning) {
+            scope.launch {
+                emojiRepository.recordUsage(
+                    baseUnicode = baseUnicode,
+                    renderedUnicode = rendered,
+                    timestampMs = clock.currentTimeMillis(),
+                )
+            }
         }
     }
 
@@ -849,9 +857,42 @@ class CallistoMediaManager @Inject constructor(
         return if (rendered == item.unicode) item else item.copy(unicode = rendered)
     }
 
-    fun release() {
+    fun onTrimMemory(level: Int) {
+        if (CachePolicy.shouldTrimMemoryCache(level)) {
+            cacheManager.releaseMemoryCache()
+        }
+    }
+
+    /**
+     * Cleans up ephemeral IME state and memory caches when `InputMethodService.onDestroy()` runs
+     * WITHOUT cancelling the singleton [CoroutineScope], so recreating the IME service in the
+     * same process keeps Emoji/GIF/Sticker panels fully functional.
+     */
+    fun onServiceDestroyed() {
         activeGifJob?.cancel()
+        activeGifJob = null
+        searchQueryFlow.value = ""
+        currentSensitiveField = false
+        currentNoPersonalizedLearning = false
         cacheManager.releaseMemoryCache()
+        _state.update {
+            it.copy(
+                isPanelOpen = false,
+                isSearchActive = false,
+                searchQuery = "",
+                previewGif = null,
+                previewSticker = null,
+                fallbackPrompt = null,
+                statusMessage = null,
+            )
+        }
+    }
+
+    /**
+     * Permanently cancels this manager's scope. Intended strictly for test teardown.
+     */
+    fun release() {
+        onServiceDestroyed()
         scope.cancel()
     }
 

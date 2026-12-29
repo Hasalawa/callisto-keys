@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -329,7 +330,10 @@ class CallistoKeyboardView @JvmOverloads constructor(
             ownedScope = it
         })
 
-    private val backgroundRenderer = KeyboardBackgroundRenderer(resources.displayMetrics.density)
+    private val backgroundRenderer = KeyboardBackgroundRenderer(
+        density = resources.displayMetrics.density,
+        allowedBackgroundDir = File(context.filesDir, "backgrounds"),
+    )
     private var currentTokens: KeyboardVisualTokens = KeyboardVisualTokens.fromKeyboardTheme(BuiltInThemes.CallistoMidnight)
 
     private var latestClipboardState: ClipboardState = ClipboardState()
@@ -674,8 +678,13 @@ class CallistoKeyboardView @JvmOverloads constructor(
     }
 
     private fun updateFlowerEffectState(flowersEnabled: Boolean, heartsEnabled: Boolean) {
-        flowerOverlayView.setEffectsEnabled(flowers = flowersEnabled, hearts = heartsEnabled)
-        val shouldExpand = fullScreenOverlaySupported && (flowersEnabled || heartsEnabled)
+        val animationsDisabled = runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+        val effectiveFlowers = flowersEnabled && !animationsDisabled
+        val effectiveHearts = heartsEnabled && !animationsDisabled
+        flowerOverlayView.setEffectsEnabled(flowers = effectiveFlowers, hearts = effectiveHearts)
+        val shouldExpand = fullScreenOverlaySupported && (effectiveFlowers || effectiveHearts)
         if (fullScreenSkyActive != shouldExpand) {
             fullScreenSkyActive = shouldExpand
             requestLayout()

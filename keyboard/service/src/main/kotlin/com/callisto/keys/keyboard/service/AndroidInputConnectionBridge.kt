@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.callisto.keys.core.common.CallistoLogger
+import com.callisto.keys.core.common.security.SecurityPolicy
 import com.callisto.keys.keyboard.engine.config.ImeActionType
 import com.callisto.keys.keyboard.engine.editing.BridgeKeyCode
 import com.callisto.keys.keyboard.engine.editing.TextEditingBridge
@@ -23,8 +24,9 @@ class AndroidInputConnectionBridge(
 
     override fun commitText(text: String, newCursorPosition: Int): Boolean {
         val ic = inputConnectionProvider() ?: return false
+        val safeText = sanitizeIpcText(text)
         return runCatching {
-            ic.commitText(text, newCursorPosition)
+            ic.commitText(safeText, newCursorPosition)
         }.onFailure { error ->
             logger.warn(TAG, "commitText failed", error)
         }.getOrDefault(false)
@@ -32,8 +34,9 @@ class AndroidInputConnectionBridge(
 
     override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
         val ic = inputConnectionProvider() ?: return false
+        val safeText = sanitizeIpcText(text.toString())
         return runCatching {
-            ic.setComposingText(text, newCursorPosition)
+            ic.setComposingText(safeText, newCursorPosition)
         }.onFailure { error ->
             logger.warn(TAG, "setComposingText failed", error)
         }.getOrDefault(false)
@@ -49,6 +52,7 @@ class AndroidInputConnectionBridge(
     }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        if (beforeLength < 0 || afterLength < 0) return false
         val ic = inputConnectionProvider() ?: return false
         return runCatching {
             ic.deleteSurroundingText(beforeLength, afterLength)
@@ -58,6 +62,7 @@ class AndroidInputConnectionBridge(
     }
 
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+        if (beforeLength < 0 || afterLength < 0) return false
         val ic = inputConnectionProvider() ?: return false
         return runCatching {
             ic.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
@@ -96,6 +101,7 @@ class AndroidInputConnectionBridge(
     }
 
     override fun setSelection(start: Int, end: Int): Boolean {
+        if (start < 0 || end < 0) return false
         val ic = inputConnectionProvider() ?: return false
         return runCatching {
             ic.setSelection(start, end)
@@ -160,5 +166,14 @@ class AndroidInputConnectionBridge(
         }.onFailure { error ->
             logger.warn(TAG, "performEditorAction failed", error)
         }.getOrDefault(false)
+    }
+
+    private fun sanitizeIpcText(raw: String): String {
+        val noNul = if (raw.indexOf('\u0000') >= 0) raw.replace("\u0000", "") else raw
+        return if (noNul.length > SecurityPolicy.MAX_COMMIT_TEXT_CHARS) {
+            noNul.substring(0, SecurityPolicy.MAX_COMMIT_TEXT_CHARS)
+        } else {
+            noNul
+        }
     }
 }

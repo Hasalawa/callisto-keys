@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
  */
 internal class KeyboardBackgroundRenderer(
     private val density: Float,
+    private val allowedBackgroundDir: File? = null,
 ) {
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -205,7 +206,14 @@ internal class KeyboardBackgroundRenderer(
 
     private fun decodeDownsampled(path: String): Bitmap? {
         val file = File(path)
-        if (!file.exists()) return null
+        if (!file.exists() || !file.isFile) return null
+        val approvedDir = allowedBackgroundDir
+        if (approvedDir != null) {
+            val isConfined = runCatching {
+                file.canonicalPath.startsWith(approvedDir.canonicalPath + File.separator)
+            }.getOrDefault(false)
+            if (!isConfined) return null
+        }
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, opts)
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return null

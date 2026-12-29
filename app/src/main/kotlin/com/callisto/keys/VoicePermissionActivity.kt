@@ -64,6 +64,10 @@ class VoicePermissionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action != ACTION_REQUEST_VOICE_PERMISSION) {
+            finish()
+            return
+        }
         permissionStatus = voiceInputManager.permissionManager.checkStatus()
         if (permissionStatus == VoicePermissionStatus.GRANTED) {
             finish()

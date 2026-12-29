@@ -19,6 +19,9 @@ object EditorInfoMapper {
             inputType = attribute.inputType,
             imeOptions = attribute.imeOptions,
             supportedContentMimeTypes = mimeTypes,
+            hintText = attribute.hintText?.toString(),
+            labelText = attribute.label?.toString(),
+            privateImeOptions = attribute.privateImeOptions,
         )
     }
 }

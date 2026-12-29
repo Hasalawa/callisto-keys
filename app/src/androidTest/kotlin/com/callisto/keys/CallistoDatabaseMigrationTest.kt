@@ -23,6 +23,7 @@ import com.callisto.keys.core.clipboard.model.SnippetCategory
 import com.callisto.keys.core.common.DefaultDispatcherProvider
 import com.callisto.keys.core.common.NoOpCallistoLogger
 import com.callisto.keys.core.media.cache.MediaCacheManager
+import com.callisto.keys.core.media.insertion.ContentUriValidator
 import com.callisto.keys.core.media.insertion.MediaContentInserter
 import com.callisto.keys.core.media.sticker.BuiltInStickerCatalog
 import com.callisto.keys.core.media.sticker.OriginalStickerRenderer
@@ -336,7 +337,7 @@ class CallistoDatabaseMigrationTest {
         val dispatchers = DefaultDispatcherProvider()
         val cacheManager = MediaCacheManager(context, dispatchers, NoOpCallistoLogger)
         val renderer = OriginalStickerRenderer(context, cacheManager, dispatchers, NoOpCallistoLogger)
-        val inserter = MediaContentInserter(context, cacheManager, NoOpCallistoLogger)
+        val inserter = MediaContentInserter(context, ContentUriValidator(cacheManager), NoOpCallistoLogger)
 
         val sticker = BuiltInStickerCatalog.builtInPacks.first().stickers.first()
         val pngFile = renderer.ensureStickerFile(sticker)
@@ -352,7 +353,7 @@ class CallistoDatabaseMigrationTest {
             "Expected sticker WebP file to exist",
             webpFile != null && webpFile.exists() && webpFile.extension == "webp" && webpFile.length() > 100L,
         )
-        val webpUri = inserter.buildShareUri(webpFile!!)
+        val webpUri = inserter.buildShareUri(webpFile!!, "image/webp")
         assertTrue(
             "Expected WebP FileProvider URI, got $webpUri",
             webpUri != null && webpUri.authority == inserter.fileProviderAuthority,

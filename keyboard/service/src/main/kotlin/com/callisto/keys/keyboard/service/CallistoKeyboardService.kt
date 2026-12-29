@@ -14,6 +14,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import java.io.File
+import com.callisto.keys.core.ai.cache.SuggestionCache
 import com.callisto.keys.core.ai.engine.SuggestionEngine
 import com.callisto.keys.core.ai.engine.SuggestionTrigger
 import com.callisto.keys.core.ai.model.SuggestionType
@@ -23,10 +24,16 @@ import com.callisto.keys.core.clipboard.manager.CallistoClipboardManager
 import com.callisto.keys.core.common.CallistoLogger
 import com.callisto.keys.core.common.DispatcherProvider
 import com.callisto.keys.core.common.TimeProvider
+import com.callisto.keys.core.common.performance.CachePolicy
+import com.callisto.keys.core.common.performance.KeyboardStartupMetrics
+import com.callisto.keys.core.common.performance.MetricKind
+import com.callisto.keys.core.common.performance.PerformanceMonitor
+import com.callisto.keys.core.common.security.SecureConfigurationValidator
 import com.callisto.keys.core.language.dictionary.WordCandidateProvider
 import com.callisto.keys.core.language.engine.TransliterationEngine
 import com.callisto.keys.core.language.normalization.SinhalaNormalizationService
 import com.callisto.keys.core.language.repository.SinhalaDictionaryRepository
+import com.callisto.keys.core.media.insertion.ContentUriValidator
 import com.callisto.keys.core.media.insertion.MediaContentInserter
 import com.callisto.keys.core.media.insertion.RichContentSupportChecker
 import com.callisto.keys.core.media.manager.CallistoMediaManager
@@ -156,6 +163,20 @@ class CallistoKeyboardService : InputMethodService() {
     @Inject
     lateinit var setPreferredEmojiCategory: SetPreferredEmojiCategoryUseCase
 
+    @Inject
+    lateinit var suggestionCache: SuggestionCache
+
+    @Inject
+    lateinit var startupMetrics: KeyboardStartupMetrics
+
+    @Inject
+    lateinit var performanceMonitor: PerformanceMonitor
+
+    @Inject
+    lateinit var contentUriValidator: ContentUriValidator
+
+    private var serviceCreateStartNs: Long = 0L
+
     private lateinit var serviceScope: CoroutineScope
     private lateinit var swipeCandidateController: SwipeCandidateController
     private lateinit var inputConnectionBridge: AndroidInputConnectionBridge
@@ -179,6 +200,8 @@ class CallistoKeyboardService : InputMethodService() {
     )
 
     override fun onCreate() {
+        val createStartNs = System.nanoTime()
+        serviceCreateStartNs = createStartNs
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + dispatcherProvider.main)
         swipeCandidateController = SwipeCandidateController(
@@ -329,7 +352,7 @@ class CallistoKeyboardService : InputMethodService() {
                         )
                         if (
                             result is RichContentInsertResult.UnsupportedByEditor &&
-                            mediaEvent.stickerId != null &&
+                            contentUriValidator.isValidStickerId(mediaEvent.stickerId) &&
                             mediaEvent.mimeType == "image/webp" &&
                             RichContentSupportChecker.supportsMimeType(
                                 state.editorConfiguration.supportedContentMimeTypes,
@@ -337,7 +360,7 @@ class CallistoKeyboardService : InputMethodService() {
                             )
                         ) {
                             val pngSibling = File(primaryFile.parentFile, "${mediaEvent.stickerId}.png")
-                            if (pngSibling.exists()) {
+                            if (contentUriValidator.isValidLocalMediaFile(pngSibling, "image/png")) {
                                 result = mediaContentInserter.insertMedia(
                                     inputConnection = currentInputConnection,
                                     editorInfo = resolvedEditorInfo,
@@ -356,6 +379,13 @@ class CallistoKeyboardService : InputMethodService() {
 
                     is MediaInsertEvent.ShareExternalUri -> {
                         val shareUri = Uri.parse(mediaEvent.uriString)
+                        if (
+                            !contentUriValidator.isOwnedFileProviderUri(shareUri, mediaContentInserter.fileProviderAuthority) ||
+                            !SecureConfigurationValidator.isAllowedMediaMimeType(mediaEvent.mimeType)
+                        ) {
+                            logger.warn(TAG, "Blocked invalid external media share URI")
+                            return@collect
+                        }
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = mediaEvent.mimeType
                             putExtra(Intent.EXTRA_STREAM, shareUri)
@@ -463,6 +493,7 @@ class CallistoKeyboardService : InputMethodService() {
                 if (
                     latestPreferences.rememberLastLanguage &&
                     !state.editorConfiguration.isSensitive &&
+                    !state.editorConfiguration.noPersonalizedLearning &&
                     state.languageMode != lastObservedNonSensitiveLanguage
                 ) {
                     lastObservedNonSensitiveLanguage = state.languageMode
@@ -474,6 +505,7 @@ class CallistoKeyboardService : InputMethodService() {
                     latestPreferences.allowRemoteAiProcessing &&
                     state.interactionState.isVisible &&
                     !state.editorConfiguration.isSensitive &&
+                    !state.editorConfiguration.isPaymentField &&
                     !state.editorConfiguration.noPersonalizedLearning &&
                     !state.editorConfiguration.noSuggestions &&
                     !state.composingState.suggestionsDismissed
@@ -492,6 +524,7 @@ class CallistoKeyboardService : InputMethodService() {
                         noPersonalizedLearning = state.editorConfiguration.noPersonalizedLearning,
                         noSuggestions = state.editorConfiguration.noSuggestions,
                         isPasswordOrPin = state.editorConfiguration.isSensitive,
+                        isPaymentField = state.editorConfiguration.isPaymentField,
                         isEmailOrUri = state.editorConfiguration.fieldType == EditorFieldType.EMAIL ||
                             state.editorConfiguration.fieldType == EditorFieldType.URI,
                     )
@@ -508,10 +541,12 @@ class CallistoKeyboardService : InputMethodService() {
             }
         }
 
+        startupMetrics.recordServiceCreate((System.nanoTime() - createStartNs) / 1_000_000L)
         logger.debug(TAG, "IME service created")
     }
 
     override fun onCreateInputView(): View {
+        val inputViewStartNs = System.nanoTime()
         window?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val view = CallistoKeyboardView(
             context = this,
@@ -519,10 +554,14 @@ class CallistoKeyboardService : InputMethodService() {
             fullScreenOverlaySupported = true,
         ).apply {
             onKeyboardEvent = { event ->
+                val eventStartNs = System.nanoTime()
                 val stateBefore = eventProcessor.state.value
                 recordPersonalizationEvent(event, stateBefore)
                 if (event is KeyboardEvent.SuggestionSelected &&
-                    event.suggestion.suggestionType == SuggestionType.SWIPE_CANDIDATE
+                    event.suggestion.suggestionType == SuggestionType.SWIPE_CANDIDATE &&
+                    !stateBefore.editorConfiguration.isSensitive &&
+                    !stateBefore.editorConfiguration.noPersonalizedLearning &&
+                    latestPreferences.personalizationEnabled
                 ) {
                     swipeDictionaryRepository.recordAcceptedWord(
                         word = event.suggestion.text,
@@ -532,6 +571,7 @@ class CallistoKeyboardService : InputMethodService() {
                 if (!handleClipboardSearchEvent(event) && !handleMediaSearchEvent(event)) {
                     eventProcessor.process(event)
                 }
+                performanceMonitor.recordNanos(MetricKind.KEY_PRESS, System.nanoTime() - eventStartNs)
                 if (event is KeyboardEvent.CycleLanguageMode || event is KeyboardEvent.SetLanguageMode) {
                     val stateAfter = eventProcessor.state.value
                     emitPersonalizationSignal(
@@ -548,6 +588,10 @@ class CallistoKeyboardService : InputMethodService() {
                             isSensitiveField = curState.editorConfiguration.isSensitive,
                             noPersonalizedLearning = curState.editorConfiguration.noPersonalizedLearning,
                             noSuggestions = curState.editorConfiguration.noSuggestions,
+                            isPasswordOrPin = curState.editorConfiguration.isSensitive,
+                            isPaymentField = curState.editorConfiguration.isPaymentField,
+                            isEmailOrUri = curState.editorConfiguration.fieldType == EditorFieldType.EMAIL ||
+                                curState.editorConfiguration.fieldType == EditorFieldType.URI,
                         )
                         serviceScope.launch {
                             val enhanced = suggestionEngine.requestSentenceAssist(
@@ -801,7 +845,12 @@ class CallistoKeyboardService : InputMethodService() {
                         },
                         onResultEvent = { swipeEvent ->
                             eventProcessor.process(swipeEvent)
-                            if (swipeEvent is KeyboardEvent.SwipeWordCommitted) {
+                            if (
+                                swipeEvent is KeyboardEvent.SwipeWordCommitted &&
+                                !curState.editorConfiguration.isSensitive &&
+                                !curState.editorConfiguration.noPersonalizedLearning &&
+                                latestPreferences.personalizationEnabled
+                            ) {
                                 val normalizedTag = if (swipeEvent.languageMode == LanguageMode.ENGLISH) "en" else "si"
                                 swipeDictionaryRepository.recordAcceptedWord(
                                     word = swipeEvent.word,
@@ -831,6 +880,7 @@ class CallistoKeyboardService : InputMethodService() {
             )
         }
         keyboardView = view
+        startupMetrics.recordInputViewCreate((System.nanoTime() - inputViewStartNs) / 1_000_000L)
         return view
     }
 
@@ -849,12 +899,14 @@ class CallistoKeyboardService : InputMethodService() {
         clipboardManager.onInputSessionUpdated(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
+            noPersonalizedLearning = editorConfig.noPersonalizedLearning,
         )
         mediaManager.onInputSessionUpdated(
             inputSessionToken = token,
             isSensitiveField = editorConfig.isSensitive,
             supportedContentMimeTypes = editorConfig.supportedContentMimeTypes,
             targetPackageName = attribute?.packageName,
+            noPersonalizedLearning = editorConfig.noPersonalizedLearning,
         )
         voiceInputManager.updateContext(
             inputSessionToken = token,
@@ -889,12 +941,14 @@ class CallistoKeyboardService : InputMethodService() {
             inputSessionToken = currentInputSessionToken,
             isSensitiveField = editorConfig.isSensitive,
             preferences = latestPreferences,
+            noPersonalizedLearning = editorConfig.noPersonalizedLearning,
         )
         mediaManager.onInputSessionUpdated(
             inputSessionToken = currentInputSessionToken,
             isSensitiveField = editorConfig.isSensitive,
             supportedContentMimeTypes = editorConfig.supportedContentMimeTypes,
             targetPackageName = info?.packageName,
+            noPersonalizedLearning = editorConfig.noPersonalizedLearning,
         )
         voiceInputManager.refreshAfterPermissionReturn()
         voiceInputManager.onPermissionRevoked()
@@ -912,6 +966,9 @@ class CallistoKeyboardService : InputMethodService() {
             mediaState = mediaManager.state.value,
             sensitive = editorConfig.isSensitive,
         )
+        if (serviceCreateStartNs > 0L) {
+            startupMetrics.recordFirstRender((System.nanoTime() - serviceCreateStartNs) / 1_000_000L)
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -1017,7 +1074,11 @@ class CallistoKeyboardService : InputMethodService() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_BACKGROUND) {
+        if (CachePolicy.shouldTrimMemoryCache(level)) {
+            mediaManager.onTrimMemory(level)
+        }
+        if (CachePolicy.shouldTrimAllCaches(level)) {
+            suggestionCache.clear()
             keyboardView?.releaseCachedResources()
         }
     }
@@ -1026,9 +1087,9 @@ class CallistoKeyboardService : InputMethodService() {
         if (::swipeCandidateController.isInitialized) {
             swipeCandidateController.cancelPending()
         }
-        clipboardManager.release()
-        mediaManager.release()
-        voiceInputManager.release()
+        clipboardManager.onServiceDestroyed()
+        mediaManager.onServiceDestroyed()
+        voiceInputManager.cancel()
         latestEditorInfo = null
         keyboardView?.cancelActiveTouches()
         keyboardView?.releaseCachedResources()
@@ -1299,9 +1360,10 @@ class CallistoKeyboardService : InputMethodService() {
     private fun handleVoiceMicAction(overridePreferences: KeyboardPreferences? = null) {
         val state = eventProcessor.state.value
         val effectivePrefs = overridePreferences ?: resolveEffectiveVoicePreferences()
+        val voiceBlocked = state.editorConfiguration.isSensitive || state.editorConfiguration.noMicrophone
         val needsPermission = voiceInputManager.onMicrophoneClicked(
             preferences = effectivePrefs,
-            isSensitiveField = state.editorConfiguration.isSensitive,
+            isSensitiveField = voiceBlocked,
             inputSessionToken = currentInputSessionToken,
         )
         if (needsPermission) {

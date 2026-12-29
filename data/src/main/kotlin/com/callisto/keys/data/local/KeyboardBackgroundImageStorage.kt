@@ -36,6 +36,9 @@ class KeyboardBackgroundImageStorage @Inject constructor(
     override suspend fun importFromUri(uriString: String): AppResult<String> = withContext(dispatchers.io) {
         try {
             val uri = Uri.parse(uriString)
+            if (!"content".equals(uri.scheme, ignoreCase = true)) {
+                return@withContext AppResult.Failure("Only system photo picker content URIs are allowed")
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
@@ -75,7 +78,8 @@ class KeyboardBackgroundImageStorage @Inject constructor(
         if (path.isNullOrBlank()) return@withContext AppResult.Success(Unit)
         try {
             val file = File(path)
-            if (file.canonicalPath.startsWith(backgroundDir.canonicalPath) && file.exists()) {
+            val approvedRoot = backgroundDir.canonicalPath + File.separator
+            if (file.canonicalPath.startsWith(approvedRoot) && file.exists()) {
                 file.delete()
             }
             AppResult.Success(Unit)

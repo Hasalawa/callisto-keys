@@ -14,6 +14,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.callisto.keys.core.common.CallistoLogger
+import com.callisto.keys.core.common.security.SecureConfigurationValidator
 import com.callisto.keys.domain.model.AutocorrectionLevel
 import com.callisto.keys.domain.model.ClipboardViewDensity
 import com.callisto.keys.domain.model.DefaultKeyboardLayout
@@ -141,7 +142,16 @@ object CallistoPreferenceKeys {
 class CallistoPreferencesDataSource @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val logger: CallistoLogger,
+    private val secretCipher: SecretStringCipher,
 ) {
+    constructor(
+        dataStore: DataStore<Preferences>,
+        logger: CallistoLogger,
+    ) : this(
+        dataStore = dataStore,
+        logger = logger,
+        secretCipher = NoOpSecretStringCipher,
+    )
     val preferences: Flow<KeyboardPreferences> = dataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -243,7 +253,7 @@ class CallistoPreferencesDataSource @Inject constructor(
                 mediaGifProvider = GifProviderOption.fromName(
                     prefs[CallistoPreferenceKeys.MEDIA_GIF_PROVIDER],
                 ),
-                mediaGifApiKey = prefs[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] ?: "",
+                mediaGifApiKey = secretCipher.decrypt(prefs[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] ?: ""),
                 mediaGifProxyBaseUrl = prefs[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] ?: "",
                 mediaShowRecentEmojis = prefs[CallistoPreferenceKeys.MEDIA_SHOW_RECENT_EMOJIS] ?: true,
                 mediaDisabledStickerPackIds =
@@ -585,11 +595,22 @@ class CallistoPreferencesDataSource @Inject constructor(
     }
 
     suspend fun setMediaGifApiKey(apiKey: String) {
-        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] = apiKey.trim() }
+        val trimmed = apiKey.trim()
+        val stored = if (trimmed.isEmpty()) "" else secretCipher.encrypt(trimmed)
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_API_KEY] = stored }
     }
 
     suspend fun setMediaGifProxyBaseUrl(url: String) {
-        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] = url.trim() }
+        val trimmed = url.trim()
+        val safeValue = if (trimmed.isEmpty()) {
+            ""
+        } else if (SecureConfigurationValidator.isSafeHttpsUrl(trimmed)) {
+            trimmed
+        } else {
+            logger.warn(TAG, "Rejected unsafe GIF proxy URL")
+            ""
+        }
+        dataStore.edit { it[CallistoPreferenceKeys.MEDIA_GIF_PROXY_BASE_URL] = safeValue }
     }
 
     suspend fun setMediaShowRecentEmojis(show: Boolean) {

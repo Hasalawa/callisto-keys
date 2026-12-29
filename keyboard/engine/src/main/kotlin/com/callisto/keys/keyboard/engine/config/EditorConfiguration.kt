@@ -1,5 +1,6 @@
 package com.callisto.keys.keyboard.engine.config
 
+import com.callisto.keys.core.common.security.SensitiveFieldDetector
 import com.callisto.keys.keyboard.engine.state.ShiftState
 
 /**
@@ -49,8 +50,10 @@ data class EditorConfiguration(
     val imeAction: ImeActionType = ImeActionType.NEWLINE,
     val autoCapMode: AutoCapMode = AutoCapMode.NONE,
     val isSensitive: Boolean = false,
+    val isPaymentField: Boolean = false,
     val noPersonalizedLearning: Boolean = false,
     val noSuggestions: Boolean = false,
+    val noMicrophone: Boolean = false,
     val isMultiLine: Boolean = false,
     val initialShiftState: ShiftState = ShiftState.OFF,
     val inputType: Int = AndroidInputTypeConstants.TYPE_CLASS_TEXT,
@@ -115,6 +118,9 @@ object InputTypeClassifier {
         inputType: Int,
         imeOptions: Int,
         supportedContentMimeTypes: Set<String> = emptySet(),
+        hintText: String? = null,
+        labelText: String? = null,
+        privateImeOptions: String? = null,
     ): EditorConfiguration {
         if (inputType == AndroidInputTypeConstants.TYPE_NULL) {
             return EditorConfiguration(
@@ -166,12 +172,23 @@ object InputTypeClassifier {
         val isNumericPassword = inputClass == AndroidInputTypeConstants.TYPE_CLASS_NUMBER &&
             variation == AndroidInputTypeConstants.TYPE_NUMBER_VARIATION_PASSWORD
 
-        val isSensitive = isNumericPassword ||
-            fieldType == EditorFieldType.PASSWORD ||
+        val isPasswordVariation = fieldType == EditorFieldType.PASSWORD ||
             fieldType == EditorFieldType.VISIBLE_PASSWORD
 
-        val noPersonalizedLearning =
+        val flagNoPersonalizedLearning =
             (imeOptions and AndroidInputTypeConstants.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+        val assessment = SensitiveFieldDetector.evaluate(
+            isPasswordVariation = isPasswordVariation,
+            isNumericPassword = isNumericPassword,
+            noPersonalizedLearning = flagNoPersonalizedLearning,
+            hintText = hintText,
+            labelText = labelText,
+            privateImeOptions = privateImeOptions,
+        )
+
+        val isSensitive = assessment.isSensitive
+        val noPersonalizedLearning = assessment.isNoPersonalizedLearning
 
         val noSuggestions = isSensitive ||
             (inputClass == AndroidInputTypeConstants.TYPE_CLASS_TEXT &&
@@ -202,8 +219,10 @@ object InputTypeClassifier {
             imeAction = imeAction,
             autoCapMode = autoCapMode,
             isSensitive = isSensitive,
+            isPaymentField = assessment.isPaymentField,
             noPersonalizedLearning = noPersonalizedLearning,
             noSuggestions = noSuggestions,
+            noMicrophone = assessment.isNoMicrophone,
             isMultiLine = isMultiLine,
             initialShiftState = initialShiftState,
             inputType = inputType,

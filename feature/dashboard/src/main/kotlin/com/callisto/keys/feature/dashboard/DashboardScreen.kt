@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
@@ -67,6 +68,7 @@ fun DashboardScreen(
     onOpenThemeStore: () -> Unit = {},
     onOpenThemeStudio: () -> Unit = {},
     onOpenPersonalization: () -> Unit = {},
+    onOpenPrivacySecurity: () -> Unit = {},
     onOpenAbout: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
@@ -110,6 +112,7 @@ fun DashboardScreen(
         onOpenThemeStore = onOpenThemeStore,
         onOpenThemeStudio = onOpenThemeStudio,
         onOpenPersonalization = onOpenPersonalization,
+        onOpenPrivacySecurity = onOpenPrivacySecurity,
         onOpenAbout = onOpenAbout,
         onDismissError = viewModel::clearError,
     )
@@ -125,6 +128,7 @@ internal fun DashboardContent(
     onOpenThemeStore: () -> Unit,
     onOpenThemeStudio: () -> Unit,
     onOpenPersonalization: () -> Unit = {},
+    onOpenPrivacySecurity: () -> Unit = {},
     onOpenAbout: () -> Unit,
     onDismissError: () -> Unit,
 ) {
@@ -346,6 +350,12 @@ internal fun DashboardContent(
                 title = "Activation Guide",
                 subtitle = "Review system setup instructions",
                 onClick = onOpenOnboarding,
+            )
+            NavigationRow(
+                icon = Icons.Outlined.Lock,
+                title = "Privacy & Security",
+                subtitle = "Hardening posture, permissions, diagnostics & data wipe",
+                onClick = onOpenPrivacySecurity,
             )
             NavigationRow(
                 icon = Icons.Outlined.Info,

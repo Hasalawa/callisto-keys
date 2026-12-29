@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":core:ai"))
     implementation(project(":core:clipboard"))
     implementation(project(":core:media"))
+    implementation(project(":core:personalization"))
     implementation(project(":core:voice"))
     implementation(project(":core:designsystem"))
     implementation(project(":domain"))

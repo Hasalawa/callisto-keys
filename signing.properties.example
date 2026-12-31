@@ -1,0 +1,16 @@
+# Copy this file to `signing.properties` (git-ignored) and fill in your real
+# upload keystore values, OR export the corresponding environment variables:
+#   CALLISTO_KEYSTORE_PATH
+#   CALLISTO_KEYSTORE_PASSWORD
+#   CALLISTO_KEY_ALIAS
+#   CALLISTO_KEY_PASSWORD
+#
+# NEVER commit `signing.properties` or any `.jks`/`.keystore` file to Git.
+# Generate an upload key with:
+#   keytool -genkeypair -v -keystore C:/path/outside/repo/callisto-upload.jks \
+#     -keyalg RSA -keysize 4096 -validity 9125 -alias callisto-upload
+
+storeFile=C:/path/outside/repo/callisto-upload.jks
+storePassword=CHANGE_ME_STRONG_STORE_PASSWORD
+keyAlias=callisto-upload
+keyPassword=CHANGE_ME_STRONG_KEY_PASSWORD

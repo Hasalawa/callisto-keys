@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,40 @@ plugins {
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
 }
+
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties().apply {
+    if (versionPropsFile.isFile) {
+        versionPropsFile.inputStream().use { load(it) }
+    }
+}
+val resolvedVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+    ?: versionProps.getProperty("VERSION_CODE")?.toIntOrNull()
+    ?: 1
+val resolvedVersionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() }
+    ?: versionProps.getProperty("VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: "1.0.0"
+
+val signingPropsFile = rootProject.file("signing.properties")
+val signingProps = Properties().apply {
+    if (signingPropsFile.isFile) {
+        signingPropsFile.inputStream().use { load(it) }
+    }
+}
+val releaseStorePath = System.getenv("CALLISTO_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: signingProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("CALLISTO_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: signingProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("CALLISTO_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: signingProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("CALLISTO_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: signingProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+val releaseStoreFile = releaseStorePath?.let { file(it) }
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.isFile &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.callisto.keys"
@@ -14,16 +50,30 @@ android {
         applicationId = "com.callisto.keys"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "com.callisto.keys.HiltTestRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -31,6 +81,19 @@ android {
         }
         debug {
             isMinifyEnabled = false
+        }
+    }
+
+    bundle {
+        language {
+            // Ensure English and Sinhala resources always remain installed together.
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
         }
     }
 

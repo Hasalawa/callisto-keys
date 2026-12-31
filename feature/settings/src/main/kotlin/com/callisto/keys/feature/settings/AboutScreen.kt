@@ -98,7 +98,7 @@ fun AboutScreen(
             InfoPair(label = "Application ID", value = "com.callisto.keys")
             InfoPair(label = "Minimum Android", value = "Android 8.0 (API 26)")
             InfoPair(label = "Developer", value = "Callisto Keys Engineering")
-            InfoPair(label = "Contact", value = "support@callistokeys.local")
+            InfoPair(label = "Contact", value = "See Play Store listing & Privacy Policy")
         }
 
         CallistoSurfaceCard {
@@ -131,10 +131,10 @@ fun AboutScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "• Zero internet or network permissions declared.\n" +
-                    "• Zero keystroke logging, telemetry, or analytics.\n" +
-                    "• Zero background services outside the system-bound IME.\n" +
-                    "• Password & sensitive fields disable auto-caps and personalized state.",
+                text = "• Core typing, Sinhala/English dictionaries, themes, clipboard, emoji, and stickers run offline on-device.\n" +
+                    "• INTERNET is used strictly for explicit user-initiated GIF search or opt-in remote AI (disabled by default).\n" +
+                    "• RECORD_AUDIO is requested at runtime only when you tap the microphone button.\n" +
+                    "• Zero keystroke logging, telemetry, or analytics; password, payment, and incognito fields disable prediction, learning, and capture.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )

@@ -20,3 +20,14 @@ out/
 .navigation/
 .kotlin/
 .tmp-avd/
+
+# Signing & release credentials (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+signing.properties
+keystore.properties
+play-service-account.json
+google-services.json

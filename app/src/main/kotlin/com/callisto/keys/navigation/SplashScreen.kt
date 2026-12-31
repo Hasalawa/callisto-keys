@@ -81,7 +81,7 @@ fun SplashScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Precision Offline Keyboard",
+                text = "Offline-First Multilingual Keyboard",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )

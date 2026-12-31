@@ -1,6 +1,7 @@
 package com.callisto.keys.feature.onboarding
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +15,14 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,6 +50,7 @@ import com.callisto.keys.core.designsystem.CallistoStatusPill
 import com.callisto.keys.core.designsystem.CallistoSurfaceCard
 import com.callisto.keys.core.designsystem.ImeSystemActions
 import com.callisto.keys.core.designsystem.LocalCallistoPalette
+import com.callisto.keys.domain.model.LanguageMode
 
 @Composable
 fun OnboardingScreen(
@@ -88,6 +93,8 @@ fun OnboardingScreen(
             }
         },
         onContinueClick = { viewModel.markOnboardingComplete(onFinished) },
+        onLanguageSelected = viewModel::selectDefaultLanguage,
+        onThemeSelected = viewModel::selectStarterTheme,
         onDismissError = viewModel::clearError,
     )
 }
@@ -98,6 +105,8 @@ internal fun OnboardingContent(
     onEnableClick: () -> Unit,
     onSelectClick: () -> Unit,
     onContinueClick: () -> Unit,
+    onLanguageSelected: (LanguageMode) -> Unit = {},
+    onThemeSelected: (String) -> Unit = {},
     onDismissError: () -> Unit,
 ) {
     val palette = LocalCallistoPalette.current
@@ -250,6 +259,81 @@ internal fun OnboardingContent(
         }
 
         CallistoSurfaceCard {
+            Text(
+                text = "Quick Setup (Optional)",
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.textPrimary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "English & Sinhala typing, custom themes, clipboard snippets, emoji/GIF/stickers, voice & swipe typing.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Default Language",
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.textPrimary,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val languages = listOf(
+                    LanguageMode.ENGLISH to "English",
+                    LanguageMode.SINHALA_PHONETIC to "Sinhala Phonetic",
+                    LanguageMode.SINHALA_DIRECT to "Sinhala Direct",
+                )
+                languages.forEach { (mode, label) ->
+                    FilterChip(
+                        selected = uiState.selectedLanguageMode == mode,
+                        onClick = { onLanguageSelected(mode) },
+                        label = { Text(label) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = palette.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = palette.accent,
+                        ),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Starter Theme",
+                style = MaterialTheme.typography.labelLarge,
+                color = palette.textPrimary,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val themes = listOf(
+                    "callisto_midnight" to "Midnight",
+                    "arctic_blue" to "Arctic Blue",
+                    "minimal_light" to "Minimal Light",
+                    "aurora" to "Aurora",
+                )
+                themes.forEach { (id, label) ->
+                    FilterChip(
+                        selected = uiState.selectedThemeId == id,
+                        onClick = { onThemeSelected(id) },
+                        label = { Text(label) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = palette.accent.copy(alpha = 0.2f),
+                            selectedLabelColor = palette.accent,
+                        ),
+                    )
+                }
+            }
+        }
+
+        CallistoSurfaceCard {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,7 +351,7 @@ internal fun OnboardingContent(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Callisto Keys requests zero network permissions. Keystrokes are never logged, stored, or transmitted, and password fields disable all predictive state.",
+                text = "Core typing, Sinhala/English dictionaries, themes, clipboard, emoji, and stickers run offline on-device. Keystrokes are never logged or sent to analytics. Microphone access is requested only when you tap voice typing, INTERNET is used only for optional GIF search or opt-in remote AI, and password/payment fields automatically disable prediction, learning, and capture.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.textSecondary,
             )

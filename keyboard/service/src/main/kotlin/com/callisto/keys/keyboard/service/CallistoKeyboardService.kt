@@ -210,10 +210,14 @@ class CallistoKeyboardService : InputMethodService() {
             decodeSwipeGestureUseCase = decodeSwipeGestureUseCase,
         )
         serviceScope.launch(dispatcherProvider.io) {
-            dictionaryRepository.ensureSeeded()
-            personalDictionaryRepository.warmSnapshot()
-            swipeDictionaryRepository.ensureIndexed()
-            typingBehaviorRepository.warmSnapshot()
+            runCatching { dictionaryRepository.ensureSeeded() }
+                .onFailure { logger.warn(TAG, "Sinhala dictionary warmup failed", it) }
+            runCatching { personalDictionaryRepository.warmSnapshot() }
+                .onFailure { logger.warn(TAG, "Personal dictionary warmup failed", it) }
+            runCatching { swipeDictionaryRepository.ensureIndexed() }
+                .onFailure { logger.warn(TAG, "Swipe dictionary index warmup failed", it) }
+            runCatching { typingBehaviorRepository.warmSnapshot() }
+                .onFailure { logger.warn(TAG, "Personalization snapshot warmup failed", it) }
         }
 
         inputConnectionBridge = AndroidInputConnectionBridge(

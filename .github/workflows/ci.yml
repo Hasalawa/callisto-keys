@@ -28,6 +28,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
       - name: Check for hardcoded secret patterns
         run: |
           if grep -rnE --include='*.kt' --include='*.xml' --exclude-dir=build --exclude-dir=test --exclude-dir=androidTest \
@@ -38,12 +41,30 @@ jobs:
 
       - name: Run unit tests
         run: |
-          chmod +x gradlew
           ./gradlew :core:common:test :core:personalization:test :core:ai:test :core:language:test \
             :core:clipboard:test :core:media:test :core:voice:test :keyboard:engine:test \
             :keyboard:swipe:test :keyboard:theme:test :domain:test testDebugUnitTest \
-            --max-workers=2 --console=plain
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g" \
+            --max-workers=2 --console=plain --stacktrace
 
-      - name: Run lintDebug and build debug/release verification
+      - name: Run lintDebug
         run: |
-          ./gradlew lintDebug assembleDebug assembleRelease --max-workers=2 --console=plain
+          ./gradlew lintDebug \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g" \
+            --max-workers=2 --console=plain --stacktrace
+
+      - name: Build debug APK
+        run: |
+          ./gradlew assembleDebug \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g" \
+            --max-workers=2 --console=plain --stacktrace
+
+      - name: Build release APK (R8 verification)
+        run: |
+          ./gradlew assembleRelease \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2g" \
+            --max-workers=2 --console=plain --stacktrace
